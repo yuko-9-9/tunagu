@@ -1,0 +1,12 @@
+{
+  "name": "er-editor",
+  "private": true,
+  "description": "schema.prisma から作る・空から作る、みんなで直せる ER 図（Cloudflare Workers + Durable Objects）",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.163.0"
+  }
+}

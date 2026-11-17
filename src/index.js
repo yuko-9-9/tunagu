@@ -1,0 +1,280 @@
+// ER図アプリの裏側（Cloudflare Worker ＋ Durable Object）
+//   /                       図の一覧（public/index.html）
+//   /b/<id>                 図の画面（public/editor.html）
+//   /api/boards             図の一覧を返す（GET）／図を作る（POST { name }）
+//   /api/boards/<id>        名前を変える（PATCH { name }）／図を消す（DELETE）
+//   /api/b/<id>/ws          図の画面とつなぎっぱなしにする通り道（WebSocket）。変更をみんなに配る
+//   /api/b/<id>/export      図の中身を JSON で書き出す
+//   /api/b/<id>/import      図の中身を JSON で入れ直す（今ある中身は置きかわる）
+//   /api/me                 自分のアカウント（GET）／名前とアイコンを変える（PUT { name, icon }）
+//   /api/people?ids=a,b     ほかの人の名前とアイコン
+// ログインは入口の Cloudflare Access。メールアドレスで本人を確かめ、名前とアイコンはこのアプリで登録する
+import { DurableObject } from "cloudflare:workers";
+import { verifyAccess, tokenOf, teamOf, peek } from "./access.js";
+
+const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions"]; // 図の中身の入れ物（表・線・枠・題名と schema、コメント、絵文字）
+const PRES_CAP = 200000; // カーソルの受け取りの1日の上限（図1枚ごと。受け取り20通で1リクエストなので、1万リクエスト分）
+
+// メールアドレス → 利用者の id（メールそのものは出さない）
+async function userIdOf(email) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.toLowerCase()));
+  return "u_" + [...new Uint8Array(h)].slice(0, 10).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// 今のリクエストの人。Cloudflare Access のログイン証明（JWT）を確かめて、そのメールを使う（src/access.js）。
+//   ctx.access は、静的ファイルを配る Worker には渡ってこない（Cloudflare の説明）ので、ヘッダーの証明を自分で確かめる。
+//   手元で試すときだけ（.dev.vars の ALLOW_NO_ACCESS=1）?as=メール で人を切りかえられる
+async function whoAmI(request, env, ctx, url) {
+  let email = null, idpName = "";
+  try {
+    const v = await verifyAccess(tokenOf(request), env);
+    if (v) { email = v.email; idpName = v.name; }
+  } catch (_) {}
+  if (!email) {
+    try {
+      if (ctx && ctx.access && typeof ctx.access.getIdentity === "function") {
+        const idt = await ctx.access.getIdentity();
+        if (idt && idt.email) { email = idt.email; idpName = idt.name || ""; }
+      }
+    } catch (_) {}
+  }
+  if (!email && env.ALLOW_NO_ACCESS === "1") email = url.searchParams.get("as") || env.DEV_EMAIL || "dev@example.com";
+  if (!email) return null;
+  return { id: await userIdOf(email), email: email.toLowerCase(), idpName };
+}
+// ログインを確かめられなかったときの説明（設定がまだなら、何を入れればよいかも出す）
+function loginHelp(request, env) {
+  const token = tokenOf(request);
+  if (!token) return "ログインを確かめられませんでした。入口の Cloudflare Access がまだ有効になっていないようです（README の手順5）";
+  const team = teamOf(env.ACCESS_TEAM_DOMAIN), aud = String(env.ACCESS_AUD || "").trim();
+  const seen = peek(token);
+  const hint = seen ? `\n\nこのアプリに届いたログイン証明：\n  ACCESS_TEAM_DOMAIN = ${seen.team}\n  ACCESS_AUD = ${seen.aud.join(" / ")}` : "";
+  if (!team || !aud) return "Cloudflare Access のログインは届いていますが、アプリの設定（wrangler.jsonc の vars の ACCESS_TEAM_DOMAIN と ACCESS_AUD）がまだです。下の値を入れて、もう一度 npm run deploy してください（README の手順5）" + hint;
+  return "ログイン証明を確かめられませんでした。wrangler.jsonc の ACCESS_TEAM_DOMAIN・ACCESS_AUD が、下の値と合っているか見てください。合っているなら、いったんログインし直してください" + hint;
+}
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const text = (body, status = 200) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const p = url.pathname;
+    const registry = env.BOARDS.getByName("all"); // 図の一覧と、人（名前・アイコン）は1か所にまとめて持つ
+    const me = await whoAmI(request, env, ctx, url);
+    if (!me) return text(loginHelp(request, env), 401);
+
+    if (p === "/api/me") {
+      if (request.method === "GET") return Response.json(await registry.touchPerson(me));
+      if (request.method === "PUT") {
+        const body = await request.json().catch(() => ({}));
+        const name = String(body.name || "").trim().slice(0, 40);
+        const icon = typeof body.icon === "string" ? body.icon : "";
+        if (!name) return text("名前を入れてください", 400);
+        if (icon && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(icon) || icon.length > 300000)) return text("アイコンの画像を読めませんでした", 400);
+        await registry.touchPerson(me);
+        return Response.json(await registry.setProfile(me.id, name, icon));
+      }
+      return text("使えない操作です", 405);
+    }
+    if (p === "/api/people") {
+      const ids = (url.searchParams.get("ids") || "").split(",").filter((x) => /^u_[0-9a-f]{20}$/.test(x)).slice(0, 200);
+      return Response.json(await registry.people(ids));
+    }
+
+    if (p === "/api/boards") {
+      if (request.method === "GET") return Response.json(await registry.list());
+      if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const name = String(body.name || "").trim().slice(0, 200) || "名前のない図";
+        return Response.json(await registry.create(name));
+      }
+      return text("使えない操作です", 405);
+    }
+
+    let m = p.match(/^\/api\/boards\/([^/]+)$/);
+    if (m) {
+      const id = m[1];
+      if (!ID_RE.test(id) || !(await registry.has(id))) return text("図が見つかりません", 404);
+      if (request.method === "PATCH") {
+        const body = await request.json().catch(() => ({}));
+        const name = String(body.name || "").trim().slice(0, 200);
+        if (name) await registry.rename(id, name);
+        return Response.json({ ok: true });
+      }
+      if (request.method === "DELETE") {
+        await env.BOARD.getByName(id).wipe();
+        await registry.remove(id);
+        return Response.json({ ok: true });
+      }
+      return text("使えない操作です", 405);
+    }
+
+    m = p.match(/^\/api\/b\/([^/]+)\/(ws|export|import)$/);
+    if (m) {
+      const [, id, what] = m;
+      if (!ID_RE.test(id) || !(await registry.has(id))) return text("図が見つかりません", 404);
+      if (what === "ws" && request.headers.get("Upgrade") !== "websocket") return text("WebSocket でつないでください", 426);
+      if (what === "import") await registry.touch(id);
+      const h = new Headers(request.headers); h.set("x-er-user", me.id); // 図の中で、だれの書き込み・カーソルかを分かるようにする
+      return env.BOARD.getByName(id).fetch(new Request(request, { headers: h }));
+    }
+
+    m = p.match(/^\/b\/([^/]+)\/?$/);
+    if (m) {
+      if (!ID_RE.test(m[1]) || !(await registry.has(m[1]))) return text("図が見つかりません。図の一覧（/）から開いてください", 404);
+      return env.ASSETS.fetch(new Request(new URL("/editor", url), request)); // 図の画面のファイルを返す
+    }
+
+    return text("見つかりません", 404);
+  },
+};
+
+// 図の一覧（どんな図があるか）
+export class Boards extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS boards (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '', idp_name TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)");
+  }
+  personRow(id) { const r = this.sql.exec("SELECT id, email, name, icon, idp_name FROM people WHERE id = ?", id).toArray()[0]; return r ? { id: r.id, email: r.email, name: r.name || r.idp_name || "", icon: r.icon || "", needsSetup: !r.name } : null; }
+  touchPerson(me) {
+    this.sql.exec("INSERT INTO people (id, email, idp_name, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET email = excluded.email, idp_name = CASE WHEN excluded.idp_name <> '' THEN excluded.idp_name ELSE people.idp_name END", me.id, me.email, me.idpName || "", new Date().toISOString());
+    return this.personRow(me.id);
+  }
+  setProfile(id, name, icon) { this.sql.exec("UPDATE people SET name = ?, icon = ?, updated_at = ? WHERE id = ?", name, icon, new Date().toISOString(), id); return this.personRow(id); }
+  people(ids) { const out = {}; for (const id of ids) { const r = this.personRow(id); if (r) { delete r.needsSetup; out[id] = r; } } return out; }
+  list() { return this.sql.exec("SELECT id, name, created_at AS createdAt, updated_at AS updatedAt FROM boards ORDER BY created_at DESC").toArray(); }
+  has(id) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ?", id).toArray().length > 0; }
+  create(name) {
+    const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    const now = new Date().toISOString();
+    this.sql.exec("INSERT INTO boards (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)", id, name, now, now);
+    return { id, name, createdAt: now, updatedAt: now };
+  }
+  rename(id, name) { this.sql.exec("UPDATE boards SET name = ?, updated_at = ? WHERE id = ?", name, new Date().toISOString(), id); }
+  touch(id) { this.sql.exec("UPDATE boards SET updated_at = ? WHERE id = ?", new Date().toISOString(), id); }
+  remove(id) { this.sql.exec("DELETE FROM boards WHERE id = ?", id); }
+}
+
+// 1つの図の中身（1件 = 1行。coll は入れ物の種類、id は表や線の id、data は中身の JSON）
+export class Board extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS docs (coll TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (coll, id))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS counts (day TEXT PRIMARY KEY, n INTEGER NOT NULL)");
+    this.pres = { day: "", n: 0, saved: 0 };
+  }
+
+  // カーソルの受け取りを数える（1日の上限を超えたら止める）。書き込みを減らすため、200通ごとに保存する
+  countPres() {
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.pres.day !== day) { const r = this.sql.exec("SELECT n FROM counts WHERE day = ?", day).toArray()[0]; this.pres = { day, n: r ? r.n : 0, saved: r ? r.n : 0 }; }
+    this.pres.n++;
+    if (this.pres.n - this.pres.saved >= 200) { this.sql.exec("INSERT INTO counts (day, n) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET n = excluded.n", day, this.pres.n); this.pres.saved = this.pres.n; }
+    return this.pres.n <= (Number(this.env && this.env.PRES_CAP) || PRES_CAP); // 上限は wrangler.jsonc の vars で変えられる（PRES_CAP）
+  }
+  getDoc(coll, id) { const r = this.sql.exec("SELECT data FROM docs WHERE coll = ? AND id = ?", coll, id).toArray()[0]; return r ? JSON.parse(r.data) : null; }
+  // コメント・絵文字は本人のものだけ書ける（解決済みにする・最初の書き込みの人がやりとりごと消す、は別に許す）
+  mayWrite(m, uid) {
+    if (m.coll === "reactions") return m.type === "set" ? m.data.by === uid : m.id.endsWith("." + uid);
+    if (m.coll !== "comments") return true;
+    const old = this.getDoc("comments", m.id);
+    if (m.type === "set") return old ? old.author === m.data.author && (old.author === uid || (!old.thread && old.text === m.data.text)) : m.data.author === uid;
+    if (!old) return true;
+    if (old.author === uid) return true;
+    const root = old.thread ? this.getDoc("comments", old.thread) : null;
+    return !!(root && root.author === uid);
+  }
+  peersExcept(ws) {
+    const out = [];
+    for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = w.deserializeAttachment(); if (a) out.push({ peer: a.peer, by: a.by, presence: a.pres || {} }); }
+    return out;
+  }
+  sendOthers(ws, msg) { const t = JSON.stringify(msg); for (const w of this.ctx.getWebSockets()) if (w !== ws) { try { w.send(t); } catch (_) {} } }
+
+  allDocs() {
+    return this.sql.exec("SELECT coll, id, data FROM docs").toArray().map((r) => ({ coll: r.coll, id: r.id, data: JSON.parse(r.data) }));
+  }
+
+  broadcast(msg) {
+    const t = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) { try { ws.send(t); } catch (_) {} }
+  }
+
+  // 図を消すとき：つないでいる人を切って、中身を全部消す
+  async wipe() {
+    for (const ws of this.ctx.getWebSockets()) { try { ws.close(1000, "deleted"); } catch (_) {} }
+    await this.ctx.storage.deleteAll();
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/export")) {
+      const out = Object.fromEntries(COLLS.map((c) => [c, {}]));
+      for (const d of this.allDocs()) out[d.coll][d.id] = d.data;
+      return new Response(JSON.stringify(out, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="er-board.json"' } });
+    }
+    if (url.pathname.endsWith("/import")) {
+      if (request.method !== "POST") return text("POST で送ってください", 405);
+      let body;
+      try { body = await request.json(); } catch (_) { return text("JSON として読めません", 400); }
+      if (!body || typeof body !== "object") return text("中身がありません", 400);
+      let n = 0;
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("DELETE FROM docs");
+        for (const c of COLLS) {
+          for (const [id, data] of Object.entries(body[c] || {})) {
+            if (!data || typeof data !== "object") continue;
+            this.sql.exec("INSERT INTO docs (coll, id, data) VALUES (?, ?, ?)", c, String(id), JSON.stringify(data));
+            n++;
+          }
+        }
+      });
+      this.broadcast({ type: "snapshot", docs: this.allDocs() });
+      return Response.json({ ok: true, count: n });
+    }
+    // ここまで来たら WebSocket。つないだ人に今の中身と、今見ている人を送る
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    const att = { peer: crypto.randomUUID().replace(/-/g, "").slice(0, 12), by: request.headers.get("x-er-user") || null, pres: {} };
+    server.serializeAttachment(att);
+    server.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() }));
+    server.send(JSON.stringify({ type: "hello", peer: att.peer, by: att.by, peers: this.peersExcept(server) }));
+    this.sendOthers(server, { type: "pres", peer: att.peer, by: att.by, presence: {} });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // 画面から届いた変更を保存して、つないでいる全員に配る
+  async webSocketMessage(ws, message) {
+    let m;
+    try { m = JSON.parse(typeof message === "string" ? message : new TextDecoder().decode(message)); } catch (_) { return; }
+    const att = ws.deserializeAttachment() || {};
+    if (m && m.type === "resync") { ws.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() })); return; }
+    if (m && m.type === "pres") {
+      // カーソル：形を確かめて、ほかの人に配るだけ（保存しない）
+      if (!this.countPres()) { ws.send(JSON.stringify({ type: "pres-off" })); return; }
+      const c = m.presence && Array.isArray(m.presence.c) && m.presence.c.length === 2 && m.presence.c.every((v) => typeof v === "number" && isFinite(v)) ? [Math.round(m.presence.c[0]), Math.round(m.presence.c[1])] : null;
+      att.pres = c ? { c } : {};
+      ws.serializeAttachment(att);
+      this.sendOthers(ws, { type: "pres", peer: att.peer, by: att.by, presence: att.pres });
+      return;
+    }
+    const reply = (ok, code) => ws.send(JSON.stringify({ type: "ack", req: m.req, ok, code }));
+    if (!m || !COLLS.includes(m.coll) || typeof m.id !== "string" || !m.id || m.id.length > 200) return reply(false, "invalid_argument");
+    if ((m.type === "set" && (!m.data || typeof m.data !== "object")) || ((m.type === "set" || m.type === "delete") && !this.mayWrite(m, att.by))) return reply(false, "invalid_argument");
+    if (m.type === "set") {
+      this.sql.exec("INSERT INTO docs (coll, id, data) VALUES (?, ?, ?) ON CONFLICT (coll, id) DO UPDATE SET data = excluded.data", m.coll, m.id, JSON.stringify(m.data));
+      this.broadcast({ type: "change", coll: m.coll, id: m.id, data: m.data });
+    } else if (m.type === "delete") {
+      this.sql.exec("DELETE FROM docs WHERE coll = ? AND id = ?", m.coll, m.id);
+      this.broadcast({ type: "change", coll: m.coll, id: m.id, data: null });
+    } else return reply(false, "invalid_argument");
+    reply(true);
+  }
+
+  async webSocketClose(ws, code, reason, wasClean) {
+    const a = ws.deserializeAttachment();
+    if (a) this.sendOthers(ws, { type: "left", peer: a.peer });
+  }
+}

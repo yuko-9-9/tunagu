@@ -1,0 +1,2431 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script src="/claude-shim.js"></script>
+<script src="/lib/profile.js"></script>
+<script src="/lib/prisma-er.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ER図</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: 上に道具のバー、左に自由に触れる図（枠・表・線）、右に選んだものの編集。色は「ER図の表の書き方」の決まり */
+:root {
+  --canvas: #f2f2ef;
+  --panel: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #595959;
+  --rule: #e2e2de;
+  --line: #333333;
+  --focus: #305bab;
+  --warn: #c76a12;
+  --danger: #c0392b;
+  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 14px; display: flex; flex-direction: column; overflow: hidden; }
+header { background: var(--panel); border-bottom: 1px solid var(--rule); padding: 9px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+header h1 { font-size: 17px; margin: 0; font-weight: 700; }
+.t-in, .s-in { display: block; font-family: var(--font); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 1px 5px; margin-left: -6px; }
+.t-in { font-size: 17px; font-weight: 700; width: min(560px, 62vw); }
+.s-in { font-size: 12px; color: var(--muted); width: min(820px, 70vw); margin-top: 1px; }
+.t-in:not([readonly]):hover, .s-in:not([readonly]):hover { border-color: #d6d6d1; }
+.t-in:focus, .s-in:focus { border-color: var(--focus); background: #fff; outline: none; }
+header .src { color: var(--muted); font-size: 12px; }
+header .src code { font-family: var(--mono); font-size: 11.5px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+.btn { border: 1px solid #c9c9c4; background: #fff; border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+.btn:hover:not(:disabled) { background: #efefec; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn.primary:hover:not(:disabled) { background: #333; }
+.btn.danger { color: var(--danger); border-color: #e3b5af; }
+.btn.small { padding: 3px 8px; font-size: 12px; }
+.status { font-size: 12px; color: var(--muted); min-width: 90px; }
+.status.err { color: var(--danger); }
+.search { position: relative; }
+.search input { border: 1px solid #c9c9c4; border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 13px; width: 200px; }
+.search ul { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; background: #fff; border: 1px solid #c9c9c4; border-radius: 8px; max-height: 320px; overflow: auto; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.search li { padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; }
+.search li small { color: var(--muted); display: block; font-size: 11.5px; }
+.search li[aria-selected="true"], .search li:hover { background: #eef2f9; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+main { flex: 1; display: flex; min-height: 0; }
+#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; touch-action: none; }
+#stage svg { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; cursor: grab; }
+#stage.panning svg { cursor: grabbing; }
+.zoomer { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; align-items: center; }
+.zoomer .btn { background: #fffffff2; min-width: 34px; }
+.zoomer span { font-size: 12px; color: var(--muted); background: #fffffff2; border-radius: 6px; padding: 4px 7px; font-variant-numeric: tabular-nums; }
+.hint { position: absolute; right: 12px; bottom: 12px; font-size: 12px; color: var(--muted); background: #fffffff2; border-radius: 6px; padding: 5px 9px; max-width: 60%; }
+#msg { position: absolute; inset: 0; display: none; place-items: center; pointer-events: none; }
+.elab.sel { fill: var(--focus); }
+#msg div { background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: 16px 20px; max-width: 420px; line-height: 1.7; box-shadow: 0 6px 24px rgba(0,0,0,.08); pointer-events: auto; }
+#tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px; line-height: 1.55; padding: 7px 10px; border-radius: 7px; max-width: 360px; z-index: 30; display: none; }
+#tip code { font-family: var(--mono); font-size: 11.5px; }
+aside { width: 470px; flex: none; background: var(--panel); border-left: 1px solid var(--rule); overflow: auto; padding: 16px 18px 28px; }
+aside h2 { font-size: 18px; margin: 0 0 4px; font-weight: 700; text-wrap: balance; }
+aside h3 { font-size: 12.5px; margin: 20px 0 8px; color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+aside p { margin: 6px 0; line-height: 1.65; }
+aside label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+aside input[type=text], aside select { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid #c9c9c4; border-radius: 6px; color: var(--ink); background-color: #fff; width: 100%; }
+/* プルダウンは文字と枠・矢印の間に必ず余白をとる（矢印は自前で描いて、文字と重ならない位置に置く） */
+aside select { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23444' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 11px 8px; cursor: pointer; text-overflow: ellipsis; }
+aside select:disabled { cursor: default; opacity: .7; }
+aside input.mono { font-family: var(--mono); font-size: 12.5px; }
+.sub { color: var(--muted); font-size: 12.5px; }
+.warn { color: var(--warn); font-size: 12.5px; }
+.rowed { display: grid; grid-template-columns: 76px 1fr 120px 82px; gap: 6px; align-items: center; margin-bottom: 8px; }
+.rowed input, .rowed select { padding: 7px 9px !important; font-size: 12px !important; }
+.rowed select { padding-right: 28px !important; background-position: right 10px center; background-size: 10px 7px; }
+.rowed select.mono { font-family: var(--mono); }
+.rowed .ops { display: flex; gap: 2px; }
+.rowed .ops button { border: 1px solid #d6d6d1; background: #fff; border-radius: 5px; width: 26px; height: 30px; cursor: pointer; font-size: 12px; color: var(--ink); padding: 0; }
+.rowed .ops button:hover { background: #efefec; }
+.rowed .nos { grid-column: 2 / 5; font-size: 11px; color: var(--warn); margin: -2px 0 2px; }
+.rowhead { display: grid; grid-template-columns: 76px 1fr 120px 82px; gap: 6px; padding-left: 2px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+.list li { border: 1px solid var(--rule); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; line-height: 1.55; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.list li code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.link { font: inherit; font-family: var(--mono); font-size: 12px; background: none; border: 0; padding: 0; color: var(--focus); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+table.cols { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.cols th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; padding: 4px 5px; border-bottom: 1px solid var(--rule); }
+table.cols td { padding: 5px; border-bottom: 1px solid #efefec; vertical-align: top; line-height: 1.5; }
+table.cols td.k { font-weight: 700; white-space: nowrap; font-size: 11px; }
+table.cols code { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+table.cols .t { color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
+details summary { cursor: pointer; color: var(--focus); font-size: 12.5px; margin-top: 8px; }
+details.enum summary { font-size: 11px; margin-top: 2px; }
+details.enum ul { margin: 4px 0 0; padding-left: 16px; font-size: 11px; color: var(--muted); }
+.legend { display: grid; gap: 6px; font-size: 12.5px; }
+.legend .row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; line-height: 1.5; }
+.legend svg { width: 56px; height: 22px; }
+.legend.two { grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.legend.two .row { grid-template-columns: 52px 1fr; gap: 8px; }
+aside h3.hd .hd-btn { margin-left: auto; letter-spacing: 0; font-weight: 600; padding: 4px 10px; }
+.swatch { width: 44px; height: 22px; border-radius: 4px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; }
+.stat { display: flex; align-items: stretch; background: #f5f5f2; border-radius: 9px; padding: 3px; margin-top: 2px; }
+.stat div { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 4px; padding: 6px 4px; position: relative; }
+.stat div + div::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: #dcdcd6; }
+.stat strong { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.stat span { font-size: 11.5px; color: var(--muted); line-height: 1; }
+.guide h4 { margin: 14px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink); padding-bottom: 3px; border-bottom: 1px solid var(--rule); }
+.guide h4:first-child { margin-top: 4px; }
+.guide dl { display: grid; grid-template-columns: 7.4em 1fr; gap: 4px 10px; margin: 0; font-size: 12.5px; line-height: 1.65; }
+.guide dt { color: var(--muted); font-weight: 600; }
+.guide dd { margin: 0; }
+.ui { display: inline-block; padding: 0 6px; border: 1px solid #cfcfca; border-radius: 5px; background: #fff; font-size: 11.5px; line-height: 1.55; white-space: nowrap; color: var(--ink); }
+.ui.danger { color: #b3261e; border-color: #e6b7b2; }
+kbd { display: inline-block; font-family: var(--mono); font-size: 11px; line-height: 1.5; padding: 0 5px; border: 1px solid #cfcfca; border-bottom-width: 2px; border-radius: 4px; background: #fafaf8; color: var(--ink); }
+#help { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(30, 32, 36, 0.38); padding: 24px; }
+#help.open { display: grid; }
+#help .sheet { background: #fff; border-radius: 14px; width: min(1040px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,0.25); padding: 22px 26px 26px; }
+#help .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+#help h2 { margin: 0; font-size: 20px; }
+#help .lead { margin: 2px 0 16px; color: var(--muted); font-size: 13px; }
+#help .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+#help .card { border: 1px solid var(--rule); border-radius: 12px; padding: 12px 14px 14px; background: #fcfcfa; }
+#help .card h3 { margin: 6px 0 8px; font-size: 15px; }
+#help .card svg { display: block; width: 100%; height: 86px; background: #f1f1ec; border-radius: 8px; }
+#help .card ol { margin: 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.55; }
+#help .card li { padding: 5px 0; border-top: 1px dashed #e4e4de; }
+#help .card li:first-child { border-top: 0; }
+#help .card li b { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
+.howbox { background: #f4f6f8; border: 1px solid #e1e6ea; border-radius: 10px; padding: 8px 10px; margin: 2px 0 12px; font-size: 12.5px; line-height: 1.6; }
+.howbox b { color: var(--muted); font-weight: 700; margin-right: 4px; }
+.howbox div + div { margin-top: 2px; }
+.quick { list-style: none; margin: 0 0 10px; padding: 0; font-size: 12.5px; }
+.quick li { display: grid; grid-template-columns: 7.4em 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.quick li span:first-child { font-weight: 700; color: var(--muted); }
+.howto { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.8; }
+.bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+/* svg */
+.frm .box { stroke-width: 3; }
+.frm.grp .box { stroke-width: 2.6; stroke-dasharray: 11 7; }
+.frm .glab { font-size: 20px; font-weight: 700; fill: #3d4652; font-family: var(--font); }
+.elab { font-size: 13px; font-weight: 600; fill: var(--ink); font-family: var(--font); paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.swatches button { height: 34px; border-radius: 7px; border: 1px solid #c9c9c4; cursor: pointer; font: inherit; font-size: 11.5px; letter-spacing: .02em; color: #4a4a4a; }
+.swatches button[aria-pressed="true"] { outline: 2.5px solid var(--focus); outline-offset: 1px; color: var(--ink); font-weight: 700; }
+.frm.sel .box { stroke: var(--focus); stroke-width: 3.5; }
+.frm.grp.sel .box { stroke-width: 2.5; }
+.frm .lab { font-size: 26px; font-weight: 700; fill: var(--ink); font-family: var(--font); }
+.frm .grab { fill: transparent; cursor: move; }
+.frm .rs { fill: #fff; stroke: #595959; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: nwse-resize; }
+.frm.sel .rs { stroke: var(--focus); }
+.frm .rs-ne, .frm .rs-sw { cursor: nesw-resize; }
+.frm .rs-n, .frm .rs-s { cursor: ns-resize; }
+.frm .rs-e, .frm .rs-w { cursor: ew-resize; }
+.frm.sel .box, .frm.sel .grab { cursor: move; }
+.tbl { cursor: move; }
+.tbl text { font-family: var(--font); pointer-events: none; }
+.tbl .hd { font-size: 15px; font-weight: 700; fill: #fff; }
+.tbl .hd2 { font-size: 11.5px; fill: #fff; fill-opacity: 0.8; }
+.tbl .nm { font-size: 13px; fill: var(--ink); }
+.tbl .nm.nos { font-style: italic; fill: var(--warn); }
+.tbl .ty { font-size: 11px; fill: #6b6b6b; }
+.tbl .lg { font-size: 11.5px; fill: #4c5b69; }
+.tog { display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+.tog input { margin: 0; accent-color: var(--focus); cursor: pointer; }
+.tog:has(input:checked) { border-color: var(--focus); color: var(--focus); background: #eef3fc; }
+.rowed .lgin { grid-column: 2 / 4; margin-top: -2px; }
+.rowed .lgin::placeholder { color: #9a9a94; }
+.tbl .ky { font-size: 11.5px; font-weight: 700; }
+.tbl .ring { fill: none; stroke: none; pointer-events: none; }
+.tbl.sel .ring { stroke: var(--focus); stroke-width: 4; }
+.tbl .nosbox { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 7 5; pointer-events: none; }
+.tbl .noslab { font-size: 12px; fill: var(--warn); font-weight: 700; }
+.hdl { fill: #fff; stroke: var(--focus); stroke-width: 1.6; opacity: 0; cursor: crosshair; }
+.can-edit .tbl:hover .hdl, .can-edit .tbl.sel .hdl { opacity: 1; }
+.hdl:hover { fill: var(--focus); }
+.edge .vis, .edge .mk { stroke: var(--line); stroke-width: 1.7; fill: none; }
+.edge .mk.dot { fill: #fff; }
+.edge.nos .vis, .edge.nos .mk { stroke: var(--warn); }
+.edge.nos .vis { stroke-dasharray: 8 5; stroke-width: 1.9; }
+.edge .hit { stroke: transparent; stroke-width: 12; fill: none; cursor: pointer; }
+.edge:hover .vis, .edge:hover .mk { stroke: var(--focus); }
+.edge.on .vis, .edge.on .mk { stroke: var(--ink); stroke-width: 2.6; }
+.edge.sel .vis, .edge.sel .mk { stroke: var(--focus); stroke-width: 2.8; }
+.seg { fill: #fff; stroke: var(--focus); stroke-width: 2; }
+.seg.h { cursor: ns-resize; }
+.seg.v { cursor: ew-resize; }
+.seg:hover { fill: var(--focus); }
+.tmp { stroke: var(--focus); stroke-width: 2; stroke-dasharray: 5 4; fill: none; pointer-events: none; }
+.drop .ring { stroke: #7aa0e0 !important; stroke-width: 4 !important; }
+@media (max-width: 900px) {
+  main { flex-direction: column; }
+  aside { width: auto; height: 45%; border-left: 0; border-top: 1px solid var(--rule); }
+  .search input { width: 140px; }
+  .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.btn.danger.armed{background:#b42318;color:#fff;border-color:#b42318}
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin: 16px 0 2px; position: sticky; top: -16px; background: var(--panel); z-index: 2; padding-top: 6px; }
+.tabs button { position: relative; border: 0; background: none; padding: 8px 12px 9px; font: inherit; font-size: 13px; color: #6b6b6b; cursor: pointer; border-radius: 8px 8px 0 0; }
+.tabs button:hover { background: #f2f2ef; color: var(--ink); }
+.tabs button[aria-selected="true"] { background: #e8eefb; color: #1f4fb8; font-weight: 700; }
+.tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: #2556c4; }
+.tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tabs .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 5px; border-radius: 9px; background: #ececea; font-size: 11px; font-weight: 600; text-align: center; color: #555; }
+.tabs .n.warn { background: #fbe3cc; color: #8a4708; }
+.tabs button[aria-selected="true"] .n { background: #2556c4; color: #fff; }
+.tabpane[hidden] { display: none; }
+#focus-sel { max-width: 240px; -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23444' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; background-size: 11px 8px; text-overflow: ellipsis; }
+#focus-sel.on { border-color: var(--focus); color: var(--focus); font-weight: 600; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23305bab' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+svg.focused .tbl.dim, svg.focused .frm.dim { opacity: .2; }
+svg.focused g[data-eid].dim, svg.focused .elab.dim { opacity: .1; }
+aside h3.hd { display: flex; align-items: center; gap: 7px; color: var(--hc); font-size: 13px; letter-spacing: .02em; padding-bottom: 6px; border-bottom: 2px solid color-mix(in srgb, var(--hc) 22%, transparent); }
+aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.guide { stroke: #e0337a; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.guide.gap { stroke: #e0337a; }
+.guide-t { fill: #c21d63; font-weight: 700; font-family: var(--font); paint-order: stroke; stroke: #fff; stroke-linejoin: round; pointer-events: none; }
+#newtoast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 25; display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #e0337a; border-radius: 10px; padding: 8px 10px 8px 14px; box-shadow: 0 6px 22px rgba(0,0,0,.14); font-size: 13px; max-width: min(760px, 92%); }
+#newtoast[hidden] { display: none; }
+#newtoast b { color: #c21d63; white-space: nowrap; }
+#newtoast .nt-names { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#newtoast .btn { white-space: nowrap; }
+.tbl.isnew .ring { stroke: #e0337a; stroke-width: 4; vector-effect: non-scaling-stroke; animation: erpulse 1.2s ease-in-out infinite; }
+@keyframes erpulse { 50% { stroke-opacity: .2; } }
+.newbadge rect { fill: #e0337a; }
+.newbadge text { fill: #fff; font-size: 12px; font-weight: 700; font-family: var(--font); letter-spacing: .06em; }
+@media (prefers-reduced-motion: reduce) { .tbl.isnew .ring { animation: none; } }
+.rowed .grip { cursor: grab; font-size: 15px; line-height: 1; color: #6b6b6b; touch-action: none; }
+.rowed .grip:hover { color: var(--ink); }
+.row-dragging, .row-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.rowed.dragging { opacity: .4; }
+.rowed.drop-above { box-shadow: 0 -4px 0 -1px var(--focus); }
+.rowed.drop-below { box-shadow: 0 4px 0 -1px var(--focus); }
+.back { font-size: 12px; color: var(--muted); text-decoration: none; display: inline-block; margin: 0 0 2px -1px; }
+.back:hover { color: var(--ink); text-decoration: underline; }
+.back[hidden] { display: none; }
+#cm-mode[aria-pressed="true"] { background: var(--focus); color: #fff; border-color: var(--focus); }
+#stage.commenting svg { cursor: crosshair !important; }
+#pins, #cursors { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#pins { z-index: 6; } #cursors { z-index: 7; }
+.cm-pin { position: absolute; pointer-events: auto; width: 34px; height: 34px; padding: 3px; border: 0; border-radius: 17px 17px 17px 3px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.28); transform: translate(0, -100%); cursor: pointer; display: block; }
+.cm-pin img { width: 28px; height: 28px; border-radius: 50%; display: block; }
+.cm-pin.resolved { opacity: .55; }
+.cm-pin.lost { outline: 2px dashed var(--warn); outline-offset: 1px; }
+.cm-pin.on { box-shadow: 0 0 0 3px var(--focus), 0 2px 8px rgba(0,0,0,.28); }
+.cm-pin.draft { background: var(--focus); pointer-events: none; }
+.cm-pin .n { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 11px; line-height: 18px; text-align: center; padding: 0 4px; font-weight: 700; }
+#thread { position: absolute; z-index: 9; width: 330px; max-height: min(540px, 76%); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 12px 38px rgba(0,0,0,.22); }
+#thread[hidden] { display: none; }
+#thread .th-top { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+#thread .th-top .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#thread .th-res { font-size: 11.5px; color: var(--muted); background: #f4f4f0; padding: 4px 12px; }
+#thread .th-body { overflow: auto; padding: 2px 12px; }
+#thread .th-new { padding: 8px 10px 10px; border-top: 1px solid var(--rule); }
+#thread textarea { width: 100%; min-height: 58px; resize: vertical; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid #c9c9c4; border-radius: 8px; }
+#thread .bar { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.cm-msg { padding: 9px 0; border-bottom: 1px solid #f0f0ec; }
+.cm-msg:last-child { border-bottom: 0; }
+.cm-msg .who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.cm-msg .who img { width: 24px; height: 24px; border-radius: 50%; }
+.cm-msg .who time { color: var(--muted); font-size: 11px; }
+.cm-msg .txt { white-space: pre-wrap; word-break: break-word; margin: 4px 0 0 32px; font-size: 13px; line-height: 1.6; }
+.cm-msg .cm-edit { margin: 4px 0 0 32px; }
+.cm-msg .acts { margin: 5px 0 0 32px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cm-rx { border: 1px solid var(--rule); background: #fafaf8; border-radius: 12px; padding: 0 7px; font-size: 12px; line-height: 22px; cursor: pointer; }
+.cm-rx[aria-pressed="true"] { border-color: var(--focus); background: #eef2f9; }
+.cm-lnk { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; padding: 2px 5px; border-radius: 5px; }
+.cm-lnk:hover { color: var(--ink); background: #f2f2ee; }
+.cm-lnk.armed { color: #fff; background: var(--danger); }
+.cm-emo { display: flex; gap: 2px; flex-wrap: wrap; margin: 4px 0 0 32px; }
+.cm-emo button { border: 0; background: none; font-size: 17px; cursor: pointer; padding: 2px 3px; border-radius: 6px; }
+.cm-emo button:hover { background: #f0f0ec; }
+.cm-cur { position: absolute; pointer-events: none; transition: left .08s linear, top .08s linear; display: flex; align-items: flex-start; }
+#stage #cursors .cm-cur svg { width: 18px; height: 18px; display: block; }
+.cm-cur span { margin: 12px 0 0 -2px; padding: 1px 7px; border-radius: 9px; color: #fff; font-size: 11.5px; white-space: nowrap; font-weight: 600; }
+#people { display: flex; align-items: center; padding-left: 6px; }
+#people[hidden] { display: none; }
+#people button { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 2px solid #c9c9c4; margin-left: -7px; cursor: pointer; background: #fff; overflow: hidden; }
+#people img { width: 100%; height: 100%; display: block; border-radius: 50%; }
+#people .more { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.cm-filter { display: flex; gap: 4px; margin: 14px 0 8px; flex-wrap: wrap; }
+.cm-filter button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.cm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cm-item { display: flex; gap: 8px; width: 100%; text-align: left; border: 1px solid var(--rule); border-radius: 10px; background: #fff; padding: 8px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+.cm-item:hover { background: #f7f7f4; }
+.cm-item img { width: 26px; height: 26px; border-radius: 50%; flex: none; }
+.cm-item .b { min-width: 0; flex: 1; display: grid; gap: 1px; }
+.cm-item .h { font-size: 11.5px; color: var(--muted); }
+.cm-item .h b { color: var(--ink); }
+.cm-item .t { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-wrap; }
+.cm-item .tg { font-size: 11px; color: var(--muted); }
+.cm-item.resolved { opacity: .6; }
+.cm-msg.hl { background: #fff4c2; margin: 0 -12px; padding: 9px 12px 9px 9px; border-left: 3px solid #e0a800; animation: cmflash 1.4s ease-out 1; }
+@keyframes cmflash { 0% { background: #ffd84d; } 100% { background: #fff4c2; } }
+@media (prefers-reduced-motion: reduce) { .cm-msg.hl { animation: none; } }
+.cm-tools { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
+.cm-search { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid #c9c9c4; border-radius: 7px; }
+.cm-sort { display: flex; gap: 2px; white-space: nowrap; }
+.cm-sort .cm-lnk[aria-pressed="true"] { color: var(--ink); font-weight: 700; background: #eceae4; }
+.cm-item .re { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-item mark { background: #ffe27a; color: inherit; border-radius: 2px; padding: 0 1px; }
+.cm-item.cur { border-color: #e0a800; box-shadow: inset 3px 0 0 #e0a800; background: #fffbe8; }
+.cm-pin.dragging { pointer-events: none; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.cm-pin, .cm-pin img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; touch-action: none; }
+.tbl.cm-drop .ring { stroke: #e0a800 !important; stroke-width: 4 !important; }
+.frm.cm-drop .box { stroke: #e0a800 !important; }
+.edge.cm-drop .vis { stroke: #e0a800 !important; stroke-width: 3 !important; }
+.start { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; margin-top: 12px; background: #fafaf8; }
+.start h3 { margin: 0 0 6px !important; color: var(--ink) !important; font-size: 13.5px !important; }
+.start .bar { margin-top: 8px; }
+.start textarea { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 11.5px; border: 1px solid #c9c9c4; border-radius: 6px; padding: 6px 8px; margin-top: 8px; }
+.btn.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <a class="back" href="/" hidden>← 図の一覧</a>
+    <input id="h-title" class="t-in" aria-label="ページの題名" value="ER図" autocomplete="off">
+    <input id="h-sub" class="s-in" aria-label="題名の下の説明" value="" placeholder="説明（クリックで書けます）" autocomplete="off">
+  </div>
+  <div class="tools">
+    <button class="btn primary" id="add-table" type="button">＋ 表</button>
+    <button class="btn" id="add-frame" type="button">＋ 枠</button>
+    <button class="btn" id="add-group" type="button">＋ グループ</button>
+    <button class="btn" id="tidy" type="button" title="手で曲げた線を、表をよける自動の線に戻します">線を整える</button>
+    <button class="btn" id="undo" type="button" title="⌘Z">元に戻す</button>
+    <button class="btn" id="cm-mode" type="button" aria-pressed="false" title="コメントを付ける（C キー）">💬 コメント</button>
+    <button class="btn" id="help-btn" type="button">？ 使い方</button>
+    <label class="btn tog" title="表の列名の横に、日本語の論理名を出します（表の幅は論理名の分をいつも空けてあるので、切り替えても表は動きません）。この切り替えは自分の画面だけで、ほかの人の表示は変わりません"><input type="checkbox" id="tog-logical">列の論理名</label>
+    <select class="btn" id="focus-sel" aria-label="大枠・グループで絞る" title="選んだ大枠（またはグループ）と、そこにつながる表だけを目立たせます"><option value="">絞り込み：なし</option></select>
+    <div class="search">
+      <input id="q" type="search" placeholder="表を探す" autocomplete="off" aria-label="表を探す" role="combobox" aria-expanded="false" aria-controls="qlist">
+      <ul id="qlist" role="listbox" hidden></ul>
+    </div>
+    <span class="status" id="status" role="status">読み込み中…</span>
+    <div id="people" aria-label="今見ている人" hidden></div>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <svg id="svg" role="img" aria-label="ER図。表と線は編集できます">
+      <g id="world"><g id="gF"></g><g id="gE"></g><g id="gT"></g><g id="gL"></g><g id="gX"></g></g>
+    </svg>
+    <div class="zoomer">
+      <button class="btn" id="z-out" type="button" aria-label="縮小">−</button>
+      <span id="zv">100%</span>
+      <button class="btn" id="z-in" type="button" aria-label="拡大">＋</button>
+      <button class="btn" id="z-fit" type="button">全体を表示</button>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div id="msg"><div id="msgtext"></div></div>
+    <div id="tip"></div>
+    <div id="pins"></div>
+    <div id="cursors" aria-hidden="true"></div>
+    <div id="thread" role="dialog" aria-label="コメントのやりとり" hidden></div>
+    <div id="newtoast" role="status" aria-live="polite" hidden></div>
+    <input type="file" id="sch-file" accept=".prisma,text/plain" hidden>
+    <input type="file" id="json-file" accept=".json,application/json" hidden>
+    <div id="help" role="dialog" aria-modal="true" aria-labelledby="help-title"><div class="sheet">
+      <div class="top"><h2 id="help-title">使い方</h2><button class="btn" type="button" id="help-close">閉じる（Esc）</button></div>
+      <p class="lead">困ったら、まず表や線を<b>クリック</b>してください。右の欄に、それを直す・消すためのボタンが出ます。間違えたら <kbd>⌘</kbd>＋<kbd>Z</kbd> で戻せます。</p>
+      <div class="cards">
+        <section class="card"><svg viewBox="0 0 240 86" aria-hidden="true"><rect x="70" y="14" width="100" height="60" rx="5" fill="#fff"/><rect x="70" y="14" width="100" height="60" rx="5" fill="#12cdd4" fill-opacity=".3"/><path d="M70 19a5 5 0 0 1 5-5h90a5 5 0 0 1 5 5v9H70z" fill="#42878a"/><rect x="80" y="36" width="50" height="5" rx="2" fill="#5d6b6b"/><rect x="80" y="48" width="64" height="5" rx="2" fill="#5d6b6b"/><rect x="80" y="60" width="40" height="5" rx="2" fill="#5d6b6b"/><g stroke="#2563eb" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M188 44h30M212 38l6 6-6 6"/><path d="M52 44H22M28 38l-6 6 6 6"/></g><path d="M150 52l14 6-6 2-2 6z" fill="#1a1a1a"/></svg><h3>表</h3><ol>
+          <li><b>足す</b>上の <span class="ui">＋ 表</span></li>
+          <li><b>動かす</b>表をつかんでドラッグ。近くの表に、上・真ん中・下や同じ間隔でそろいます（ピンクの線が目印。<kbd>⌥</kbd> を押している間はそろえません）</li>
+          <li><b>名前・列を直す</b>表をクリック → 右の欄で書きかえる</li>
+          <li><b>列を足す・消す</b>右の欄の <span class="ui">＋ 行を追加</span> ／ 行の <span class="ui danger">×</span></li>
+          <li><b>列の並べ替え</b>右の欄の行の <span class="ui">⠿</span> をドラッグ</li>
+          <li><b>消す</b>表をクリック → <kbd>Delete</kbd>（つながっている線も消えます）</li></ol></section>
+        <section class="card"><svg viewBox="0 0 240 86" aria-hidden="true"><g><rect x="16" y="16" width="78" height="54" rx="5" fill="#fff"/><rect x="16" y="16" width="78" height="54" rx="5" fill="#12cdd4" fill-opacity=".3"/><path d="M16 21a5 5 0 0 1 5-5h68a5 5 0 0 1 5 5v7H16z" fill="#42878a"/><rect x="16" y="36" width="78" height="12" fill="#2563eb" fill-opacity=".14"/></g><g><rect x="146" y="16" width="78" height="54" rx="5" fill="#fff"/><rect x="146" y="16" width="78" height="54" rx="5" fill="#12cdd4" fill-opacity=".3"/><path d="M146 21a5 5 0 0 1 5-5h68a5 5 0 0 1 5 5v7h-78z" fill="#42878a"/></g><circle cx="94" cy="42" r="6" fill="#fff" stroke="#2563eb" stroke-width="2.4"/><path d="M100 42c20 0 26 14 46 14" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/><path d="M138 50l9 6-10 3z" fill="#2563eb"/></svg><h3>線（表どうしのつながり）</h3><ol>
+          <li><b>つなぐ</b>表の行の横に出る <b style="display:inline;color:var(--focus)">○</b> を、相手の表までドラッグ</li>
+          <li><b>記号・文言を変える</b>線をクリック → 右の欄</li>
+          <li><b>曲げる</b>線をクリック → 出てくる ○ をドラッグ</li>
+          <li><b>自動に戻す</b>上の <span class="ui">線を整える</span>（全部の線）</li>
+          <li><b>消す</b>線をクリック → <kbd>Delete</kbd></li></ol></section>
+        <section class="card"><svg viewBox="0 0 240 86" aria-hidden="true"><rect x="12" y="8" width="216" height="70" rx="8" fill="#c1ced8" stroke="#637e92" stroke-width="2.4"/><rect x="14" y="10" width="212" height="14" rx="6" fill="#637e92" fill-opacity=".18"/><rect x="26" y="30" width="120" height="40" rx="7" fill="#fff" fill-opacity=".85" stroke="#4f5966" stroke-width="1.8" stroke-dasharray="6 4"/><rect x="36" y="40" width="40" height="24" rx="3" fill="#42878a"/><rect x="92" y="40" width="40" height="24" rx="3" fill="#42878a"/><rect x="164" y="40" width="44" height="26" rx="3" fill="#42878a"/><rect x="222" y="72" width="10" height="10" rx="2" fill="#fff" stroke="#2563eb" stroke-width="2"/></svg><h3>枠・グループ（点線）</h3><ol>
+          <li><b>足す</b>上の <span class="ui">＋ 枠</span> か <span class="ui">＋ グループ</span></li>
+          <li><b>動かす</b>名前の帯か、枠の線（上下左右どこでも）をドラッグ（中の表も一緒に動きます）。ほかの枠・グループにそろいます</li>
+          <li><b>大きさ</b>クリック → 角の □ をドラッグ。枠の線のあたりや中のあいている所を<b style="display:inline;color:inherit">ダブルクリック</b>すると、中身にちょうど合わせます</li>
+          <li><b>名前・色</b>クリック → 右の欄</li>
+          <li><b>自動で広がる</b>表が枠の線に少しでもかかると、枠が広がって包みます（完全に外へ出した表はそのまま）</li>
+          <li><b>消す</b>クリック → <kbd>Delete</kbd>（中の表は残ります）。中の表や線もまとめて消すときは、右の欄の <span class="ui danger">中身ごと消す</span></li></ol></section>
+        <section class="card"><svg viewBox="0 0 240 86" aria-hidden="true"><rect x="24" y="12" width="150" height="62" rx="6" fill="#fff" stroke="#c9c9c2"/><rect x="40" y="24" width="40" height="26" rx="3" fill="#42878a"/><rect x="100" y="38" width="44" height="28" rx="3" fill="#8a8142"/><circle cx="196" cy="34" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.6"/><path d="M205 44l13 13" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/><path d="M190 34h12M196 28v12" stroke="#1a1a1a" stroke-width="2.2"/></svg><h3>画面と保存</h3><ol>
+          <li><b>画面を動かす</b>何もない所をドラッグ、またはスクロール</li>
+          <li><b>拡大・縮小</b><kbd>⌘</kbd>＋スクロール、左下の <span class="ui">−</span> <span class="ui">＋</span></li>
+          <li><b>全体を見る</b>左下の <span class="ui">全体を表示</span></li>
+          <li><b>表を探す</b>上の「表を探す」に名前を入れる</li>
+          <li><b>コメント</b>上の <span class="ui">💬 コメント</span>（<kbd>C</kbd>）→ 表・線・枠や図の上をクリック。吹き出しを押すとやりとりと絵文字。吹き出しはドラッグで動かせる。右の欄の「コメント」タブに返信も含めた一覧（検索できる）</li>
+          <li><b>列の論理名</b>上の <span class="ui">列の論理名</span> で出す・出さないを切り替え（自分の画面だけ）。書きかえは表をクリック → 右の欄の各行の下</li>
+          <li><b>保存</b>自動です（右上に「保存しました」）</li></ol></section>
+      </div>
+    </div></div>
+  </div>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+<script>
+let SCH = { tables: {}, edges: [], enums: {} }, HAS_SCH = false, SCH_INFO = null;
+const SCH_EMBED = null; // 図に埋め込んだ比べる元（保存先に meta/schema がないときに使う） // 保存先の meta/schema から読む（なければ比べない）
+</script>
+<script>
+(() => {
+const ROW_H = 24, HEAD_H = 38, HEAD_L = 50, PAD_B = 10, NS = "http://www.w3.org/2000/svg";
+const headH = (t) => (t.label ? HEAD_L : HEAD_H); // 論理名があると見出しが2行になる（上に物理名、下に小さく論理名）
+const KIND = {
+  transaction: { label: "トランザクション", base: "#12cdd4", head: "#42878a", color: "青" },
+  master: { label: "マスタ", base: "#fff6b6", head: "#8a8142", color: "黄" },
+  category: { label: "項目カテゴリ", base: "#ffc6c6", head: "#8a4242", color: "ピンク" },
+  fixed: { label: "固定値のテーブル", base: "#6631d7", head: "#59428a", color: "紫" },
+  junction: { label: "中間テーブル", base: "#808080", head: "#666666", color: "灰色" },
+  view: { label: "view テーブル", base: "#1a1a1a", head: "#1a1a1a", color: "黒" },
+};
+const FRAME_COLORS = [ // くすみカラー12色。4番目は大枠の線の色（同じ色相の濃い色）
+  ["white", "Snow", "#ffffff", "#8a8a8a"],
+  ["ivory", "Ivory", "#f8f8f4", "#7c7c6b"],
+  ["greige", "Greige", "#e5e2dc", "#81796a"],
+  ["oat", "Oat", "#e8ddc6", "#8d7748"],
+  ["rose", "Dusty Rose", "#e6d2d2", "#956f70"],
+  ["clay", "Clay", "#e9d6c8", "#977155"],
+  ["pear", "Pear", "#ececba", "#7e7e4c"],
+  ["sage", "Sage", "#d5ddca", "#72815a"],
+  ["eucalyptus", "Eucalyptus", "#cad9d2", "#638275"],
+  ["mist", "Mist", "#c1ced8", "#637e92"],
+  ["dusk", "Dusk", "#cccfdf", "#737898"],
+  ["heather", "Heather", "#cac1cf", "#85728f"]
+];
+const FRAME_ALIAS = { gray: "greige", pink: "rose", apricot: "clay", sand: "oat", yellow: "pear", lime: "sage", green: "sage", mint: "eucalyptus", azure: "mist", blue: "dusk", lavender: "heather", stone: "oat", olive: "sage", slate: "greige" }; // 前の色の名前（明るい色だったころのキー）
+const frameKey = (key) => FRAME_ALIAS[key] || key || "white";
+const frameFill = (key) => (FRAME_COLORS.find((c) => c[0] === frameKey(key)) || FRAME_COLORS[0])[2];
+const frameDeep = (key) => (FRAME_COLORS.find((c) => c[0] === frameKey(key)) || FRAME_COLORS[0])[3]; // 大枠の線の色（背景と同じ色相の濃い色）
+const KEYCOL = { PK: "#1a1a1a", FK: "#ff6464", UK: "#305bab" };
+const KEYS = ["", "PK", "FK", "UK", "FK,UK", "PK,FK"];
+const ENDS = [["none", "なし"], ["one", "‖ 必ず1件"], ["zeroOrOne", "|○ 0か1件"], ["zeroOrMany", "○< 0件以上"], ["oneOrMany", "|< 1件以上"]];
+const END_TEXT = { none: "記号なし", one: "必ず1件", zeroOrOne: "0か1件", zeroOrMany: "0件以上", oneOrMany: "1件以上" };
+const END_SYM = { none: "―", one: "‖", zeroOrOne: "|○", zeroOrMany: "○<", oneOrMany: "|<" };
+
+const $ = (id) => document.getElementById(id);
+const svg = $("svg"), world = $("world"), gF = $("gF"), gE = $("gE"), gT = $("gT"), gL = $("gL"), gX = $("gX"); // gL: 線の文言（表より上に出す）
+const stage = $("stage"), panel = $("panel"), tip = $("tip");
+const S = { tables: new Map(), edges: new Map(), frames: new Map(), meta: new Map() };
+const overT = new Map(), overF = new Map(), overE = new Map();
+let db = null, canWrite = false, sel = null, act = null, view = { x: 0, y: 0, k: 1 }, fitted = false, panelDirty = false;
+const loaded = { tables: false, edges: false, frames: false };
+const undoStack = [];
+
+/* ---------- helpers ---------- */
+const el = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const em = (s, px, f) => [...String(s)].reduce((w, ch) => w + px * (/[A-Z]/.test(ch) ? 0.68 : /[ -~]/.test(ch) ? f : 1.0), 0);
+// 列の論理名: 行に書いた論理名（r.l）があればそれ、なければ schema.prisma のコメント。上の「列の論理名」で表示・非表示（見る人ごとに覚える）
+// 表の幅は、論理名を出していてもいなくても、論理名の分をいつも空けておく（切り替えで表の大きさ・線・枠が動かない。全員で同じ幅）
+let showLogical = false;
+try { showLogical = localStorage.getItem("er-show-logical") === "1"; } catch (_) {}
+const LG_PX = 11.5, LG_MAX = 180, LG_MIN = 96; // 論理名の文字の大きさ／いちばん長いときの幅（はみ出す分は … で切る）／論理名がまだ短い・ない表でも空けておく幅
+const logicalOf = (tname, r) => { if (r.l && r.l.trim()) return r.l.trim(); const c = schCol(tname, r.n); return c ? c.doc || c.inline || "" : ""; };
+const clipText = (s, px, max) => { if (em(s, px, 0.6) <= max) return s; let out = ""; for (const ch of s) { if (em(out + ch + "…", px, 0.6) > max) break; out += ch; } return out + "…"; };
+const logicalText = (t, r) => clipText(logicalOf(t.name, r), LG_PX, LG_MAX);
+const logicalShown = (t, r) => (showLogical ? logicalText(t, r) : "");
+const nameColW = (t) => Math.max(0, ...t.rows.map((r) => em(r.n + (schT(t.name) && !schCol(t.name, r.n) ? " ＊" : ""), 13, 0.6))); // 「＊」の分も空ける
+const logicalColW = (t) => Math.max(LG_MIN, ...t.rows.map((r) => em(logicalText(t, r), LG_PX, 0.6)));
+const W = (t) => Math.ceil(Math.max(240, em(t.name, 15, 0.64) + 32, em(t.label || "", 11.5, 0.64) + 32, 58 + nameColW(t) + 16 + logicalColW(t) + 18 + Math.max(0, ...t.rows.map((r) => em(r.t, 11, 0.6))) + 12) / 2) * 2;
+// 行の高さ: 行の左右どちらかに線が2本以上つくと、線の数に合わせて行が高くなる（線の端は SPREAD ずつ離す）
+const SPREAD = 16;
+let GEO = { rows: new Map(), ends: new Map() };
+const rowsGeo = (t) => GEO.rows.get(t.id) || t.rows.map((r, i) => ({ top: headH(t) + i * ROW_H, h: ROW_H }));
+const H = (t) => headH(t) + rowsGeo(t).reduce((a, r) => a + r.h, 0) + PAD_B;
+const rowCenter = (t, i) => { if (i < 0) return t.y + headH(t) / 2; const r = rowsGeo(t)[i]; return r ? t.y + r.top + r.h / 2 : t.y + headH(t) / 2; };
+const T = (id) => { const t = S.tables.get(id); if (!t) return null; const o = overT.get(id); return { ...t, ...(o || {}), id }; };
+const F = (id) => { const f = S.frames.get(id); if (!f) return null; const o = overF.get(id); return o ? { ...f, ...o } : f; };
+const E = (id) => { const e = S.edges.get(id); if (!e) return null; const o = overE.get(id); return o ? { ...e, ...o, route: null } : e; };
+const rowIdx = (t, rid) => t.rows.findIndex((r) => r.id === rid);
+const rowName = (t, rid) => { const r = t.rows.find((x) => x.id === rid); return r ? r.n : null; };
+
+/* ---------- schema comparison ---------- */
+const schT = (name) => SCH.tables[name] || null;
+const schCol = (tname, cname) => { const s = schT(tname); return s ? s.columns.find((c) => c.name === cname) || null : null; };
+function edgeInSchema(e) {
+  const A = S.tables.get(e.a.t), B = S.tables.get(e.b.t);
+  if (!A || !B) return false;
+  const an = rowName(A, e.a.r), bn = rowName(B, e.b.r);
+  return SCH.edges.some((s) => (s.parent === A.name && s.parentCols[0] === an && s.child === B.name && s.childCols[0] === bn) || (s.parent === B.name && s.parentCols[0] === bn && s.child === A.name && s.childCols[0] === an));
+}
+
+/* ---------- validation of shared data ---------- */
+const num = (v) => typeof v === "number" && isFinite(v);
+function validTable(v) { return v && typeof v.name === "string" && num(v.x) && num(v.y) && Array.isArray(v.rows) && v.rows.every((r) => r && typeof r.id === "string" && typeof r.n === "string"); }
+function validEdge(v) { return v && v.a && v.b && typeof v.a.t === "string" && typeof v.b.t === "string"; }
+function validFrame(v) { return v && num(v.x) && num(v.y) && num(v.w) && num(v.h); }
+const VALID = { tables: validTable, edges: validEdge, frames: validFrame, meta: (v) => v && typeof v === "object" };
+function normTable(v) { return { ...v, label: typeof v.label === "string" && v.label.trim() ? v.label : undefined, kind: KIND[v.kind] ? v.kind : "transaction", rows: v.rows.map((r) => ({ id: r.id, k: typeof r.k === "string" ? r.k : "", n: r.n, t: typeof r.t === "string" ? r.t : "", ...(typeof r.l === "string" && r.l.trim() ? { l: r.l } : {}) })) }; }
+
+/* ---------- rendering ---------- */
+let raf = 0;
+const requestRender = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+/* ---------- 大枠・グループで絞る（ほかを薄くする） ---------- */
+let focusFid = "";
+const focusSel = $("focus-sel");
+const inside = (g, f) => g.x >= f.x - 0.5 && g.y >= f.y - 0.5 && g.x + g.w <= f.x + f.w + 0.5 && g.y + g.h <= f.y + f.h + 0.5;
+function focusSets() {
+  if (!focusFid || !S.frames.has(focusFid)) return null;
+  const f = F(focusFid), mem = new Set(framesMembers(f)), keepT = new Set(mem), keepE = new Set();
+  for (const [id, e] of S.edges) if (mem.has(e.a.t) || mem.has(e.b.t)) { keepE.add(id); keepT.add(e.a.t); keepT.add(e.b.t); }
+  const keepF = new Set([...S.frames.keys()].filter((k) => k === focusFid || inside(F(k), f) || inside(f, F(k))));
+  return { keepT, keepE, keepF, mem };
+}
+function applyFocus() {
+  if (focusFid && !S.frames.has(focusFid)) { focusFid = ""; }
+  syncFocusOptions();
+  const r = focusSets();
+  svg.classList.toggle("focused", !!r);
+  focusSel.classList.toggle("on", !!r);
+  gT.querySelectorAll("[data-tid]").forEach((n) => { n.classList.toggle("dim", !!r && !r.keepT.has(n.dataset.tid)); n.classList.toggle("near", !!r && r.keepT.has(n.dataset.tid) && !r.mem.has(n.dataset.tid)); });
+  gE.querySelectorAll("g[data-eid]").forEach((n) => n.classList.toggle("dim", !!r && !r.keepE.has(n.dataset.eid)));
+  gL.querySelectorAll("[data-elab]").forEach((n) => n.classList.toggle("dim", !!r && !r.keepE.has(n.dataset.elab)));
+  gF.querySelectorAll("[data-fid]").forEach((n) => n.classList.toggle("dim", !!r && !r.keepF.has(n.dataset.fid)));
+}
+let focusSig = "";
+function syncFocusOptions() {
+  // 大枠を上から順に、その中のグループを下に並べる
+  const big = [...S.frames.keys()].filter((k) => !isGroup(F(k))).sort((a, b) => F(a).y - F(b).y || F(a).x - F(b).x);
+  const grp = [...S.frames.keys()].filter((k) => isGroup(F(k))).sort((a, b) => F(a).y - F(b).y || F(a).x - F(b).x);
+  const used = new Set(), items = [];
+  for (const k of big) {
+    items.push([k, "大枠：" + (F(k).label || "（名前なし）")]);
+    for (const g of grp) if (!used.has(g) && inside(F(g), F(k))) { used.add(g); items.push([g, "　└ " + (F(g).label || "（名前なし）")]); }
+  }
+  for (const g of grp) if (!used.has(g)) items.push([g, "グループ：" + (F(g).label || "（名前なし）")]);
+  const sig = items.map((x) => x.join("\u0001")).join("\u0002") + "|" + focusFid;
+  if (sig === focusSig) return;
+  focusSig = sig;
+  focusSel.innerHTML = `<option value="">絞り込み：なし</option>` + items.map(([k, l]) => `<option value="${esc(k)}"${k === focusFid ? " selected" : ""}>${esc(l)}</option>`).join("");
+}
+focusSel.onchange = () => {
+  focusFid = focusSel.value;
+  applyFocus();
+  if (focusFid) { const f = F(focusFid); fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, 30); }
+};
+
+function render() {
+  svg.classList.toggle("can-edit", canWrite);
+  computeGeo();
+  renderFrames(); renderEdges(); renderTables(); renderOverlay(); applyFocus(); placeCollab();
+  updateHint();
+}
+
+const isGroup = (f) => !!f && f.kind === "group";
+function renderFrames() {
+  gF.textContent = "";
+  // 大枠を先に（大きい順）、グループ（点線）をその上に
+  const ids = [...S.frames.keys()].sort((a, b) => { const fa = F(a), fb = F(b); return isGroup(fa) - isGroup(fb) || fb.w * fb.h - fa.w * fa.h; });
+  for (const id of ids) {
+    const f = F(id), grp = isGroup(f);
+    const g = el("g", { class: "frm" + (grp ? " grp" : "") + (sel?.type === "frame" && sel.id === id ? " sel" : ""), "data-fid": id }, gF);
+    const fill = grp ? (f.color && frameKey(f.color) !== "white" ? frameFill(f.color) : "#ffffff") : frameFill(f.color); // グループは白で塗る（Miro の決まりと同じ）
+    el("rect", { class: "box", x: f.x, y: f.y, width: f.w, height: f.h, rx: grp ? 14 : 10, fill, "fill-opacity": grp ? 0.82 : 1, stroke: grp ? "#4f5966" : frameDeep(f.color), "data-fbody": id }, g);
+    el("rect", { class: "grab", x: f.x, y: f.y, width: f.w, height: grp ? 46 : 64, "data-flabel": id }, g);
+    { // 左・右・下の辺も、つかむと枠ごと動かせる（線の内外にまたがる帯。表や線が上にあればそちらが優先）
+      const t = Math.max(14, 16 / view.k), h2 = t / 2;
+      el("rect", { class: "grab edge", x: f.x - h2, y: f.y, width: t, height: f.h, "data-flabel": id }, g);
+      el("rect", { class: "grab edge", x: f.x + f.w - h2, y: f.y, width: t, height: f.h, "data-flabel": id }, g);
+      el("rect", { class: "grab edge", x: f.x - h2, y: f.y + f.h - h2, width: f.w + t, height: t, "data-flabel": id }, g);
+      el("rect", { class: "grab edge", x: f.x - h2, y: f.y - h2, width: f.w + t, height: t, "data-flabel": id }, g);
+    }
+    const t = el("text", { class: grp ? "glab" : "lab", x: f.x + (grp ? 18 : 28), y: f.y + (grp ? 32 : 46) }, g); t.textContent = f.label || "（名前なし）"; t.style.pointerEvents = "none";
+    if (canWrite) {
+      const hs = 12 / view.k, isSel = sel?.type === "frame" && sel.id === id;
+      const pts = isSel ? { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] } : { se: [1, 1] };
+      for (const [dir, [fx, fy]] of Object.entries(pts)) el("rect", { class: "rs rs-" + dir, x: f.x + f.w * fx - hs / 2, y: f.y + f.h * fy - hs / 2, width: hs, height: hs, rx: hs / 5, "data-fresize": id, "data-dir": dir }, g);
+    }
+  }
+}
+
+function pickSides(A, B) {
+  const aL = A.x, aR = A.x + W(A), bL = B.x, bR = B.x + W(B);
+  if (A.id !== B.id && bL >= aR + 40) return { sa: "R", sb: "L" };
+  if (A.id !== B.id && bR <= aL - 40) return { sa: "L", sb: "R" };
+  return { sa: "L", sb: "L" };
+}
+function storedRoute(e, A, B, ia, ib) {
+  const r = e.route;
+  if (!r || !Array.isArray(r.pts) || r.pts.length < 2 || !Array.isArray(r.ka) || !Array.isArray(r.kb)) return null;
+  if (r.ka[2] !== ia || r.kb[2] !== ib) return null;
+  const dax = A.x - r.ka[0], day = A.y - r.ka[1], dbx = B.x - r.kb[0], dby = B.y - r.kb[1];
+  if (Math.abs(dax - dbx) > 0.5 || Math.abs(day - dby) > 0.5) return null;
+  const pts = r.pts.map(([x, y]) => [x + dax, y + day]);
+  const snap = (p, t) => { const L = t.x, R = t.x + W(t); p[0] = Math.abs(p[0] - L) < Math.abs(p[0] - R) ? L : R; };
+  snap(pts[0], A); snap(pts[pts.length - 1], B);
+  return pts;
+}
+function elbow(p, ya, yb) {
+  const { A, B, sa, sb, e } = p, sh = p.shift || 0;
+  const xa = sa === "R" ? A.x + W(A) : A.x, xb = sb === "R" ? B.x + W(B) : B.x;
+  let mx;
+  if (sa !== sb) {
+    const lo = Math.min(xa, xb) + 26, hi = Math.max(xa, xb) - 26;
+    mx = num(e.mx) ? e.mx : (xa + xb) / 2 + (xb > xa ? sh : -sh);
+    mx = lo <= hi ? Math.max(lo, Math.min(hi, mx)) : (xa + xb) / 2;
+    if (Math.abs(ya - yb) < 0.5) return [[xa, ya], [xb, yb]];
+  } else {
+    const edge = Math.min(xa, xb);
+    mx = Math.min(num(e.mx) ? e.mx : edge - 36 - sh, edge - 26);
+  }
+  return [[xa, ya], [mx, ya], [mx, yb], [xb, yb]];
+}
+/* 手で動かした線: c = 縦・横・縦…の区間の位置（x,y,x…。数は奇数）。両端の横の区間は表の行につなぐ */
+const sideOf = (x, t) => (x >= t.x + W(t) / 2 ? "R" : "L");
+const manualC = (e) => (Array.isArray(e.c) && e.c.every(num) && (e.c.length === 0 || e.c.length % 2 === 1) ? e.c : null);
+function manualPts(p, ya, yb) {
+  const { A, B, sa, sb } = p; let c = p.c;
+  const xa = sa === "R" ? A.x + W(A) : A.x, xb = sb === "R" ? B.x + W(B) : B.x;
+  if (!c.length) { if (Math.abs(ya - yb) < 0.5) return [[xa, ya], [xb, yb]]; c = [(xa + xb) / 2]; }
+  const pts = [[xa, ya]]; let x = xa, y = ya;
+  c.forEach((v, i) => { if (i % 2 === 0) { pts.push([v, y]); x = v; } else { pts.push([x, v]); y = v; } });
+  pts.push([x, yb], [xb, yb]);
+  return pts;
+}
+// 描いた折れ線 → 区間ごとの位置 L（L[0]=始点の横の高さ、最後=終点の横の高さ）
+const pathToL = (pts) => pts.slice(0, -1).map((p, j) => (j % 2 === 0 ? p[1] : p[0]));
+function normalizeL(L) {
+  // 長さ0の区間を消して、前後の区間をつなぐ（折れ点が減る）
+  let changed = true;
+  while (changed && L.length > 2) {
+    changed = false;
+    for (let k = 1; k < L.length - 1; k++) {
+      if (Math.abs(L[k - 1] - L[k + 1]) < 0.75) {
+        if (L.length === 3) L.splice(1, 1);
+        else if (k + 1 === L.length - 1) L.splice(k - 1, 2);
+        else L.splice(k, 2);
+        changed = true; break;
+      }
+    }
+  }
+  return L;
+}
+let lastRoutes = new Map();
+function adaptStored(pts, ya, yb) {
+  const p = pts.map((q) => q.slice()), n = p.length - 1;
+  if (n === 1) {
+    if (Math.abs(ya - yb) < 0.5) { p[0][1] = ya; p[1][1] = yb; return p; }
+    const mx = (p[0][0] + p[1][0]) / 2; return [[p[0][0], ya], [mx, ya], [mx, yb], [p[1][0], yb]];
+  }
+  p[0][1] = ya; p[1][1] = ya; p[n][1] = yb; p[n - 1][1] = yb;
+  return p;
+}
+function computeGeo() {
+  // 1) 線ごとに、どの表のどの行の左右どちらにつくかを決める
+  const plans = [], groups = new Map();
+  const provY = (t, i) => (i < 0 ? t.y + headH(t) / 2 : t.y + headH(t) + i * ROW_H + ROW_H / 2);
+  const join = (k, item) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(item); };
+  for (const [id] of S.edges) {
+    const e = E(id), A = T(e.a.t), B = T(e.b.t);
+    if (!A || !B) continue;
+    const ia = rowIdx(A, e.a.r), ib = rowIdx(B, e.b.r);
+    const c = manualC(e);
+    let p;
+    if (c) p = { id, e, A, B, ia, ib, c, mode: "manual", ...(c.length ? { sa: sideOf(c[0], A), sb: sideOf(c[c.length - 1], B) } : pickSides(A, B)) };
+    else p = { id, e, A, B, ia, ib, mode: "auto", ...pickSides(A, B) }; // 最初に入れた ELK の形（route）は使わず、毎回表をよけて引く
+    // 並べる順: 線が向かう先の高さ（上へ行く線ほど上の端）
+    const ya0 = provY(A, ia), yb0 = provY(B, ib);
+    const toA = p.c && p.c.length > 1 ? p.c[1] : p.st && p.st.length > 3 ? p.st[2][1] : yb0;
+    const toB = p.c && p.c.length > 1 ? p.c[p.c.length - 2] : p.st && p.st.length > 3 ? p.st[p.st.length - 3][1] : ya0;
+    p.ka = `${A.id}|${ia}|${p.sa}`; p.kb = `${B.id}|${ib}|${p.sb}`;
+    join(p.ka, { p, end: "a", to: toA, from: ya0 }); join(p.kb, { p, end: "b", to: toB, from: yb0 });
+    plans.push(p);
+  }
+  // 2) 行の高さ: 左右で多いほうの本数に合わせる
+  const rows = new Map();
+  for (const [tid] of S.tables) {
+    const t = S.tables.get(tid);
+    let top = headH(t);
+    rows.set(tid, t.rows.map((r, i) => {
+      const n = Math.max((groups.get(`${tid}|${i}|L`) || []).length, (groups.get(`${tid}|${i}|R`) || []).length);
+      const h = n <= 1 ? ROW_H : n * SPREAD + 8, g = { top, h }; top += h; return g;
+    }));
+  }
+  GEO = { rows, ends: new Map() };
+  // 3) 端の高さと、自動の線の縦の位置のずらし
+  for (const [k, list] of groups) {
+    list.sort((u, v) => u.to - v.to || (u.p.id < v.p.id ? -1 : 1));
+    const [tid, i] = k.split("|"), t = T(tid), cy = rowCenter(t, +i), n = list.length;
+    let up = 0, down = list.filter((x) => x.to > x.from).length;
+    list.forEach((x, j) => {
+      const y = n === 1 ? cy : cy + (j - (n - 1) / 2) * SPREAD;
+      GEO.ends.set(`${x.p.id}|${x.end}`, y);
+      if (x.end === "a") x.p.shift = (x.to <= x.from ? up++ : --down) * 8;
+    });
+  }
+  return plans;
+}
+/* ---------- 自動の線: 表をよけて引き、重なった線を少し離す ---------- */
+const R_M = 24, R_STUB = 32, R_BEND = 90, R_GAP = 12;
+let RC = { key: "", out: new Map(), anch: new Map() };
+function heapPush(h, f, s) { h.push([f, s]); let i = h.length - 1; while (i > 0) { const j = (i - 1) >> 1; if (h[j][0] <= h[i][0]) break; [h[i], h[j]] = [h[j], h[i]]; i = j; } }
+function heapPop(h) { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[i], h[m]] = [h[m], h[i]]; i = m; } } return top; }
+// 表を M だけ広げた長方形をよけて、S0 から T0 まで、短くて曲がる回数の少ない直角の道を探す
+function routeOne(rects, M, S0, sdir, T0, tdir) {
+  const inf = rects.map((r) => [r[0] - M, r[1] - M, r[2] + M, r[3] + M]);
+  const inside = (x, y) => inf.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
+  if (inside(S0[0], S0[1]) || inside(T0[0], T0[1])) return null;
+  const xs = [...new Set([S0[0], T0[0], ...inf.flatMap((r) => [r[0], r[2]])])].sort((a, b) => a - b);
+  const ys = [...new Set([S0[1], T0[1], ...inf.flatMap((r) => [r[1], r[3]])])].sort((a, b) => a - b);
+  const nx = xs.length, ny = ys.length;
+  const rowB = ys.map((y) => inf.filter((r) => y > r[1] && y < r[3]));
+  const colB = xs.map((x) => inf.filter((r) => x > r[0] && x < r[2]));
+  const freeH = (j, a, b) => rowB[j].every((r) => Math.max(a, r[0]) >= Math.min(b, r[2]));
+  const freeV = (i, a, b) => colB[i].every((r) => Math.max(a, r[1]) >= Math.min(b, r[3]));
+  const si = xs.indexOf(S0[0]), sj = ys.indexOf(S0[1]), ti = xs.indexOf(T0[0]), tj = ys.indexOf(T0[1]);
+  const N = nx * ny * 4, g = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+  const DI = [1, -1, 0, 0], DJ = [0, 0, 1, -1], REV = [1, 0, 3, 2];
+  const d0 = sdir > 0 ? 0 : 1, dEnd = tdir > 0 ? 0 : 1;
+  const st0 = (sj * nx + si) * 4 + d0; g[st0] = 0;
+  const hh = (i, j) => Math.abs(xs[i] - T0[0]) + Math.abs(ys[j] - T0[1]);
+  const heap = []; heapPush(heap, hh(si, sj), st0);
+  let best = Infinity, bestS = -1, pops = 0;
+  while (heap.length && pops++ < 400000) {
+    const [f, s] = heapPop(heap);
+    if (f >= best) break;
+    const d = s & 3, node = s >> 2, i = node % nx, j = (node - i) / nx, gs = g[s];
+    if (f > gs + hh(i, j) + 1e-6) continue;
+    if (i === ti && j === tj) { const tot = gs + (d === dEnd ? 0 : d === REV[dEnd] ? Infinity : R_BEND); if (tot < best) { best = tot; bestS = s; } continue; }
+    for (let nd = 0; nd < 4; nd++) {
+      if (nd === REV[d]) continue;
+      const i2 = i + DI[nd], j2 = j + DJ[nd];
+      if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue;
+      if (nd < 2 ? !freeH(j, Math.min(xs[i], xs[i2]), Math.max(xs[i], xs[i2])) : !freeV(i, Math.min(ys[j], ys[j2]), Math.max(ys[j], ys[j2]))) continue;
+      const s2 = (j2 * nx + i2) * 4 + nd, c = gs + Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j]) + (nd === d ? 0 : R_BEND);
+      if (c < g[s2]) { g[s2] = c; prev[s2] = s; heapPush(heap, c + hh(i2, j2), s2); }
+    }
+  }
+  if (bestS < 0) return null;
+  const pts = [];
+  for (let s = bestS; s >= 0; s = prev[s]) { const node = s >> 2, i = node % nx, j = (node - i) / nx; pts.push([xs[i], ys[j]]); }
+  return pts.reverse();
+}
+function simplify(pts) {
+  const out = [], eq = (a, b) => Math.abs(a - b) < 0.01;
+  for (const p of pts) {
+    const b = out[out.length - 1];
+    if (b && eq(b[0], p[0]) && eq(b[1], p[1])) continue;
+    const a = out[out.length - 2];
+    if (a && ((eq(a[0], b[0]) && eq(b[0], p[0])) || (eq(a[1], b[1]) && eq(b[1], p[1])))) { out[out.length - 1] = p.slice(); continue; }
+    out.push(p.slice());
+  }
+  return out;
+}
+function autoRoute(p, ya, yb, rects) {
+  const { A, B, sa, sb } = p;
+  const xa = sa === "R" ? A.x + W(A) : A.x, xb = sb === "R" ? B.x + W(B) : B.x, da = sa === "R" ? 1 : -1, db = sb === "R" ? 1 : -1;
+  for (const [M, stub] of [[R_M, R_STUB], [8, 16]]) {
+    const S0 = [xa + da * stub, ya], T0 = [xb + db * stub, yb];
+    if (Math.abs(S0[0] - T0[0]) < 0.01 && Math.abs(S0[1] - T0[1]) < 0.01) return null;
+    const r = routeOne(rects, M, S0, da, T0, -db);
+    if (r) return simplify([[xa, ya], ...r, [xb, yb]]);
+  }
+  return null;
+}
+// 同じ位置に重なった区間（別の線どうし）を、交差が少ない順に R_GAP ずつ離す
+function spreadSegs(cl, vert, rects) {
+  const ax = vert ? 0 : 1;
+  const cross = (u, v) => { let n = 0; for (const [at, side] of u.att) if (side > 0 && at > v.lo + 0.5 && at < v.hi - 0.5) n++; for (const [at, side] of v.att) if (side < 0 && at > u.lo + 0.5 && at < u.hi - 0.5) n++; return n; };
+  const ord = [];
+  for (const s of cl) { let k = ord.length; while (k > 0 && cross(s, ord[k - 1]) < cross(ord[k - 1], s)) k--; ord.splice(k, 0, s); }
+  const c = cl[0].c, L = Math.min(...cl.map((s) => s.lo)), H = Math.max(...cl.map((s) => s.hi));
+  let lo = -Infinity, hi = Infinity;
+  for (const r of rects) {
+    const a0 = vert ? r[1] : r[0], a1 = vert ? r[3] : r[2], b0 = vert ? r[0] : r[1], b1 = vert ? r[2] : r[3];
+    if (a0 >= H || a1 <= L) continue;
+    if (b1 <= c) lo = Math.max(lo, b1 + 6); else if (b0 >= c) hi = Math.min(hi, b0 - 6);
+  }
+  const n = ord.length; let gap = R_GAP;
+  if (isFinite(lo) && isFinite(hi) && hi - lo < gap * (n - 1)) gap = Math.max(2, (hi - lo) / (n - 1));
+  let start = c - (gap * (n - 1)) / 2;
+  if (start < lo) start = lo;
+  if (start + gap * (n - 1) > hi) start = hi - gap * (n - 1);
+  ord.forEach((s, i) => { const v = Math.max(s.min, Math.min(s.max, start + i * gap)); s.p[s.k][ax] = v; s.p[s.k + 1][ax] = v; });
+}
+function nudge(routes, rects) {
+  for (const vert of [true, false]) {
+    const ax = vert ? 0 : 1, bx = 1 - ax, segs = [];
+    for (const [, p] of routes) {
+      const n = p.length - 1;
+      for (let k = 1; k < n - 1; k++) {
+        const a = p[k], b = p[k + 1];
+        if ((Math.abs(a[0] - b[0]) < 0.01) !== vert) continue;
+        const c = a[ax], lo = Math.min(a[bx], b[bx]), hi = Math.max(a[bx], b[bx]);
+        if (hi - lo < 0.01) continue;
+        const s = { p, k, c, lo, hi, att: [[a[bx], Math.sign(p[k - 1][ax] - c)], [b[bx], Math.sign(p[k + 2][ax] - c)]], min: -Infinity, max: Infinity };
+        // 行から出てすぐの縦の区間は、表に寄せすぎない（線の端の記号が隠れないように）
+        if (k === 1) { if (p[1][ax] > p[0][ax]) s.min = p[0][ax] + 22; else s.max = p[0][ax] - 22; }
+        if (k + 1 === n - 1) { if (p[n - 1][ax] > p[n][ax]) s.min = Math.max(s.min, p[n][ax] + 22); else s.max = Math.min(s.max, p[n][ax] - 22); }
+        segs.push(s);
+      }
+    }
+    segs.sort((u, v) => u.c - v.c || u.lo - v.lo);
+    for (let i = 0; i < segs.length; ) {
+      let j = i; while (j + 1 < segs.length && Math.abs(segs[j + 1].c - segs[i].c) < 0.5) j++;
+      const same = segs.slice(i, j + 1).sort((u, v) => u.lo - v.lo);
+      let cl = [same[0]], top = same[0].hi;
+      for (let q = 1; q <= same.length; q++) {
+        if (q < same.length && same[q].lo < top + 4) { cl.push(same[q]); top = Math.max(top, same[q].hi); continue; }
+        if (cl.length > 1) spreadSegs(cl, vert, rects);
+        if (q < same.length) { cl = [same[q]]; top = same[q].hi; }
+      }
+      i = j + 1;
+    }
+  }
+}
+function computeRoutes() {
+  const plans = computeGeo(), out = new Map(), autos = [];
+  const rects = [...S.tables.keys()].map((id) => { const t = T(id); return [t.x, t.y, t.x + W(t), t.y + H(t)]; });
+  // 大枠・グループは、線の両端の表が入っていなければ、線がよけて通る（通れないときは、グループ → 大枠の順によけるのをやめる）
+  const fr = (grp) => [...S.frames.keys()].map((k) => F(k)).filter((f) => isGroup(f) === grp).map((f) => [f.x, f.y, f.x + f.w, f.y + f.h]);
+  const bigF = fr(false), grpF = fr(true);
+  const inF = (t, r) => { const cx = t.x + W(t) / 2, cy = t.y + H(t) / 2; return cx >= r[0] && cx <= r[2] && cy >= r[1] && cy <= r[3]; };
+  const others = (p, list) => list.filter((r) => !inF(p.A, r) && !inF(p.B, r));
+  const obst = (p) => rects.concat(others(p, bigF), others(p, grpF));
+  const obstBig = (p) => rects.concat(others(p, bigF));
+  for (const p of plans) {
+    const ya = GEO.ends.get(`${p.id}|a`), yb = GEO.ends.get(`${p.id}|b`);
+    if (p.mode === "manual") out.set(p.id, manualPts(p, ya, yb)); else autos.push([p, ya, yb]);
+  }
+  const anchor = (p, ya, yb) => [p.sa === "R" ? p.A.x + W(p.A) : p.A.x, ya, p.sb === "R" ? p.B.x + W(p.B) : p.B.x, yb];
+  if (overT.size) {
+    // ドラッグ中: 動いていない線は前の形のまま。両端が同じだけ動いた線は平行移動、ほかは仮の折れ線
+    for (const [p, ya, yb] of autos) {
+      const raw = RC.out.get(p.id), an = RC.anch.get(p.id), now = anchor(p, ya, yb);
+      const dx = an ? now[0] - an[0] : 0, dy = an ? now[1] - an[1] : 0;
+      if (raw && an && Math.abs(now[2] - an[2] - dx) < 0.5 && Math.abs(now[3] - an[3] - dy) < 0.5) out.set(p.id, raw.map(([x, y]) => [x + dx, y + dy]));
+      else out.set(p.id, elbow(p, ya, yb));
+    }
+  } else {
+    const key = rects.map((r) => r.join(",")).join(";") + "|" + bigF.concat(grpF).map((r) => r.join(",")).join(";") + "|" + autos.map(([p, ya, yb]) => p.id + ":" + anchor(p, ya, yb).join(",") + p.sa + p.sb).join(";");
+    if (key !== RC.key) {
+      const res = new Map(), anch = new Map();
+      for (const [p, ya, yb] of autos) { res.set(p.id, autoRoute(p, ya, yb, obst(p)) || autoRoute(p, ya, yb, obstBig(p)) || autoRoute(p, ya, yb, rects) || elbow(p, ya, yb)); anch.set(p.id, anchor(p, ya, yb)); }
+      nudge(res, rects.concat(bigF, grpF));
+      RC = { key, out: res, anch };
+    }
+    for (const [p] of autos) out.set(p.id, RC.out.get(p.id).map((q) => q.slice()));
+  }
+  lastRoutes = out;
+  return out;
+}
+function unit(a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; }
+function marker(g, p, d, type) {
+  const [px, py] = p, [dx, dy] = d, nx = -dy, ny = dx;
+  const at = (a, b) => [px + dx * a + nx * b, py + dy * a + ny * b];
+  const line = (a1, b1, a2, b2) => { const [x1, y1] = at(a1, b1), [x2, y2] = at(a2, b2); el("line", { class: "mk", x1, y1, x2, y2 }, g); };
+  const dot = (a) => { const [cx, cy] = at(a, 0); el("circle", { class: "mk dot", cx, cy, r: 4.6 }, g); };
+  const foot = () => { line(13, 0, 0, -7.5); line(13, 0, 0, 7.5); line(13, 0, 0, 0); };
+  if (type === "one") { line(8, -6.5, 8, 6.5); line(13.5, -6.5, 13.5, 6.5); }
+  else if (type === "zeroOrOne") { line(8, -6.5, 8, 6.5); dot(18.5); }
+  else if (type === "zeroOrMany") { foot(); dot(19.5); }
+  else if (type === "oneOrMany") { foot(); line(18, -6.5, 18, 6.5); }
+}
+function renderEdges() {
+  gE.textContent = ""; gL.textContent = "";
+  const routes = computeRoutes();
+  const selT = sel?.type === "table" ? sel.id : null;
+  const order = [...routes.keys()];
+  if (sel?.type === "edge" && routes.has(sel.id)) { order.splice(order.indexOf(sel.id), 1); order.push(sel.id); }
+  for (const id of order) {
+    const pts = routes.get(id), e = E(id), A = T(e.a.t), B = T(e.b.t);
+    const on = selT && (e.a.t === selT || e.b.t === selT);
+    const cls = "edge" + ((!HAS_SCH || edgeInSchema(e)) ? "" : " nos") + (on ? " on" : "") + (sel?.type === "edge" && sel.id === id ? " sel" : "");
+    const g = el("g", { class: cls, "data-eid": id }, gE);
+    const d = "M" + pts.map((p) => p.map((v) => Math.round(v * 10) / 10).join(",")).join(" L");
+    el("path", { class: "vis", d }, g);
+    if (e.label) {
+      // 文言は、表につながる端を除いたいちばん長い区間のまん中に出す
+      const n = pts.length - 1; let bi = 0, bl = -1;
+      for (let j = 0; j < n; j++) { if (n >= 3 && (j === 0 || j === n - 1)) continue; const l = Math.abs(pts[j + 1][0] - pts[j][0]) + Math.abs(pts[j + 1][1] - pts[j][1]); if (l > bl) { bl = l; bi = j; } }
+      const a = pts[bi], b = pts[bi + 1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, hz = Math.abs(a[1] - b[1]) < 0.5;
+      const tx = el("text", { "data-elab": id, class: "elab" + (sel?.type === "edge" && sel.id === id ? " sel" : ""), x: hz ? mx : mx + 8, y: hz ? my - 8 : my + 4, "text-anchor": hz ? "middle" : "start" }, gL); tx.textContent = e.label;
+    }
+    const pN = pts[pts.length - 1];
+    marker(g, pts[0], [sideOf(pts[0][0], A) === "R" ? 1 : -1, 0], e.ea || "none");
+    marker(g, pN, [sideOf(pN[0], B) === "R" ? 1 : -1, 0], e.eb || "none");
+    el("path", { class: "hit", d, "data-eid": id }, g);
+    if (sel?.type === "edge" && sel.id === id && canWrite) {
+      for (let j = 0; j < pts.length - 1; j++) {
+        const [a, b] = [pts[j], pts[j + 1]];
+        el("circle", { class: "seg " + (j % 2 === 0 ? "h" : "v"), cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, r: 6, "data-seg": j, "data-sid": id }, g);
+      }
+    }
+  }
+}
+function keyTspans(text, key) {
+  key.split(",").filter(Boolean).forEach((k, i) => {
+    if (i) { const c = el("tspan", { fill: "#1a1a1a" }, text); c.textContent = ","; }
+    const s = el("tspan", { fill: KEYCOL[k] || "#1a1a1a" }, text); s.textContent = k;
+  });
+}
+function renderTables() {
+  gT.textContent = "";
+  const ids = [...S.tables.keys()];
+  const top = act && (act.type === "table") ? act.id : sel?.type === "table" ? sel.id : null;
+  if (top && S.tables.has(top)) { ids.splice(ids.indexOf(top), 1); ids.push(top); }
+  for (const id of ids) {
+    const t = T(id), k = KIND[t.kind] || KIND.transaction, w = W(t), h = H(t);
+    const inSch = !!schT(t.name);
+    const g = el("g", { class: "tbl" + (sel?.type === "table" && sel.id === id ? " sel" : "") + (act?.type === "connect" && act.drop === id ? " drop" : "") + (NEWT.has(id) ? " isnew" : ""), transform: `translate(${t.x},${t.y})`, "data-tid": id }, gT);
+    el("rect", { class: "ring", x: -3, y: -3, width: w + 6, height: h + 6, rx: 9 }, g);
+    if (NEWT.has(id)) { const nb = el("g", { class: "newbadge", transform: `translate(${w + 3},-8) scale(${Math.max(1, 1 / view.k)})` }, g); el("rect", { x: -48, y: -26, width: 48, height: 22, rx: 11 }, nb); const nt = el("text", { x: -24, y: -10.5, "text-anchor": "middle" }, nb); nt.textContent = "NEW"; }
+    el("rect", { width: w, height: h, rx: 6, fill: "#ffffff" }, g);
+    el("rect", { width: w, height: h, rx: 6, fill: k.base, "fill-opacity": 0.3 }, g);
+    const hh = headH(t);
+    el("path", { d: `M0,6 a6,6 0 0 1 6,-6 h${w - 12} a6,6 0 0 1 6,6 v${hh - 6} h${-w} z`, fill: k.head }, g);
+    if (t.label) {
+      const pn = el("text", { class: "hd", x: w / 2, y: 22, "text-anchor": "middle" }, g); pn.textContent = t.name;
+      const lb = el("text", { class: "hd2", x: w / 2, y: 40, "text-anchor": "middle" }, g); lb.textContent = t.label;
+    } else { const hd = el("text", { class: "hd", x: w / 2, y: HEAD_H / 2 + 5.5, "text-anchor": "middle" }, g); hd.textContent = t.name; }
+    const rg0 = rowsGeo(t), lgX = 58 + nameColW(t) + 16;
+    t.rows.forEach((r, i) => {
+      const y = rg0[i].top, rh = rg0[i].h, ty0 = y + rh / 2 + 4.5;
+      const rg = el("g", { "data-rid": r.id }, g);
+      el("rect", { x: 0, y, width: w, height: rh, fill: i % 2 ? "rgba(0,0,0,0.086)" : "transparent" }, rg);
+      if (r.k) keyTspans(el("text", { class: "ky", x: 12, y: ty0 }, rg), r.k);
+      const nos = inSch && !schCol(t.name, r.n);
+      const nm = el("text", { class: "nm" + (nos ? " nos" : ""), x: 58, y: ty0 }, rg); nm.textContent = r.n + (nos ? " ＊" : "");
+      const lgT = logicalShown(t, r);
+      if (lgT) { const lg = el("text", { class: "lg", x: lgX, y: ty0 - 0.5 }, rg); lg.textContent = lgT; }
+      const ty = el("text", { class: "ty", x: w - 12, y: ty0 - 0.5, "text-anchor": "end" }, rg); ty.textContent = r.t;
+      el("circle", { class: "hdl", cx: 0, cy: y + rh / 2, r: 5.5, "data-hdl": "L" }, rg);
+      el("circle", { class: "hdl", cx: w, cy: y + rh / 2, r: 5.5, "data-hdl": "R" }, rg);
+    });
+    if (HAS_SCH && !inSch) {
+      el("rect", { class: "nosbox", x: -7, y: -7, width: w + 14, height: h + 14, rx: 10 }, g);
+      const l = el("text", { class: "noslab", x: 0, y: -13 }, g); l.textContent = "schema にない表";
+    }
+  }
+}
+/* ---------- 吸着：近くの表・枠とそろえる／同じ間隔にする（⌥ を押している間は吸着しない） ---------- */
+const SNAP_PX = 8;
+const rectOf = (t) => ({ x: t.x, y: t.y, w: W(t), h: H(t) });
+function snapBox(b, others, off) {
+  if (off || !others.length) return { dx: 0, dy: 0 };
+  const th = SNAP_PX / view.k;
+  const pick = (cs) => cs.filter((c) => Math.abs(c.d) <= th).sort((p, q) => Math.abs(p.d) - Math.abs(q.d) || p.pri - q.pri)[0];
+  const cx = [], cy = [];
+  const bx = [b.x, b.x + b.w / 2, b.x + b.w], by = [b.y, b.y + b.h / 2, b.y + b.h];
+  for (const o of others) {
+    const ox = [o.x, o.x + o.w / 2, o.x + o.w], oy = [o.y, o.y + o.h / 2, o.y + o.h];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      cx.push({ d: ox[j] - bx[i], pri: i === j ? 1 : 2 });
+      cy.push({ d: oy[j] - by[i], pri: i === 0 && j === 0 ? 0 : i === j ? 1 : 2 }); // 上そろえを一番に
+    }
+  }
+  // 等間隔：同じ行（列）にある物の間隔に合わせる／左右（上下）の真ん中に置く
+  const spacing = (horiz) => {
+    const P = horiz ? ["x", "w", "y", "h"] : ["y", "h", "x", "w"];
+    const [a, la, c, lc] = P;
+    const line = others.filter((o) => o[c] < b[c] + b[lc] && o[c] + o[lc] > b[c]).sort((p, q) => p[a] - q[a]);
+    const gaps = [];
+    for (let i = 0; i + 1 < line.length; i++) { const g = line[i + 1][a] - (line[i][a] + line[i][la]); if (g > 0) gaps.push(g); }
+    const before = line.filter((o) => o[a] + o[la] <= b[a] + th).sort((p, q) => q[a] + q[la] - (p[a] + p[la]))[0];
+    const after = line.filter((o) => o[a] >= b[a] + b[la] - th).sort((p, q) => p[a] - q[a])[0];
+    const out = [];
+    if (before) for (const g of gaps) out.push({ d: before[a] + before[la] + g - b[a], pri: 3 });
+    if (after) for (const g of gaps) out.push({ d: after[a] - g - b[la] - b[a], pri: 3 });
+    if (before && after) out.push({ d: (before[a] + before[la] + after[a] - b[la]) / 2 - b[a], pri: 3 });
+    return out;
+  };
+  const sx = pick(cx.concat(spacing(true))), sy = pick(cy.concat(spacing(false)));
+  return { dx: sx ? sx.d : 0, dy: sy ? sy.d : 0 };
+}
+// 吸着した結果から、そろっている線と同じ間隔の印を作る
+function snapGuides(b, others) {
+  const G = { lines: [], gaps: [] };
+  const vx = new Map(), vy = new Map();
+  const bx = [b.x, b.x + b.w / 2, b.x + b.w], by = [b.y, b.y + b.h / 2, b.y + b.h];
+  for (const o of others) {
+    const ox = [o.x, o.x + o.w / 2, o.x + o.w], oy = [o.y, o.y + o.h / 2, o.y + o.h];
+    for (const X of bx) for (const Q of ox) if (Math.abs(X - Q) < 0.5) { const k = Math.round(Q), m = vx.get(k) || [Infinity, -Infinity]; vx.set(k, [Math.min(m[0], b.y, o.y), Math.max(m[1], b.y + b.h, o.y + o.h)]); }
+    for (const Y of by) for (const Q of oy) if (Math.abs(Y - Q) < 0.5) { const k = Math.round(Q), m = vy.get(k) || [Infinity, -Infinity]; vy.set(k, [Math.min(m[0], b.x, o.x), Math.max(m[1], b.x + b.w, o.x + o.w)]); }
+  }
+  for (const [x, [y0, y1]] of vx) G.lines.push([x, y0, x, y1]);
+  for (const [y, [x0, x1]] of vy) G.lines.push([x0, y, x1, y]);
+  for (const horiz of [true, false]) {
+    const [a, la, c, lc] = horiz ? ["x", "w", "y", "h"] : ["y", "h", "x", "w"];
+    const line = others.filter((o) => o[c] < b[c] + b[lc] && o[c] + o[lc] > b[c]).concat([b]).sort((p, q) => p[a] - q[a]);
+    const pairs = [];
+    for (let i = 0; i + 1 < line.length; i++) { const p = line[i], q = line[i + 1], g = q[a] - (p[a] + p[la]); if (g > 0) pairs.push({ p, q, g, mine: p === b || q === b }); }
+    const mine = pairs.filter((x) => x.mine);
+    for (const m of mine) {
+      const same = pairs.filter((x) => Math.abs(x.g - m.g) < 0.5);
+      if (same.length < 2) continue;
+      for (const x of same) {
+        const lo = Math.max(x.p[c], x.q[c]), hi = Math.min(x.p[c] + x.p[lc], x.q[c] + x.q[lc]), mid = (lo + hi) / 2;
+        const s0 = x.p[a] + x.p[la], s1 = x.q[a];
+        G.gaps.push(horiz ? [s0, mid, s1, mid, Math.round(x.g)] : [mid, s0, mid, s1, Math.round(x.g)]);
+      }
+    }
+  }
+  return G;
+}
+function renderOverlay() {
+  gX.textContent = "";
+  if (act?.guides) {
+    const k = view.k, G = act.guides;
+    for (const [x1, y1, x2, y2] of G.lines) el("line", { class: "guide", x1, y1, x2, y2 }, gX);
+    for (const [x1, y1, x2, y2, g] of G.gaps) {
+      el("line", { class: "guide gap", x1, y1, x2, y2 }, gX);
+      const hz = y1 === y2, t = 5 / k;
+      el("line", { class: "guide gap", x1: hz ? x1 : x1 - t, y1: hz ? y1 - t : y1, x2: hz ? x1 : x1 + t, y2: hz ? y1 + t : y1 }, gX);
+      el("line", { class: "guide gap", x1: hz ? x2 : x2 - t, y1: hz ? y2 - t : y2, x2: hz ? x2 : x2 + t, y2: hz ? y2 + t : y2 }, gX);
+      const tx = el("text", { class: "guide-t", x: (x1 + x2) / 2 + (hz ? 0 : 6 / k), y: (y1 + y2) / 2 + (hz ? -6 / k : 4 / k), "text-anchor": hz ? "middle" : "start", "font-size": 12 / k, "stroke-width": 4 / k }, gX);
+      tx.textContent = g;
+    }
+  }
+  if (act?.type === "connect") {
+    const A = T(act.from.t); if (!A) return;
+    const i = rowIdx(A, act.from.r);
+    const x = act.from.side === "R" ? A.x + W(A) : A.x, y = rowCenter(A, i);
+    el("path", { class: "tmp", d: `M${x},${y} L${act.cur[0]},${act.cur[1]}` }, gX);
+  }
+}
+
+/* ---------- view ---------- */
+function applyView() { world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); placeCollab(); $("zv").textContent = Math.round(view.k * 100) + "%"; if (S.frames.size) requestRender(); }
+function fitTo(b, pad = 40, maxK = 1.2) {
+  const r = stage.getBoundingClientRect();
+  if (!b || b.w <= 0 || b.h <= 0) return;
+  const k = Math.max(0.05, Math.min((r.width - pad * 2) / b.w, (r.height - pad * 2) / b.h, maxK));
+  view = { k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k };
+  applyView();
+}
+function contentBounds() {
+  const xs = [], ys = [], xe = [], ye = [];
+  for (const [id] of S.frames) { const f = F(id); xs.push(f.x); ys.push(f.y); xe.push(f.x + f.w); ye.push(f.y + f.h); }
+  for (const [id] of S.tables) { const t = T(id); xs.push(t.x); ys.push(t.y); xe.push(t.x + W(t)); ye.push(t.y + H(t)); }
+  if (!xs.length) return null;
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xe) - x, h: Math.max(...ye) - y };
+}
+const fitAll = () => fitTo(contentBounds(), 24);
+function zoomAt(f, cx, cy) { const k = Math.max(0.05, Math.min(3, view.k * f)); view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; applyView(); }
+function toWorld(ev) { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left - view.x) / view.k, (ev.clientY - r.top - view.y) / view.k]; }
+function viewCenter() { const r = stage.getBoundingClientRect(); return [(r.width / 2 - view.x) / view.k, (r.height / 2 - view.y) / view.k]; }
+stage.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const r = stage.getBoundingClientRect();
+  if (ev.ctrlKey || ev.metaKey) zoomAt(Math.exp(-ev.deltaY * 0.01), ev.clientX - r.left, ev.clientY - r.top);
+  else { view.x -= ev.deltaX; view.y -= ev.deltaY; applyView(); }
+}, { passive: false });
+$("z-in").onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
+$("z-out").onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); };
+$("z-fit").onclick = fitAll;
+{ // 列の論理名の表示・非表示（見る人ごとに覚える。保存先のデータは変えない）
+  const tg = $("tog-logical");
+  tg.checked = showLogical;
+  tg.addEventListener("change", () => {
+    showLogical = tg.checked;
+    try { localStorage.setItem("er-show-logical", showLogical ? "1" : "0"); } catch (_) {}
+    requestRender(); renderPanel(true);
+  });
+}
+
+/* ---------- saving ---------- */
+let queue = Promise.resolve(), pendingWrites = 0;
+function setStatus(kind, text) {
+  const s = $("status");
+  s.classList.toggle("err", kind === "err");
+  s.textContent = text || ({ saving: "保存中…", saved: "保存しました", ro: "見るだけの表示です", idle: "" })[kind] || "";
+}
+function writeOne(c) {
+  const ref = db.doc(`${c.coll}/${c.id}`);
+  const run = () => (c.data ? ref.set(c.data) : ref.delete());
+  // 一時的に保存できない・混み合っているときは、間をあけて3回までやり直す
+  const attempt = (n) => run().catch((e) => (e && (e.code === "unavailable" || e.code === "resource_exhausted") && n < 3 ? new Promise((r) => setTimeout(r, (400 + Math.random() * 600) * 2 ** n)).then(() => attempt(n + 1)) : Promise.reject(e)));
+  return attempt(0);
+}
+// 枠・グループの線に、表（グループなら大枠の線にグループ）が少しでもかかっていたら、枠を広げて包む。
+// 完全に外へ出たものはそのまま。広げた分は同じ操作に入るので ⌘Z 1回で戻る
+function withCover(changes) {
+  const tab = new Map(S.tables), fr = new Map(S.frames);
+  for (const c of changes) { if (c.coll === "tables") (c.data ? tab.set(c.id, c.data) : tab.delete(c.id)); if (c.coll === "frames") (c.data ? fr.set(c.id, c.data) : fr.delete(c.id)); }
+  const todo = [];
+  for (const c of changes) if (c.data && (c.coll === "tables" || c.coll === "frames")) {
+    const o = S[c.coll].get(c.id), d = c.data;
+    if (!o || o.x !== d.x || o.y !== d.y || o.w !== d.w || o.h !== d.h || (c.coll === "tables" && (o.rows?.length !== d.rows?.length || o.name !== d.name || o.label !== d.label))) todo.push([c.coll === "tables" ? "t" : "f", c.id]);
+  }
+  if (!todo.length) return changes;
+  const rT = (id) => {
+    const t = { ...tab.get(id), id };
+    const g = GEO.rows.get(id), h = g && g.length === t.rows.length ? H(t) : headH(t) + t.rows.length * ROW_H + PAD_B;
+    return [t.x, t.y, t.x + W(t), t.y + h];
+  };
+  const rF = (id) => { const f = fr.get(id); return [f.x, f.y, f.x + f.w, f.y + f.h]; };
+  const cross = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1] && !(a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]);
+  const grown = new Map();
+  const grow = (fid, r) => {
+    const f = { ...fr.get(fid) }, [pl, pt, pb] = isGroup(f) ? [40, 64, 40] : [64, 110, 64];
+    const x0 = Math.min(f.x, Math.round(r[0] - pl)), y0 = Math.min(f.y, Math.round(r[1] - pt)), x1 = Math.max(f.x + f.w, Math.round(r[2] + pl)), y1 = Math.max(f.y + f.h, Math.round(r[3] + pb));
+    if (x0 === f.x && y0 === f.y && x1 === f.x + f.w && y1 === f.y + f.h) return false;
+    Object.assign(f, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); fr.set(fid, f); grown.set(fid, f); return true;
+  };
+  for (let n = 0; todo.length && n < 300; n++) {
+    const [kind, id] = todo.shift();
+    if (kind === "t") {
+      if (!tab.has(id)) continue;
+      const r = rT(id);
+      for (const fid of [...fr.keys()]) if (cross(r, rF(fid)) && grow(fid, r)) todo.push(["f", fid]);
+    } else {
+      if (!fr.has(id)) continue;
+      const f = fr.get(id), g = isGroup(f);
+      // グループが大枠の線にかかっていたら、大枠を広げる
+      if (g) for (const pid of [...fr.keys()]) if (pid !== id && !isGroup(fr.get(pid)) && cross(rF(id), rF(pid)) && grow(pid, rF(id))) todo.push(["f", pid]);
+      // この枠の線にかかっている表（大枠ならグループも）を包む
+      for (const tid of tab.keys()) if (cross(rT(tid), rF(id))) grow(id, rT(tid));
+      if (!g) for (const gid of fr.keys()) if (gid !== id && isGroup(fr.get(gid)) && cross(rF(gid), rF(id))) grow(id, rF(gid));
+      if (grown.has(id) && g) for (const pid of [...fr.keys()]) if (pid !== id && !isGroup(fr.get(pid)) && cross(rF(id), rF(pid)) && grow(pid, rF(id))) todo.push(["f", pid]);
+    }
+  }
+  if (!grown.size) return changes;
+  const out = changes.map((c) => (c.coll === "frames" && grown.has(c.id) ? { ...c, data: grown.get(c.id) } : c));
+  for (const [id, d] of grown) if (!changes.some((c) => c.coll === "frames" && c.id === id)) out.push(putFrame(id, d));
+  return out;
+}
+// 書いている途中の変更（"入れ物/id" → 中身）。保存先から届いた中身に重ねて、書き終わるまで画面から消えないようにする
+const PEND = new Map();
+function overlayPending(coll, m, norm) {
+  for (const [k, p] of PEND) { const i = k.indexOf("/"); if (k.slice(0, i) !== coll) continue; const id = k.slice(i + 1); if (p.data) m.set(id, norm ? norm(p.data) : p.data); else m.delete(id); }
+}
+window.addEventListener("beforeunload", (ev) => { if (pendingWrites > 0) { ev.preventDefault(); ev.returnValue = ""; } });
+function apply(changes, pushUndo = true) {
+  if (!canWrite || !db || !changes.length) return;
+  if (pushUndo) changes = withCover(changes);
+  if (pushUndo) {
+    undoStack.push(changes.map((c) => ({ coll: c.coll, id: c.id, data: S[c.coll].has(c.id) ? clone(S[c.coll].get(c.id)) : null })));
+    if (undoStack.length > 80) undoStack.shift();
+  }
+  for (const c of changes) (c.data ? S[c.coll].set(c.id, c.data) : S[c.coll].delete(c.id));
+  requestRender();
+  pendingWrites += changes.length; setStatus("saving");
+  for (const c of changes) {
+    const k = c.coll + "/" + c.id, tok = {}; PEND.set(k, { data: c.data, tok });
+    const done = () => { const q = PEND.get(k); if (q && q.tok === tok) PEND.delete(k); };
+    queue = queue.then(() => writeOne(c)).then(() => { done(); if (--pendingWrites === 0) setStatus("saved"); else if (pendingWrites > 5) setStatus("saving", `保存中…（残り ${pendingWrites}）`); }, (e) => { done(); pendingWrites--; writeFailed(e); });
+  }
+}
+function writeFailed(e) {
+  const code = e && e.code;
+  if (code === "invalid_argument" || code === "not_granted" || code === "revoked") { canWrite = false; setStatus("err", "保存できません（見るだけの表示です）"); render(); renderPanel(true); }
+  else if (code === "quota_exceeded") setStatus("err", "保存先がいっぱいで保存できません。使っていない表や線を消してください");
+  else if (code === "resource_exhausted") setStatus("err", "保存が混み合っています。少し待ってからもう一度操作してください");
+  else setStatus("err", "保存できませんでした。もう一度操作してください");
+}
+function undo() {
+  const u = undoStack.pop();
+  if (!u) return;
+  apply(u.map((c) => ({ coll: c.coll, id: c.id, data: c.data })), false);
+  if (sel && !S[sel.type === "table" ? "tables" : sel.type === "edge" ? "edges" : "frames"].has(sel.id)) sel = null;
+  renderHead();
+  renderPanel(true);
+}
+$("undo").onclick = undo;
+
+/* ---------- editing operations ---------- */
+const putTable = (id, data) => ({ coll: "tables", id, data });
+const putEdge = (id, data) => ({ coll: "edges", id, data });
+const putFrame = (id, data) => ({ coll: "frames", id, data });
+function edgesOfTable(tid) { return [...S.edges].filter(([, e]) => e.a.t === tid || e.b.t === tid).map(([id]) => id); }
+function edgesOfRow(tid, rid) { return [...S.edges].filter(([, e]) => (e.a.t === tid && e.a.r === rid) || (e.b.t === tid && e.b.r === rid)).map(([id]) => id); }
+function deleteSelection() {
+  if (!sel || !canWrite) return;
+  if (sel.type === "table") apply([putTable(sel.id, null), ...edgesOfTable(sel.id).map((id) => putEdge(id, null))]);
+  else if (sel.type === "edge") apply([putEdge(sel.id, null)]);
+  else if (sel.type === "frame") apply([putFrame(sel.id, null)]);
+  select(null);
+}
+function frameContents(fid) {
+  // 枠・グループの中身：中心が中に入っている表、すっぽり入っている枠・グループ、その表につながる線
+  const f = F(fid), tables = framesMembers(f);
+  const frames = [...S.frames.keys()].filter((k) => k !== fid).map((k) => [k, F(k)]).filter(([, g]) => g.x >= f.x - 0.5 && g.y >= f.y - 0.5 && g.x + g.w <= f.x + f.w + 0.5 && g.y + g.h <= f.y + f.h + 0.5).map(([k]) => k);
+  const ts = new Set(tables), edges = [...S.edges].filter(([, e]) => ts.has(e.a.t) || ts.has(e.b.t)).map(([id]) => id);
+  return { tables, frames, edges };
+}
+function deleteFrameWithContents(fid) {
+  if (!canWrite || !S.frames.has(fid)) return;
+  const c = frameContents(fid);
+  apply([putFrame(fid, null), ...c.frames.map((id) => putFrame(id, null)), ...c.tables.map((id) => putTable(id, null)), ...c.edges.map((id) => putEdge(id, null))]);
+  select(null);
+  setStatus("idle", `消しました（表 ${c.tables.length}・線 ${c.edges.length}${c.frames.length ? "・枠/グループ " + c.frames.length : ""}）。⌘Z で戻せます`);
+}
+function schemaEdgeChanges(tid) {
+  // schema の @relation のうち、この表と盤面にある表を結ぶもので、まだ線がないもの
+  const t = S.tables.get(tid); if (!t) return [];
+  const byName = new Map([...S.tables].map(([id, v]) => [v.name, id]));
+  const out = [];
+  for (const s of SCH.edges) {
+    if (s.parent !== t.name && s.child !== t.name) continue;
+    const pa = byName.get(s.parent), ch = byName.get(s.child);
+    if (!pa || !ch) continue;
+    const P = s.parent === t.name ? t : S.tables.get(pa), C = s.child === t.name ? t : S.tables.get(ch);
+    const pr = P.rows.find((r) => r.n === s.parentCols[0]), cr = C.rows.find((r) => r.n === s.childCols[0]);
+    if (!pr || !cr) continue;
+    const dup = [...S.edges.values()].some((e) => (e.a.t === pa && e.a.r === pr.id && e.b.t === ch && e.b.r === cr.id) || (e.b.t === pa && e.b.r === pr.id && e.a.t === ch && e.a.r === cr.id));
+    if (dup) continue;
+    out.push(putEdge(uid("e_"), { a: { t: pa, r: pr.id }, b: { t: ch, r: cr.id }, ea: s.parentEnd, eb: s.childEnd }));
+  }
+  return out;
+}
+function addTable(name, rows, kind, at) {
+  const [cx, cy] = at || viewCenter();
+  const id = name && !S.tables.has(name) && /^[A-Za-z0-9_\-.]+$/.test(name) ? name : uid("t_");
+  const data = { name: name || "new_table", kind: kind || "transaction", x: Math.round(cx - 140), y: Math.round(cy - 40), rows: rows || [{ id: "id", k: "PK", n: "id", t: "String" }] };
+  return { id, data };
+}
+$("add-table").onclick = () => {
+  if (!canWrite) return;
+  const { id, data } = addTable(null);
+  apply([putTable(id, data)]);
+  noteLocalAdd(id); select({ type: "table", id }); goTable(id); setTimeout(() => { const i = $("p-name"); if (i) { i.focus(); i.select(); } }, 30);
+};
+$("add-group").onclick = () => {
+  if (!canWrite) return;
+  const id = uid("g_"), [px, py] = freeSpot(480, 300, true);
+  apply([putFrame(id, { label: "新しいグループ", kind: "group", x: px, y: py, w: 480, h: 300 })]);
+  goRect(px, py, 480, 300);
+  select({ type: "frame", id }); setTimeout(() => { const i = $("p-flabel"); if (i) { i.focus(); i.select(); } }, 30);
+};
+$("tidy").onclick = () => {
+  if (!canWrite) return;
+  const ch = [...S.edges].filter(([, e]) => manualC(e) || num(e.mx)).map(([id, e]) => { const d = clone(e); delete d.c; delete d.mx; return putEdge(id, d); });
+  if (!ch.length) { setStatus("idle", "手で曲げた線はありません"); return; }
+  apply(ch);
+};
+$("add-frame").onclick = () => {
+  if (!canWrite) return;
+  const id = uid("f_"), [px, py] = freeSpot(640, 400, false);
+  apply([putFrame(id, { label: "新しい枠", x: px, y: py, w: 640, h: 400 })]);
+  goRect(px, py, 640, 400);
+  select({ type: "frame", id }); setTimeout(() => { const i = $("p-flabel"); if (i) { i.focus(); i.select(); } }, 30);
+};
+function addSchemaTable(name) {
+  const s = schT(name); if (!s) return;
+  const td = PrismaER.tableData(SCH, name), rows = td.rows;
+  const { id, data } = addTable(name, rows, s.kind);
+  if (td.label) data.label = td.label;
+  S.tables.set(id, data); // so schemaEdgeChanges can see it; apply() records undo from the state before
+  const edges = schemaEdgeChanges(id);
+  S.tables.delete(id);
+  apply([putTable(id, data), ...edges]);
+  noteLocalAdd(id);
+  select({ type: "table", id }); goTable(id);
+}
+
+/* ---------- pointer interactions ---------- */
+function framesMembers(f) { return [...S.tables.keys()].map((id) => T(id)).filter((t) => { const cx = t.x + W(t) / 2, cy = t.y + H(t) / 2; return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h; }).map((t) => t.id); }
+function frameAct(fid, pt) {
+  const f = F(fid), mem = framesMembers(f), ms = new Set(mem);
+  const inner = [...S.edges].filter(([, e]) => ms.has(e.a.t) && ms.has(e.b.t) && manualC(e) && e.c.length).map(([id, e]) => [id, e.c.slice()]);
+  const subs = [...S.frames.keys()].filter((k) => k !== fid).map((k) => [k, F(k)]).filter(([, g]) => g.x >= f.x - 0.5 && g.y >= f.y - 0.5 && g.x + g.w <= f.x + f.w + 0.5 && g.y + g.h <= f.y + f.h + 0.5).map(([k, g]) => [k, g.x, g.y]);
+  return { type: "frame", id: fid, start: pt, orig: { x: f.x, y: f.y }, members: mem.map((id) => [id, S.tables.get(id).x, S.tables.get(id).y]), inner, subs, moved: false };
+}
+svg.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0) return;
+  const t = ev.target, pt = toWorld(ev);
+  const q = (s) => t.closest(s);
+  const tb = q("[data-tid]"), hdl = q("[data-hdl]"), sg = q("[data-seg]"), fres = q("[data-fresize]"), flab = q("[data-flabel]"), eg = q("[data-eid]"), fbody = q("[data-fbody]");
+  const fmove = flab ? flab.dataset.flabel : fbody && sel?.type === "frame" && sel.id === fbody.dataset.fbody ? fbody.dataset.fbody : null;
+  tip.style.display = "none";
+  if (hdl && tb && canWrite) act = { type: "connect", from: { t: tb.dataset.tid, r: hdl.closest("[data-rid]").dataset.rid, side: hdl.dataset.hdl }, cur: pt };
+  else if (sg && canWrite) act = { type: "seg", id: sg.dataset.sid, j: +sg.dataset.seg, start: pt, moved: false };
+  else if (fres && canWrite) { const f = F(fres.dataset.fresize); act = { type: "fresize", id: fres.dataset.fresize, dir: fres.dataset.dir || "se", start: pt, orig: { x: f.x, y: f.y, w: f.w, h: f.h }, moved: false }; }
+  else if (flab) act = frameAct(flab.dataset.flabel, pt);
+  else if (tb) { const tt = S.tables.get(tb.dataset.tid); act = { type: "table", id: tb.dataset.tid, start: pt, orig: { x: tt.x, y: tt.y }, moved: false }; }
+  else if (eg) act = { type: "edge", id: eg.dataset.eid };
+  else if (fmove) act = frameAct(fmove, pt);
+  else act = { type: "pan", sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, moved: false };
+  svg.setPointerCapture(ev.pointerId);
+});
+svg.addEventListener("pointermove", (ev) => {
+  if (!act) return edgeHover(ev);
+  const pt = toWorld(ev);
+  const dx = act.start ? pt[0] - act.start[0] : 0, dy = act.start ? pt[1] - act.start[1] : 0;
+  const far = Math.hypot(dx, dy) * view.k > 3;
+  switch (act.type) {
+    case "table": if (!canWrite) break; if (far) act.moved = true; if (act.moved) {
+      const t0 = T(act.id);
+      act.others = act.others || [...S.tables.keys()].filter((k) => k !== act.id).map((k) => rectOf(T(k)));
+      const b = { x: act.orig.x + dx, y: act.orig.y + dy, w: W(t0), h: H(t0) }, sn = snapBox(b, act.others, ev.altKey);
+      const nb = { ...b, x: Math.round(b.x + sn.dx), y: Math.round(b.y + sn.dy) };
+      act.guides = ev.altKey ? null : snapGuides(nb, act.others);
+      overT.set(act.id, { x: nb.x, y: nb.y }); requestRender(); } break;
+    case "frame": if (!canWrite) break; if (far) act.moved = true; if (act.moved) {
+      const f0 = S.frames.get(act.id), g0 = isGroup(f0), skip = new Set([act.id, ...(act.subs || []).map((x) => x[0])]);
+      // グループはほかのグループと、大枠はほかの大枠とそろえる
+      act.others = act.others || [...S.frames.keys()].filter((k) => !skip.has(k) && isGroup(S.frames.get(k)) === g0).map((k) => { const f = S.frames.get(k); return { x: f.x, y: f.y, w: f.w, h: f.h }; });
+      const b = { x: act.orig.x + dx, y: act.orig.y + dy, w: f0.w, h: f0.h }, sn = snapBox(b, act.others, ev.altKey);
+      const ddx = Math.round(dx + sn.dx), ddy = Math.round(dy + sn.dy);
+      act.guides = ev.altKey ? null : snapGuides({ ...b, x: act.orig.x + ddx, y: act.orig.y + ddy }, act.others);
+      overF.set(act.id, { x: act.orig.x + ddx, y: act.orig.y + ddy });
+      for (const [id, x, y] of act.members) overT.set(id, { x: x + ddx, y: y + ddy });
+      for (const [id, c] of act.inner) overE.set(id, { c: c.map((v, i) => v + (i % 2 === 0 ? ddx : ddy)) });
+      for (const [id, x, y] of act.subs || []) overF.set(id, { x: x + ddx, y: y + ddy });
+      requestRender(); } break;
+    case "fresize": {
+      act.moved = true;
+      const o = act.orig, d = act.dir, gr = isGroup(S.frames.get(act.id)), mw = gr ? 140 : 200, mh = gr ? 90 : 120; let x = o.x, y = o.y, w = o.w, h = o.h;
+      if (d.includes("e")) w = Math.max(mw, o.w + dx);
+      if (d.includes("s")) h = Math.max(mh, o.h + dy);
+      if (d.includes("w")) { w = Math.max(mw, o.w - dx); x = o.x + o.w - w; }
+      if (d.includes("n")) { h = Math.max(mh, o.h - dy); y = o.y + o.h - h; }
+      overF.set(act.id, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }); requestRender(); break;
+    }
+    case "seg": {
+      if (!act.moved) { if (!far) break; if (!startSeg(act, pt)) { act = null; break; } act.moved = true; }
+      const horiz = act.k % 2 === 0;
+      let v = Math.round(horiz ? pt[1] : pt[0]);
+      for (const n of [act.L[act.k - 2], act.L[act.k + 2]]) if (num(n) && Math.abs(n - v) * view.k < 8) v = n; // となりとそろえる
+      act.L[act.k] = v;
+      overE.set(act.id, { c: act.L.slice(1, -1) });
+      requestRender(); break;
+    }
+    case "connect": {
+      act.cur = pt;
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      const tb = hit && hit.closest && hit.closest("[data-tid]");
+      act.drop = tb ? tb.dataset.tid : null;
+      requestRender(); break;
+    }
+    case "pan": { const mx = ev.clientX - act.sx, my = ev.clientY - act.sy; if (Math.hypot(mx, my) > 4) { act.moved = true; stage.classList.add("panning"); } if (act.moved) { view.x = act.vx + mx; view.y = act.vy + my; applyView(); } break; }
+  }
+});
+function endAct(ev) {
+  if (!act) return;
+  const a = act; act = null;
+  stage.classList.remove("panning");
+  try { svg.releasePointerCapture(ev.pointerId); } catch (_) {}
+  if (a.type === "table") {
+    if (a.moved && overT.has(a.id)) { const o = overT.get(a.id); overT.clear(); apply([putTable(a.id, { ...clone(S.tables.get(a.id)), x: o.x, y: o.y })]); }
+    if (!sel || sel.type !== "table" || sel.id !== a.id) select({ type: "table", id: a.id }); else requestRender();
+  } else if (a.type === "frame") {
+    if (a.moved && overF.has(a.id)) {
+      const o = overF.get(a.id);
+      const ch = [putFrame(a.id, { ...clone(S.frames.get(a.id)), x: o.x, y: o.y })];
+      for (const [id] of a.members) { const p = overT.get(id); if (p) ch.push(putTable(id, { ...clone(S.tables.get(id)), x: p.x, y: p.y })); }
+      for (const [id] of a.inner) { const o = overE.get(id); if (o) ch.push(putEdge(id, { ...clone(S.edges.get(id)), c: o.c })); }
+      for (const [id] of a.subs || []) { const o = overF.get(id); if (o) ch.push(putFrame(id, { ...clone(S.frames.get(id)), x: o.x, y: o.y })); }
+      overF.clear(); overT.clear(); overE.clear(); apply(ch);
+    }
+    select({ type: "frame", id: a.id });
+  } else if (a.type === "fresize") {
+    const o = overF.get(a.id); overF.clear();
+    if (o && a.moved) apply([putFrame(a.id, { ...clone(S.frames.get(a.id)), x: o.x, y: o.y, w: o.w, h: o.h })]); else requestRender();
+  } else if (a.type === "seg") {
+    overE.clear();
+    if (a.moved) { const e = clone(S.edges.get(a.id)); delete e.route; delete e.mx; e.c = normalizeL(a.L.slice()).slice(1, -1); apply([putEdge(a.id, e)]); }
+    else requestRender();
+  } else if (a.type === "connect") {
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    const tb = hit && hit.closest && hit.closest("[data-tid]"), row = hit && hit.closest && hit.closest("[data-rid]");
+    requestRender();
+    if (tb) {
+      const to = { t: tb.dataset.tid, r: row ? row.dataset.rid : null };
+      if (!(to.t === a.from.t && to.r === a.from.r)) {
+        const id = uid("e_");
+        apply([putEdge(id, { a: { t: a.from.t, r: a.from.r }, b: to, ea: "one", eb: "zeroOrMany" })]);
+        select({ type: "edge", id });
+      }
+    }
+  } else if (a.type === "edge") select({ type: "edge", id: a.id });
+  else if (a.type === "pan" && !a.moved) select(null);
+}
+function edgeSides(id, pts) {
+  const e = S.edges.get(id), A = T(e.a.t), B = T(e.b.t);
+  return { da: sideOf(pts[0][0], A) === "R" ? 1 : -1, db: sideOf(pts[pts.length - 1][0], B) === "R" ? 1 : -1 };
+}
+function startSeg(a, pt) {
+  const pts = lastRoutes.get(a.id); if (!pts || pts.length < 2) return false;
+  const L = pathToL(pts), m = pts.length - 1, { da, db } = edgeSides(a.id, pts);
+  const xa = pts[0][0], xb = pts[m][0], ya = pts[0][1], yb = pts[m][1], Y = Math.round(pt[1]);
+  if (m === 1) { a.L = [ya, xa + 36 * da, Y, xb + 36 * db, yb]; a.k = 2; }          // まっすぐな線: 2か所で折る
+  else if (a.j === 0) { a.L = [ya, xa + 36 * da, Y, ...L.slice(1)]; a.k = 2; }        // 始点側の区間: 折れ点が2つ増える
+  else if (a.j === m - 1) { a.L = [...L.slice(0, -1), Y, xb + 36 * db, yb]; a.k = a.L.length - 3; } // 終点側の区間
+  else { a.L = L.slice(); a.k = a.j; }
+  return true;
+}
+function splitAt(id, pt) {
+  const pts = lastRoutes.get(id); if (!pts || pts.length < 2 || !canWrite) return;
+  let best = 0, bd = Infinity;
+  for (let j = 0; j < pts.length - 1; j++) {
+    const [a, b] = [pts[j], pts[j + 1]];
+    const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * (b[0] - a[0]) + (pt[1] - a[1]) * (b[1] - a[1])) / (((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) || 1)));
+    const d = Math.hypot(pt[0] - (a[0] + t * (b[0] - a[0])), pt[1] - (a[1] + t * (b[1] - a[1])));
+    if (d < bd) { bd = d; best = j; }
+  }
+  const m = pts.length - 1, L = pathToL(pts), yb = pts[m][1];
+  const [a, b] = [pts[best], pts[best + 1]], horiz = best % 2 === 0;
+  const s = Math.sign(horiz ? b[0] - a[0] : b[1] - a[1]) || 1, p = Math.round(horiz ? pt[0] : pt[1]), v = L[best];
+  let full;
+  if (m === 1) full = [v, p - 20 * s, v, p + 20 * s, yb];
+  else full = [...L.slice(0, best), v, p - 20 * s, v, p + 20 * s, v, ...L.slice(best + 1)];
+  const e = clone(S.edges.get(id)); delete e.route; delete e.mx; e.c = full.slice(1, -1);
+  apply([putEdge(id, e)]);
+  select({ type: "edge", id });
+}
+svg.addEventListener("pointerup", endAct);
+svg.addEventListener("pointercancel", (ev) => { overT.clear(); overF.clear(); overE.clear(); act = null; stage.classList.remove("panning"); requestRender(); });
+svg.addEventListener("pointerleave", () => { if (!act) tip.style.display = "none"; });
+// 枠を中身（表。大枠なら中のグループも）にちょうど合わせる
+function fitFrame(id) {
+  const f0 = S.frames.get(id); if (!f0 || !canWrite) return false;
+  const rs = framesMembers(F(id)).map((m) => { const t = T(m); return [t.x, t.y, t.x + W(t), t.y + H(t)]; });
+  if (!isGroup(f0)) for (const k of S.frames.keys()) {
+    if (k === id) continue; const g = F(k);
+    if (isGroup(g) && g.x >= f0.x - 0.5 && g.y >= f0.y - 0.5 && g.x + g.w <= f0.x + f0.w + 0.5 && g.y + g.h <= f0.y + f0.h + 0.5) rs.push([g.x, g.y, g.x + g.w, g.y + g.h]);
+  }
+  if (!rs.length) { setStatus("idle", "中に表がないので、大きさを合わせられません"); return false; }
+  const x0 = Math.min(...rs.map((r) => r[0])), y0 = Math.min(...rs.map((r) => r[1])), x1 = Math.max(...rs.map((r) => r[2])), y1 = Math.max(...rs.map((r) => r[3]));
+  const [pl, pt, pb] = isGroup(f0) ? [40, 64, 40] : [64, 110, 64];
+  const d = { ...clone(f0), x: Math.round(x0 - pl), y: Math.round(y0 - pt), w: Math.round(x1 - x0 + pl * 2), h: Math.round(y1 - y0 + pt + pb) };
+  if (d.x === f0.x && d.y === f0.y && d.w === f0.w && d.h === f0.h) return false;
+  apply([putFrame(id, d)]);
+  return true;
+}
+svg.addEventListener("dblclick", (ev) => {
+  const hit = document.elementFromPoint(ev.clientX, ev.clientY) || ev.target;
+  const tb = hit.closest("[data-tid]"), row = hit.closest("[data-rid]"), fl = hit.closest("[data-flabel]"), eg = hit.closest("[data-eid]"), sg = hit.closest("[data-seg]");
+  if (eg && !sg) { splitAt(eg.dataset.eid, toWorld(ev)); return; }
+  if (tb) { select({ type: "table", id: tb.dataset.tid }); setTimeout(() => { const i = row ? panel.querySelector(`.rowed[data-rid="${CSS.escape(row.dataset.rid)}"] input[data-f="n"]`) : $("p-name"); if (i) { i.focus(); i.select(); } }, 30); }
+  else {
+    // 枠：名前の文字の上なら名前を直す。それ以外（帯・線のあたり・中のあいている所）なら中身に合わせる
+    const fb = hit.closest("[data-fbody]"), fid = fl ? fl.dataset.flabel : fb ? fb.dataset.fbody : null;
+    if (!fid) return;
+    const lab = svg.querySelector(`[data-fid="${CSS.escape(fid)}"] text`), r = lab && lab.getBoundingClientRect();
+    const onName = fl && r && ev.clientX >= r.left - 4 && ev.clientX <= r.right + 4 && ev.clientY >= r.top - 6 && ev.clientY <= r.bottom + 6;
+    if (onName) { select({ type: "frame", id: fid }); setTimeout(() => { const i = $("p-flabel"); if (i) { i.focus(); i.select(); } }, 30); }
+    else { fitFrame(fid); select({ type: "frame", id: fid }); }
+  }
+});
+function edgeHover(ev) {
+  const eg = ev.target.closest && ev.target.closest(".hit");
+  if (!eg) { tip.style.display = "none"; return; }
+  const e = S.edges.get(eg.dataset.eid); if (!e) return;
+  const A = S.tables.get(e.a.t), B = S.tables.get(e.b.t); if (!A || !B) return;
+  const an = rowName(A, e.a.r), bn = rowName(B, e.b.r);
+  const c = (s) => `<code>${esc(s)}</code>`;
+  tip.innerHTML = `${c(A.name + (an ? "." + an : ""))} ${END_SYM[e.ea || "none"]}―${END_SYM[e.eb || "none"]} ${c(B.name + (bn ? "." + bn : ""))}<br>${c(A.name)} 1件に ${c(B.name)} は${END_TEXT[e.eb || "none"]}／${c(B.name)} 1件に ${c(A.name)} は${END_TEXT[e.ea || "none"]}${(!HAS_SCH || edgeInSchema(e)) ? "" : "<br>schema にない線"}`;
+  const r = stage.getBoundingClientRect();
+  tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.min(ev.clientY - r.top + 14, r.height - tip.offsetHeight - 8) + "px";
+}
+document.addEventListener("keydown", (ev) => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+  if (typing) return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); undo(); }
+  else if ((ev.key === "Delete" || ev.key === "Backspace") && sel) { ev.preventDefault(); deleteSelection(); }
+  else if (ev.key === "Escape") select(null);
+});
+
+/* ---------- selection & panel ---------- */
+function select(s, pan) {
+  sel = s;
+  if (s && pan && s.type === "table") { const t = T(s.id); if (t) fitTo({ x: t.x - 300, y: t.y - 200, w: W(t) + 600, h: H(t) + 400 }, 30, 1); }
+  requestRender(); renderPanel(true);
+}
+function opts(list, cur) { return list.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join(""); }
+// 列の型の選択肢（Prisma の型。? = null 可、[] = リスト）。一覧にない型が入っている行は、その型を先頭に残す
+const TYPE_GROUPS = [
+  ["文字", ["String", "String?", "String[]"]],
+  ["数値", ["Int", "Int?", "Int[]", "BigInt", "BigInt?", "Float", "Float?", "Decimal", "Decimal?"]],
+  ["真偽", ["Boolean", "Boolean?"]],
+  ["日時", ["DateTime", "DateTime?"]],
+  ["選択肢", ["enum", "enum?", "enum[]"]],
+  ["その他", ["Json", "Json?", "Bytes", "Bytes?"]],
+];
+function typeOpts(cur) {
+  const known = TYPE_GROUPS.some(([, ts]) => ts.includes(cur));
+  const one = (v) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`;
+  return (known ? "" : `<option value="${esc(cur)}" selected>${esc(cur || "（なし）")}</option>`) + TYPE_GROUPS.map(([g, ts]) => `<optgroup label="${esc(g)}">${ts.map(one).join("")}</optgroup>`).join("");
+}
+const dis = () => (canWrite ? "" : " disabled");
+function renderPanel(force) {
+  if (!force && panel.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) { panelDirty = true; return; }
+  panelDirty = false;
+  if (sel?.type === "table" && S.tables.has(sel.id)) panelTable(sel.id);
+  else if (sel?.type === "edge" && S.edges.has(sel.id)) panelEdge(sel.id);
+  else if (sel?.type === "frame" && S.frames.has(sel.id)) panelFrame(sel.id);
+  else { sel = null; panelOverview(); }
+}
+panel.addEventListener("focusout", () => setTimeout(() => { if (panelDirty && !panel.contains(document.activeElement)) renderPanel(); }, 0));
+
+function enumHtml(c) {
+  const en = SCH.enums[c.type];
+  return en ? `<details class="enum"><summary>${esc(c.type)} の値（${en.values.length}）</summary><ul>${en.values.map((v) => `<li><code>${esc(v.name)}</code>${v.note ? " … " + esc(v.note) : ""}</li>`).join("")}</ul></details>` : "";
+}
+function keyHtml(key) { return String(key || "").split(",").filter(Boolean).map((k) => `<span style="color:${KEYCOL[k] || "#1a1a1a"}">${esc(k)}</span>`).join(","); }
+
+function panelTable(id) {
+  if (!HAS_SCH && tabState.tb === "schema") tabState.tb = "rows";
+  const t = S.tables.get(id), s = schT(t.name);
+  const onBoard = new Set(t.rows.map((r) => r.n));
+  const missing = s ? s.columns.filter((c) => !onBoard.has(c.name)) : [];
+  const extraN = s ? t.rows.filter((r) => !schCol(t.name, r.n)).length : 0;
+  const rel = edgesOfTable(id).map((eid) => { const e = S.edges.get(eid), other = S.tables.get(e.a.t === id ? e.b.t : e.a.t); return { eid, e, other }; }).filter((x) => x.other);
+  panel.innerHTML = `
+    <h2>表</h2>
+    ${howbox([["動かす", "表をドラッグ"], ["つなぐ", "行の横の ○ を、相手の表へドラッグ"], ["消す", "<kbd>Delete</kbd>、または一番下の赤いボタン"]])}
+    <label class="f">物理名（表の名前）<input type="text" class="mono" id="p-name" value="${esc(t.name)}"${dis()}></label>
+    <label class="f">論理名（空なら出さない）<input type="text" id="p-label" value="${esc(t.label || "")}" placeholder="例: 顧客"${dis()}></label>
+    <label class="f">種類（色）<select id="p-kind"${dis()}>${opts(Object.entries(KIND).map(([k, v]) => [k, `${v.color}・${v.label}`]), t.kind)}</select></label>
+    ${tabsHtml("tb", [["rows", "列", t.rows.length], ...(HAS_SCH ? [["schema", "schema との違い", s ? missing.length + extraN : null, true]] : []), ["edges", "この表の線", rel.length]])}
+    ${pane("tb", "rows", `
+    <h3 class="hd" style="--hc:#2f6f72;margin-top:14px"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2" width="12.4" height="12" rx="1.6"/><path d="M1.8 5.8h12.4M1.8 9.5h12.4M5.5 5.8V14"/></svg>行（キー・列名・型）</h3>
+    <div class="rowhead"><span>キー</span><span>列名${showLogical ? "（下は論理名）" : ""}</span><span>型</span><span></span></div>
+    ${showLogical ? `<p class="sub" style="margin:0 0 6px;font-size:11.5px">論理名が空の列は、schema.prisma のコメントを薄い字で出しています（書くとそちらが優先）</p>` : ""}
+    <div id="p-rows">${t.rows.map((r, i) => `
+      <div class="rowed" data-rid="${esc(r.id)}" data-i="${i}">
+        <select data-f="k" aria-label="キー"${dis()}>${opts(KEYS.map((k) => [k, k || "—"]), r.k)}</select>
+        <input type="text" class="mono" data-f="n" value="${esc(r.n)}" aria-label="列名"${dis()}>
+        <select class="mono" data-f="t" aria-label="型"${dis()}>${typeOpts(r.t)}</select>
+        <span class="ops"><button type="button" class="grip" data-op="grip" aria-label="${esc(r.n)} の並べ替え（ドラッグ、または ↑↓ キー）" title="ドラッグで並べ替え（↑↓ キーでも動きます）"${dis()}>⠿</button><button type="button" data-op="del" aria-label="消す"${dis()}>×</button></span>
+        ${showLogical ? `<input type="text" class="lgin" data-f="l" value="${esc(r.l || "")}" placeholder="${esc((schCol(t.name, r.n)?.doc || schCol(t.name, r.n)?.inline || "論理名（例: 表示名）"))}" aria-label="${esc(r.n)} の論理名"${dis()}>` : ""}
+        ${s && !schCol(t.name, r.n) ? `<span class="nos">schema にない列</span>` : ""}
+      </div>`).join("")}</div>
+    <div class="bar"><button class="btn small" type="button" id="p-addrow"${dis()}>＋ 行を追加</button></div>`)}
+    ${pane("tb", "schema", `
+    ${s ? `<p class="sub" style="margin-top:14px">${esc(s.doc || "（schema.prisma にコメントなし）")}<br>Prisma のモデル名: <code>${esc(s.model)}</code></p>` : `<p class="warn" style="margin-top:14px">この名前の表は schema.prisma にありません（自分で足した表）</p>`}
+    ${s ? `<h3 class="hd" style="--hc:#a6560c"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.2 5.2l9.6 5.6M12.8 5.2l-9.6 5.6"/></svg>schema にない列（＊付き）（${extraN}）</h3>${extraN ? `<p class="sub">${t.rows.filter((r) => !schCol(t.name, r.n)).map((r) => `<code>${esc(r.n)}</code>`).join("、")}</p>` : `<p class="sub">なし</p>`}` : ""}
+    ${s ? `<h3 class="hd" style="--hc:#2556c4"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2" width="9" height="9" rx="1.4" stroke-dasharray="2 1.6"/><path d="M12 9.5v5M9.5 12h5"/></svg>schema にある列で、まだ載せていない列（${missing.length}）</h3>
+      ${missing.length ? `<ul class="list">${missing.map((c) => `<li><span><b style="font-size:11px">${keyHtml(c.key)}</b> <code>${esc(c.name)}</code> <span class="sub">${esc(c.typeShort)}・${esc(c.doc || c.inline)}</span></span><button class="btn small" type="button" data-addcol="${esc(c.name)}"${dis()}>＋</button></li>`).join("")}</ul>` : `<p class="sub">全部載っています</p>`}
+      <details><summary>schema.prisma の列の説明（${s.columns.length}）</summary>
+      <table class="cols"><thead><tr><th>キー</th><th>列名・型</th><th>説明</th></tr></thead><tbody>${s.columns.map((c) => `<tr><td class="k">${keyHtml(c.key)}</td><td><code>${esc(c.name)}</code><div class="t">${esc(c.type)}${c.list ? "[]" : ""}${c.nullable ? "?（null 可）" : ""}</div></td><td>${esc(c.doc || c.inline)}${[c.db ? "@db." + c.db : "", c.default != null ? "初期値 " + c.default : ""].filter(Boolean).length ? `<div class="sub">${esc([c.db ? "@db." + c.db : "", c.default != null ? "初期値 " + c.default : ""].filter(Boolean).join("／"))}</div>` : ""}${enumHtml(c)}</td></tr>`).join("")}</tbody></table>
+      ${s.uniques.length ? `<p class="sub">組み合わせで一意（@@unique）: ${s.uniques.map((u) => `<code>${esc(u.columns.join(" ＋ "))}</code>`).join("、")}</p>` : ""}
+      </details>` : ""}`)}
+    ${pane("tb", "edges", `
+    <h3 class="hd" style="--hc:#6b4fa3;margin-top:14px"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="5.5" height="5" rx="1"/><rect x="9.5" y="9" width="5.5" height="5" rx="1"/><path d="M6.5 4.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3"/></svg>この表の線（${rel.length}）</h3>
+    ${rel.length ? `<ul class="list">${rel.map(({ eid, e, other }) => `<li><span><button class="link" type="button" data-gotable="${esc(e.a.t === id ? e.b.t : e.a.t)}">${esc(other.name)}</button>${other.label ? ` <span class="sub">${esc(other.label)}</span>` : ""} <span class="sub">${END_SYM[e.ea || "none"]}―${END_SYM[e.eb || "none"]}${(!HAS_SCH || edgeInSchema(e)) ? "" : "・schema にない線"}</span></span><button class="btn small" type="button" data-goedge="${esc(eid)}">線を選ぶ</button></li>`).join("")}</ul>` : `<p class="sub">なし。行の左右の○から、別の表の行へドラッグするとつなげます</p>`}`)}
+    <div class="bar" style="margin-top:18px"><button class="btn danger" type="button" id="p-del"${dis()}>この表を消す</button></div>`;
+  const upd = (mut) => { const d = clone(S.tables.get(id)); mut(d); apply([putTable(id, d)]); };
+  $("p-name").onchange = (ev) => { const v = ev.target.value.trim(); if (v) upd((d) => (d.name = v)); renderPanel(true); };
+  $("p-kind").onchange = (ev) => upd((d) => (d.kind = ev.target.value));
+  $("p-label").onchange = (ev) => { const v = ev.target.value.trim(); upd((d) => { if (v) d.label = v; else delete d.label; }); };
+  $("p-rows").addEventListener("change", (ev) => {
+    const rowEl = ev.target.closest(".rowed"); if (!rowEl) return;
+    const i = +rowEl.dataset.i, f = ev.target.dataset.f;
+    upd((d) => { const v = f === "k" ? ev.target.value : ev.target.value.trim(); if (f === "l" && !v) delete d.rows[i].l; else d.rows[i][f] = v; });
+    if (f === "n") renderPanel(true);
+  });
+  $("p-rows").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-op]"); if (!b) return;
+    const i = +b.closest(".rowed").dataset.i, op = b.dataset.op;
+    const d = clone(S.tables.get(id));
+    if (op === "up" && i > 0) [d.rows[i - 1], d.rows[i]] = [d.rows[i], d.rows[i - 1]];
+    else if (op === "down" && i < d.rows.length - 1) [d.rows[i + 1], d.rows[i]] = [d.rows[i], d.rows[i + 1]];
+    else if (op === "del") { const rid = d.rows[i].id; d.rows.splice(i, 1); apply([putTable(id, d), ...edgesOfRow(id, rid).map((e) => putEdge(e, null))]); renderPanel(true); return; }
+    else return;
+    apply([putTable(id, d)]); renderPanel(true);
+  });
+  // 列の並べ替え：行の ⠿ をドラッグ（⠿ を選んで ↑↓ キーでも動く）
+  const moveRow = (from, to, focus) => {
+    const d = clone(S.tables.get(id));
+    if (from === to || from < 0 || to < 0 || from >= d.rows.length || to >= d.rows.length) return;
+    const [r] = d.rows.splice(from, 1); d.rows.splice(to, 0, r);
+    if (focus) gripFocus = { rid: r.id, until: Date.now() + 1500 };
+    apply([putTable(id, d)]); renderPanel(true);
+  };
+  if (gripFocus && Date.now() < gripFocus.until) { const g = panel.querySelector(`.rowed[data-rid="${CSS.escape(gripFocus.rid)}"] .grip`); if (g) g.focus(); }
+  const rowsBox = $("p-rows");
+  rowsBox.addEventListener("keydown", (ev) => {
+    const g = ev.target.closest && ev.target.closest(".grip"); if (!g || !canWrite) return;
+    const i = +g.closest(".rowed").dataset.i;
+    if (ev.key === "ArrowUp") { ev.preventDefault(); moveRow(i, i - 1, true); }
+    else if (ev.key === "ArrowDown") { ev.preventDefault(); moveRow(i, i + 1, true); }
+  });
+  rowsBox.addEventListener("pointerdown", (ev) => {
+    const g = ev.target.closest && ev.target.closest(".grip"); if (!g || !canWrite || ev.button !== 0) return;
+    ev.preventDefault();
+    const rowEl = g.closest(".rowed"), from = +rowEl.dataset.i, rows = [...rowsBox.querySelectorAll(".rowed")];
+    rowEl.classList.add("dragging"); document.body.classList.add("row-dragging");
+    let to = from;
+    const onMove = (e) => {
+      let p = 0; for (const r of rows) { const b = r.getBoundingClientRect(); if (e.clientY > b.top + b.height / 2) p++; }
+      to = p > from ? p - 1 : p;
+      rows.forEach((r, k) => { r.classList.toggle("drop-above", to !== from && p < rows.length && k === p); r.classList.toggle("drop-below", to !== from && p === rows.length && k === rows.length - 1); });
+      const pb = panel.getBoundingClientRect(); if (e.clientY < pb.top + 40) panel.scrollTop -= 14; else if (e.clientY > pb.bottom - 40) panel.scrollTop += 14;
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("row-dragging"); rows.forEach((r) => r.classList.remove("dragging", "drop-above", "drop-below"));
+      if (to !== from) moveRow(from, to, false);
+    };
+    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
+  });
+  $("p-addrow").onclick = () => { const rid = uid("r_"); upd((d) => d.rows.push({ id: rid, k: "", n: "new_column", t: "String" })); renderPanel(true); setTimeout(() => { const i = panel.querySelector(`.rowed[data-rid="${rid}"] input[data-f="n"]`); if (i) { i.focus(); i.select(); } }, 20); };
+  panel.querySelectorAll("[data-addcol]").forEach((b) => (b.onclick = () => {
+    const c = s.columns.find((x) => x.name === b.dataset.addcol); if (!c) return;
+    const d = clone(S.tables.get(id));
+    const order = s.columns.map((x) => x.name);
+    const pos = order.indexOf(c.name);
+    let at = d.rows.length;
+    for (let i = 0; i < d.rows.length; i++) { const p = order.indexOf(d.rows[i].n); if (p > pos) { at = i; break; } }
+    const rid = d.rows.some((r) => r.id === c.name) ? uid("r_") : c.name;
+    d.rows.splice(at, 0, { id: rid, k: c.key, n: c.name, t: c.typeShort });
+    const before = S.tables.get(id); S.tables.set(id, d);
+    const edges = schemaEdgeChanges(id); S.tables.set(id, before);
+    apply([putTable(id, d), ...edges]); renderPanel(true);
+  }));
+  wireGo();
+  $("p-del").onclick = deleteSelection;
+}
+
+function panelEdge(id) {
+  const e = S.edges.get(id), A = S.tables.get(e.a.t), B = S.tables.get(e.b.t);
+  const an = A ? rowName(A, e.a.r) : null, bn = B ? rowName(B, e.b.r) : null;
+  panel.innerHTML = `
+    <h2>線</h2>
+    ${howbox([["曲げる", "線の上の ○ をドラッグ（ダブルクリックで折れ点を足す）"], ["戻す", "下の「線の形を自動に戻す」"], ["消す", "<kbd>Delete</kbd>、または一番下の赤いボタン"]])}
+    <p><button class="link" type="button" data-gotable="${esc(e.a.t)}">${esc(A ? A.name : "（消えた表）")}</button><span class="sub">${an ? "." + esc(an) : "（見出し）"}</span><br>　―<br><button class="link" type="button" data-gotable="${esc(e.b.t)}">${esc(B ? B.name : "（消えた表）")}</button><span class="sub">${bn ? "." + esc(bn) : "（見出し）"}</span></p>
+    ${HAS_SCH ? `<p class="${edgeInSchema(e) ? "sub" : "warn"}">${edgeInSchema(e) ? "schema.prisma の @relation にある線です" : "schema.prisma にない線です（自分で足した線）"}</p>` : ""}
+    <label class="f">線の文言（なんの線か。線の上に出ます）<input type="text" id="p-elabel" value="${esc(e.label || "")}" placeholder="例: 注文する"${dis()}></label>
+    <label class="f">${esc(A ? A.name : "")} 側の記号<select id="p-ea"${dis()}>${opts(ENDS, e.ea || "none")}</select></label>
+    <label class="f">${esc(B ? B.name : "")} 側の記号<select id="p-eb"${dis()}>${opts(ENDS, e.eb || "none")}</select></label>
+    <p class="sub">${A && B ? `${esc(A.name)} 1件に ${esc(B.name)} は${END_TEXT[e.eb || "none"]}／${esc(B.name)} 1件に ${esc(A.name)} は${END_TEXT[e.ea || "none"]}` : ""}</p>
+    <div class="bar">
+      <button class="btn small" type="button" id="p-swap"${dis()}>記号を入れ替える</button>
+      <button class="btn small" type="button" id="p-auto"${dis()}>線の形を自動に戻す</button>
+    </div>
+    <h3 class="hd" style="--hc:#6b4fa3"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5h3.5V5H10v5.5h4"/><circle cx="5.5" cy="5" r="1.3" fill="currentColor"/><circle cx="10" cy="10.5" r="1.3" fill="currentColor"/></svg>線の形</h3>
+    <ul class="howto">
+      <li>ふだんは自動で、表をよけて引きます。表を動かすと引き直します</li>
+      <li>線を選ぶと、区間ごとに ○ が出ます。○ をドラッグすると、その区間が動きます（その線は手で曲げた線になり、自動では引き直しません）</li>
+      <li>表につながる端の区間を動かすと、折れ点が2つ増えて回り道になります</li>
+      <li>線の上をダブルクリックすると、そこに折れ点が増えます（出っぱりを作れる）</li>
+      <li>区間をとなりの区間にそろえると、折れ点が消えます</li>
+    </ul>
+    <div class="bar"><button class="btn danger" type="button" id="p-del"${dis()}>この線を消す</button></div>`;
+  const upd = (mut) => { const d = clone(S.edges.get(id)); mut(d); apply([putEdge(id, d)]); renderPanel(true); };
+  $("p-elabel").onchange = (ev) => upd((d) => { const v = ev.target.value.trim(); if (v) d.label = v; else delete d.label; });
+  $("p-ea").onchange = (ev) => upd((d) => (d.ea = ev.target.value));
+  $("p-eb").onchange = (ev) => upd((d) => (d.eb = ev.target.value));
+  $("p-swap").onclick = () => upd((d) => { [d.ea, d.eb] = [d.eb, d.ea]; });
+  $("p-auto").onclick = () => upd((d) => { delete d.mx; delete d.route; delete d.c; });
+  $("p-del").onclick = deleteSelection;
+  wireGo();
+}
+
+function panelFrame(id) {
+  const f = S.frames.get(id), grp = isGroup(f), fc = frameContents(id);
+  panel.innerHTML = `
+    <h2>${grp ? "グループ" : "枠"}</h2>
+    ${howbox([["動かす", "名前の帯か、枠の線（上下左右）をドラッグ（中の表も一緒）"], ["大きさ", "角や辺の □ をドラッグ／線のあたりかあいている所をダブルクリックで中身に合わせる"], ["消す", "<kbd>Delete</kbd>（中の表は残る）／中身ごと消すなら一番下の赤いボタン"]])}
+    <label class="f">${grp ? "グループの名前（点線の左上に出ます）" : "枠の名前"}<input type="text" id="p-flabel" value="${esc(f.label || "")}"${dis()}></label>
+    <label class="f">見た目<select id="p-fkind"${dis()}><option value="frame"${grp ? "" : " selected"}>大枠（実線・背景の色）</option><option value="group"${grp ? " selected" : ""}>グループ（点線）</option></select></label>
+    <div class="f" style="margin-top:12px;font-size:12px;color:var(--muted)">${grp ? "中の色（Snow は色なし）" : "背景の色（枠の線は同じ色の濃い色）"}
+      <div class="swatches" role="group" aria-label="枠の背景の色">${FRAME_COLORS.map(([k, n, c, , note]) => `<button type="button" data-fcolor="${k}" style="background:${c}" title="${esc(note || c)}" aria-pressed="${frameKey(f.color) === k}"${dis()}>${n}</button>`).join("")}</div>
+    </div>
+    <div class="bar"><button class="btn small" type="button" id="p-ffit"${dis()}>中身に合わせる（入っている表 ${framesMembers(f).length}）</button></div>
+    <p class="sub">選んでいる${grp ? "グループ" : "枠"}は、あいている所・上の帯・まわりの線のあたりをドラッグすると、中の表${grp ? "" : "やグループ"}ごと動きます。四隅と辺の □ で大きさを変えられます。表が枠の線にかかったら、枠は自動で広がって包みます（完全に外へ出した表はそのまま）。「中身に合わせる」は、中に入っている表がちょうど収まる大きさにします（自動では変わりません）。</p>
+    <div class="bar"><button class="btn danger" type="button" id="p-del"${dis()}>この${grp ? "グループ" : "枠"}を消す（中の表は残る）</button></div>
+    <div class="bar"><button class="btn danger" type="button" id="p-delall"${dis()}${fc.tables.length + fc.frames.length ? "" : " disabled"}>この${grp ? "グループ" : "枠"}を中身ごと消す（表 ${fc.tables.length}・線 ${fc.edges.length}${fc.frames.length ? "・枠/グループ " + fc.frames.length : ""}）</button></div>
+    <p class="sub">「中身ごと消す」は2回押すと消えます。消したあとも <kbd>⌘</kbd>＋<kbd>Z</kbd> で戻せます。</p>`;
+  $("p-fkind").onchange = (ev) => { const d = clone(S.frames.get(id)); if (ev.target.value === "group") d.kind = "group"; else delete d.kind; apply([putFrame(id, d)]); renderPanel(true); };
+  $("p-flabel").onchange = (ev) => { const d = clone(S.frames.get(id)); d.label = ev.target.value.trim(); apply([putFrame(id, d)]); };
+  $("p-ffit").onclick = () => { fitFrame(id); renderPanel(true); };
+  panel.querySelectorAll("[data-fcolor]").forEach((b) => (b.onclick = () => { const d = clone(S.frames.get(id)); if (b.dataset.fcolor === "white") delete d.color; else d.color = b.dataset.fcolor; apply([putFrame(id, d)]); renderPanel(true); }));
+  $("p-del").onclick = deleteSelection;
+  { const b = $("p-delall"); let armed = 0, tm = 0; const label = b.textContent;
+    b.onclick = () => {
+      if (armed) { clearTimeout(tm); deleteFrameWithContents(id); return; }
+      armed = 1; b.textContent = "もう一度押すと、中身ごと消えます"; b.classList.add("armed");
+      tm = setTimeout(() => { armed = 0; if (b.isConnected) { b.textContent = label; b.classList.remove("armed"); } }, 4000);
+    }; }
+}
+
+function symSvg(type) {
+  const s = [];
+  const L = (x1, y1, x2, y2) => s.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#333" stroke-width="1.7"/>`);
+  const C = (cx) => s.push(`<circle cx="${cx}" cy="11" r="4.6" fill="#fff" stroke="#333" stroke-width="1.7"/>`);
+  s.push(`<rect x="44" y="1" width="12" height="20" rx="2" fill="#b8f0f2" stroke="#42878a"/>`);
+  L(4, 11, 44, 11);
+  if (type === "one") { L(36, 4.5, 36, 17.5); L(30.5, 4.5, 30.5, 17.5); }
+  else if (type === "zeroOrOne") { L(36, 4.5, 36, 17.5); C(25.5); }
+  else if (type === "zeroOrMany") { L(31, 11, 44, 3.5); L(31, 11, 44, 18.5); C(24.5); }
+  else if (type === "oneOrMany") { L(31, 11, 44, 3.5); L(31, 11, 44, 18.5); L(26, 4.5, 26, 17.5); }
+  else if (type === "dash") { s.length = 0; s.push(`<line x1="4" y1="11" x2="52" y2="11" stroke="#c76a12" stroke-width="1.9" stroke-dasharray="8 5"/>`); }
+  return `<svg viewBox="0 0 56 22" aria-hidden="true">${s.join("")}</svg>`;
+}
+// 下のヒント: 選んでいる物でできることを出す
+function updateHint() {
+  const h = $("hint"); if (!h) return;
+  const t = !sel ? "表・線・枠をクリックすると、右の欄で直せます／あいている所のドラッグで画面を動かす／⌘＋スクロールで拡大・縮小"
+    : sel.type === "table" ? "ドラッグで移動（近くの表にそろう。⌥ を押すとそろえない）／行の左右の ○ から相手の表へドラッグで線／Delete で表を消す／Esc で選ぶのをやめる"
+    : sel.type === "edge" ? "○ をドラッグで形を変える／ダブルクリックで折れ点／Delete で線を消す／Esc で選ぶのをやめる"
+    : isGroup(S.frames.get(sel.id)) ? "帯・点線のあたり・あいている所をドラッグで移動／□ で大きさ／Delete でグループを消す（中の表は残る）"
+    : "帯・枠の線のあたり・あいている所をドラッグで移動（中の表ごと）／□ で大きさ／Delete で枠を消す（中の表は残る）";
+  if (h.textContent !== t) h.textContent = t;
+}
+// 使い方（絵つき）: 「？ 使い方」ボタン、右の欄のボタン、初めて開いたときに出す
+const helpEl = $("help");
+function openHelp() { helpEl.classList.add("open"); $("help-close").focus(); }
+function closeHelp() { helpEl.classList.remove("open"); try { localStorage.setItem("er-help-seen", "1"); } catch (_) {} }
+$("help-btn").onclick = openHelp;
+$("help-close").onclick = closeHelp;
+helpEl.addEventListener("click", (ev) => { if (ev.target === helpEl) closeHelp(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && helpEl.classList.contains("open")) { ev.stopImmediatePropagation(); closeHelp(); } }, true);
+try { if (!localStorage.getItem("er-help-seen")) setTimeout(openHelp, 600); } catch (_) {}
+function howbox(rows) { return `<div class="howbox">${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join("")}</div>`; }
+panel.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("#open-help")) openHelp(); });
+// 右の欄のタブ（選んだタブは描き直しても残る）
+const tabState = { ov: "use", tb: "rows" };
+function tabsHtml(group, items) {
+  return `<div class="tabs" role="tablist">${items.map(([k, label, n, warn]) => `<button type="button" role="tab" data-tabgroup="${group}" data-tab="${k}" aria-selected="${tabState[group] === k}">${label}${n != null ? `<span class="n${warn && n ? " warn" : ""}">${n}</span>` : ""}</button>`).join("")}</div>`;
+}
+const pane = (group, k, html) => `<div class="tabpane" role="tabpanel" data-panegroup="${group}" data-pane="${k}"${tabState[group] === k ? "" : " hidden"}>${html}</div>`;
+panel.addEventListener("click", (ev) => {
+  const b = ev.target.closest && ev.target.closest("[data-tabgroup]"); if (!b) return;
+  const g = b.dataset.tabgroup; tabState[g] = b.dataset.tab;
+  panel.querySelectorAll(`[data-tabgroup="${g}"]`).forEach((x) => x.setAttribute("aria-selected", x === b));
+  panel.querySelectorAll(`[data-panegroup="${g}"]`).forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+});
+function panelOverview() {
+  const boardNames = new Set([...S.tables.values()].map((t) => t.name));
+  const extraTables = [...S.tables].filter(([, t]) => !schT(t.name));
+  const extraRows = [];
+  for (const [id, t] of S.tables) if (schT(t.name)) for (const r of t.rows) if (!schCol(t.name, r.n)) extraRows.push([id, t.name, r.n]);
+  const extraEdges = [...S.edges].filter(([, e]) => S.tables.has(e.a.t) && S.tables.has(e.b.t) && !edgeInSchema(e));
+  const missingTables = Object.keys(SCH.tables).filter((n) => !boardNames.has(n));
+  const empty = !S.tables.size && !S.frames.size;
+  const diffN = extraTables.length + extraRows.length + extraEdges.length + missingTables.length;
+  panel.innerHTML = `
+    <h2>ER図</h2>
+    <div class="stat">
+      <div><strong>${S.tables.size}</strong><span>表</span></div>
+      <div><strong>${S.edges.size}</strong><span>線</span></div>
+      <div><strong>${[...S.frames.values()].filter((f) => !isGroup(f)).length}</strong><span>大枠</span></div>
+      <div><strong>${[...S.frames.values()].filter(isGroup).length}</strong><span>グループ</span></div>
+    </div>
+    ${empty && loaded.tables ? (canWrite ? `<div class="start">
+      <h3>はじめ方</h3>
+      <p class="sub" style="margin:0">まだ何もありません。「＋ 表」から1つずつ作るか、下から読み込んで作れます。</p>
+      <div class="bar"><button class="btn small primary" type="button" id="start-schema">schema.prisma から作る</button><button class="btn small" type="button" id="start-paste">貼り付けて作る</button><button class="btn small" type="button" id="start-json">書き出した JSON から</button></div>
+      <div id="start-paste-box" hidden><textarea id="start-text" aria-label="schema.prisma の中身" placeholder="model User {&#10;  id  String @id&#10;}"></textarea><div class="bar"><button class="btn small primary" type="button" id="start-paste-go">この中身で作る</button></div></div>
+    </div>` : `<p class="sub" style="margin-top:12px">まだ何もありません。</p>`) : ""}
+    ${tabsHtml("ov", [["use", "使い方・記号の見方"], ["diff", HAS_SCH ? "schema との違い" : "schema を読み込む", HAS_SCH ? diffN : null, true], ["cm", "コメント", openCount() || null]])}
+    ${pane("ov", "use", `
+    <h3 class="hd" style="--hc:#2556c4;margin-top:14px"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.5"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/></svg>使い方<button class="btn small primary hd-btn" type="button" id="open-help">？ 使い方を絵で見る</button></h3>
+    <ul class="quick">
+      <li><span>表を足す</span><span>上の <span class="ui">＋ 表</span></span></li>
+      <li><span>表をつなぐ</span><span>行の横の ○ を、相手の表へドラッグ</span></li>
+      <li><span>直す</span><span>表・線・枠をクリック → 右の欄</span></li>
+      <li><span>消す</span><span>クリック → <kbd>Delete</kbd></span></li>
+      <li><span>線をきれいに</span><span>上の <span class="ui">線を整える</span></span></li>
+      <li><span>元に戻す</span><span><kbd>⌘</kbd>＋<kbd>Z</kbd></span></li>
+    </ul>
+    <h3 class="hd" style="--hc:#2f6f72"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="2" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg>表の色（種類）</h3>
+    <div class="legend two">${Object.values(KIND).map((k) => `<div class="row"><div class="swatch" style="background:${k.head}">${k.color}</div><div>${k.label}</div></div>`).join("")}</div>
+    <h3 class="hd" style="--hc:#8a6a12"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="3"/><path d="M8 8h6.5M12 8v2.5M14.5 8v2"/></svg>キー</h3>
+    <div class="legend">
+      <div class="row"><b style="color:${KEYCOL.PK}">PK</b><div>主キー。その表の1行を1つに決める列</div></div>
+      <div class="row"><b style="color:${KEYCOL.FK}">FK</b><div>外部キー。ほかの表の行を指す列</div></div>
+      <div class="row"><b style="color:${KEYCOL.UK}">UK</b><div>一意。同じ値が2回入らない列</div></div>
+    </div>
+    <h3 class="hd" style="--hc:#6b4fa3"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h8M9.5 8l5-4.5M9.5 8l5 4.5M9.5 8h5"/><path d="M5 5v6"/></svg>線の端の記号</h3>
+    <div class="legend">
+      <div class="row">${symSvg("one")}<div>必ず1件</div></div>
+      <div class="row">${symSvg("zeroOrOne")}<div>0か1件</div></div>
+      <div class="row">${symSvg("zeroOrMany")}<div>0件以上</div></div>
+      <div class="row">${symSvg("oneOrMany")}<div>1件以上</div></div>
+      ${HAS_SCH ? `<div class="row">${symSvg("dash")}<div>schema にない線（オレンジの点線）</div></div>` : ""}
+    </div>
+    <h3 class="hd" style="--hc:#4b5563">図の中身を書き出す</h3>
+    <p class="sub">表・線・枠・題名と schema を JSON にします。ほかの図に「書き出した JSON から」で読み込めます。</p>
+    <div class="bar">${canDownload ? `<button class="btn small" type="button" id="exp-save">JSON を保存</button>` : ""}<button class="btn small" type="button" id="exp-copy">JSON をコピー</button></div>
+`)}
+    ${pane("ov", "diff", HAS_SCH ? `
+    <p class="sub" style="margin-top:14px">読み込んだ schema.prisma と図を比べています。schema にないものには印が付きます。</p>
+    <ul class="list">
+      <li><span>schema にない表（点線で囲み）</span><b>${extraTables.length}</b></li>
+      <li><span>schema にない列（＊付き）</span><b>${extraRows.length}</b></li>
+      <li><span>schema にない線（オレンジの点線）</span><b>${extraEdges.length}</b></li>
+      <li><span>schema にあるのに図にない表</span><b>${missingTables.length}</b></li>
+    </ul>
+    ${extraTables.length ? `<p class="sub">schema にない表: ${extraTables.map(([id, t]) => `<button class="link" type="button" data-gotable="${esc(id)}">${esc(t.name)}</button>`).join("、")}</p>` : ""}
+    ${extraRows.length ? `<p class="sub">schema にない列: ${extraRows.map(([id, tn, rn]) => `<button class="link" type="button" data-gotable="${esc(id)}">${esc(tn)}.${esc(rn)}</button>`).join("、")}</p>` : ""}
+    ${missingTables.length ? `<details${missingTables.length < 8 ? " open" : ""}><summary>図にない schema の表（${missingTables.length}）</summary><ul class="list" style="margin-top:6px">${missingTables.map((n) => `<li><code>${esc(n)}</code><button class="btn small" type="button" data-addtable="${esc(n)}"${dis()}>図に足す</button></li>`).join("")}</ul></details>` : ""}
+    <h3 class="hd" style="--hc:#4b5563"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.5L12.5 5v9.2H4z"/><path d="M9.5 1.8V5h3M6 8h4.5M6 10.5h4.5"/></svg>比べている schema</h3>
+    <p class="sub"><code>${esc(SCH_INFO && SCH_INFO.file || "schema.prisma")}</code>${SCH_INFO && SCH_INFO.at ? `（${esc(new Date(SCH_INFO.at).toLocaleString("ja-JP"))} に読み込み）` : ""}。表 ${Object.keys(SCH.tables).length}・@relation ${SCH.edges.length}。名前は DB 上の名前（@@map・@map）。</p>
+    <div class="bar"><button class="btn small" type="button" id="sch-load"${dis()}>schema を読み込み直す</button><button class="btn small danger" type="button" id="sch-drop"${dis()}>比べるのをやめる</button></div>` : `
+    <p class="sub" style="margin-top:14px">schema.prisma を読み込むと、図と比べて、schema にない表・列・線に印を付けたり、図にない表を足したりできます。読み込んでも図の中身は変わりません。</p>
+    <div class="bar"><button class="btn small primary" type="button" id="sch-load"${dis()}>schema.prisma を読み込む</button></div>`)}
+    ${pane("ov", "cm", commentListHtml())}`;
+  panel.querySelectorAll("[data-addtable]").forEach((b) => (b.onclick = () => addSchemaTable(b.dataset.addtable)));
+  const sl = $("sch-load"); if (sl) sl.onclick = () => $("sch-file").click();
+  wireCommentList();
+  const sd = $("sch-drop"); if (sd) { let armed = 0; sd.onclick = () => { if (!armed) { armed = 1; sd.textContent = "もう一度押すと、比べるのをやめます（図の中身は変わりません）"; sd.classList.add("armed"); return; } apply([{ coll: "meta", id: "schema", data: SCH_EMBED ? { off: true } : null }]); }; }
+  const st = $("start-schema"); if (st) st.onclick = () => $("sch-file").click();
+  const sp = $("start-paste"); if (sp) sp.onclick = () => { $("start-paste-box").hidden = false; $("start-text").focus(); };
+  const spg = $("start-paste-go"); if (spg) spg.onclick = () => buildFromSchema($("start-text").value, "schema.prisma（貼り付け）");
+  const sj = $("start-json"); if (sj) sj.onclick = () => $("json-file").click();
+  const es = $("exp-save"); if (es) es.onclick = async () => { try { const dl = await window.claude.use("downloads"); await dl.save({ filename: "er-board.json", data: boardJson() }); } catch (e) { setStatus("err", "保存できませんでした。「JSON をコピー」を使ってください"); } };
+  const ec = $("exp-copy"); if (ec) ec.onclick = async () => { try { await navigator.clipboard.writeText(boardJson()); setStatus("idle", "JSON をコピーしました"); } catch (e) { setStatus("err", "コピーできませんでした"); } };
+  wireGo();
+}
+function wireGo() {
+  panel.querySelectorAll("[data-gotable]").forEach((b) => (b.onclick = () => { if (S.tables.has(b.dataset.gotable)) select({ type: "table", id: b.dataset.gotable }, true); }));
+  panel.querySelectorAll("[data-goedge]").forEach((b) => (b.onclick = () => select({ type: "edge", id: b.dataset.goedge })));
+}
+
+/* ---------- search ---------- */
+const q = $("q"), qlist = $("qlist");
+let hits = [], hi = 0;
+function drawHits() {
+  qlist.innerHTML = hits.map(([id, t], i) => `<li role="option" aria-selected="${i === hi}" data-i="${i}">${esc(t.name)}${t.label ? ` <small style="display:inline">${esc(t.label)}</small>` : ""}<small>${esc((schT(t.name)?.doc || "").slice(0, 40))}</small></li>`).join("");
+  qlist.hidden = !hits.length; q.setAttribute("aria-expanded", hits.length > 0);
+  qlist.querySelectorAll("li").forEach((li) => (li.onmousedown = (ev) => { ev.preventDefault(); pick(+li.dataset.i); }));
+}
+function pick(i) { const h = hits[i]; if (!h) return; q.value = h[1].name; hits = []; drawHits(); select({ type: "table", id: h[0] }, true); }
+q.addEventListener("input", () => {
+  const s = q.value.trim();
+  hits = s ? [...S.tables].filter(([, t]) => t.name.toLowerCase().includes(s.toLowerCase()) || (t.label || "").includes(s) || (schT(t.name)?.doc || "").includes(s)).slice(0, 12) : [];
+  hi = 0; drawHits();
+});
+q.addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowDown") { hi = Math.min(hi + 1, hits.length - 1); drawHits(); ev.preventDefault(); }
+  else if (ev.key === "ArrowUp") { hi = Math.max(hi - 1, 0); drawHits(); ev.preventDefault(); }
+  else if (ev.key === "Enter") { pick(hi); ev.preventDefault(); }
+  else if (ev.key === "Escape") { hits = []; drawHits(); }
+});
+q.addEventListener("blur", () => setTimeout(() => { hits = []; drawHits(); }, 120));
+
+/* ---------- title & subtitle (meta/page) ---------- */
+const hTitle = $("h-title"), hSub = $("h-sub");
+const HEAD0 = { title: hTitle.value, sub: hSub.value };
+function renderHead() {
+  const m = S.meta.get("page") || {};
+  if (document.activeElement !== hTitle) hTitle.value = typeof m.title === "string" && m.title ? m.title : HEAD0.title;
+  if (document.activeElement !== hSub) hSub.value = typeof m.sub === "string" ? m.sub : HEAD0.sub;
+  hTitle.readOnly = hSub.readOnly = !canWrite;
+  document.title = hTitle.value || "ER図";
+}
+function saveHead() {
+  if (!canWrite || !db) return;
+  const d = { ...(S.meta.get("page") || {}), title: hTitle.value.trim() || HEAD0.title, sub: hSub.value.trim() };
+  apply([{ coll: "meta", id: "page", data: d }]); renderHead();
+}
+for (const inp of [hTitle, hSub]) {
+  inp.addEventListener("change", saveHead);
+  inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") inp.blur(); else if (ev.key === "Escape") { inp.value = ""; inp.blur(); renderHead(); } });
+}
+
+/* ---------- 増えた表を見失わない ---------- */
+// 自分で足した表：その表まで画面を動かし、ピンクの枠を数秒点滅させる。
+// ほかの人や Claude が足した表・前に開いたときから増えた表：画面の上に知らせを出し、「見に行く」で1つずつ案内。表には「NEW」が付く（5分で消える）
+const NEWT = new Map();
+let gripFocus = null; // ↑↓キーで動かした行の ⠿ に、描き直したあともカーソルを戻す
+let seenIds = null, newQueue = [], newIdx = 0;
+const SEEN_KEY = "er-seen-tables:" + location.pathname;
+function loadSeen() { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); return Array.isArray(v) ? new Set(v) : null; } catch (_) { return null; } }
+function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...S.tables.keys()])); } catch (_) {} }
+function goTable(id) { const t = T(id); if (!t) return; fitTo({ x: t.x - 160, y: t.y - 120, w: W(t) + 320, h: Math.min(H(t), 900) + 240 }, 30, 1); }
+function flagNew(id, ms) { const at = Date.now(); NEWT.set(id, at); setTimeout(() => { if (NEWT.get(id) === at) { NEWT.delete(id); requestRender(); } }, ms); }
+function noteLocalAdd(id) { if (seenIds) seenIds.add(id); flagNew(id, 6000); requestRender(); saveSeen(); }
+function markNew(ids, how) {
+  ids = ids.filter((id) => S.tables.has(id));
+  if (!ids.length) return;
+  for (const id of ids) flagNew(id, 5 * 60 * 1000);
+  newQueue = ids; newIdx = 0;
+  const box = $("newtoast"), names = ids.map((id) => { const t = S.tables.get(id); return t.label ? `${t.label}（${t.name}）` : t.name; });
+  const head = how === "since" ? "前に開いたときから増えた表" : "表が追加されました";
+  box.innerHTML = `<b>${esc(head)}：${ids.length}</b><span class="nt-names">${names.slice(0, 3).map(esc).join("、")}${names.length > 3 ? ` ほか${names.length - 3}` : ""}</span><button type="button" class="btn small primary" id="nt-go">見に行く${ids.length > 1 ? `（1/${ids.length}）` : ""}</button><button type="button" class="btn small" id="nt-close" aria-label="知らせを閉じる">×</button>`;
+  box.hidden = false;
+  $("nt-go").onclick = () => {
+    const id = newQueue[newIdx % newQueue.length];
+    if (S.tables.has(id)) { select({ type: "table", id }); goTable(id); }
+    newIdx++;
+    if (newQueue.length > 1) $("nt-go").textContent = `次へ（${(newIdx % newQueue.length) + 1}/${newQueue.length}）`;
+  };
+  $("nt-close").onclick = () => { box.hidden = true; };
+  requestRender();
+}
+// 新しい枠・グループの置き場所：画面の真ん中に近くて、表（大枠なら枠・グループも、グループならほかのグループも）にかからない所
+function freeSpot(w, h, grp) {
+  const [cx, cy] = viewCenter(), M = 50;
+  const rects = [...S.tables.keys()].map((k) => { const t = T(k); return [t.x, t.y, t.x + W(t), t.y + H(t)]; });
+  for (const [k] of S.frames) { const f = F(k); if (!grp || isGroup(f)) rects.push([f.x, f.y, f.x + f.w, f.y + f.h]); }
+  const free = (x, y) => rects.every((r) => x + w + M <= r[0] || x - M >= r[2] || y + h + M <= r[1] || y - M >= r[3]);
+  const step = 60, N = 60, cand = [];
+  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) cand.push([i * step, j * step]);
+  cand.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]));
+  for (const [dx, dy] of cand) { const x = Math.round(cx - w / 2 + dx), y = Math.round(cy - h / 2 + dy); if (free(x, y)) return [x, y]; }
+  const b = contentBounds(); return b ? [Math.round(b.x + b.w + 200), Math.round(b.y)] : [Math.round(cx - w / 2), Math.round(cy - h / 2)];
+}
+function goRect(x, y, w, h) {
+  const r = stage.getBoundingClientRect(), sx = x * view.k + view.x, sy = y * view.k + view.y;
+  if (sx >= 0 && sy >= 0 && sx + w * view.k <= r.width && sy + h * view.k <= r.height && view.k >= 0.35) return; // もう見えている
+  fitTo({ x: x - 240, y: y - 160, w: w + 480, h: h + 320 }, 30, 1);
+}
+function checkNewTables() {
+  if (!(loaded.tables && loaded.edges && loaded.frames)) return;
+  const ids = [...S.tables.keys()];
+  if (seenIds === null) {
+    const prev = loadSeen();
+    seenIds = new Set(ids);
+    if (prev) { const added = ids.filter((id) => !prev.has(id)); if (added.length) markNew(added, "since"); }
+    saveSeen(); return;
+  }
+  const added = ids.filter((id) => !seenIds.has(id));
+  for (const id of ids) seenIds.add(id);
+  if (added.length) markNew(added, "remote");
+  saveSeen();
+}
+
+{ const bk = document.querySelector("header .back"); if (bk && /^\/b\//.test(location.pathname)) bk.hidden = false; }
+/* ---------- コメント（吹き出し）と、今見ている人のカーソル ---------- */
+// コメントは保存先の comments に1件ずつ入れる（thread が空なら最初の書き込み＝吹き出し。返信は thread に最初の書き込みの id）。
+// 絵文字は reactions に「1人 × 1つの絵文字 × 1件」で入れる（同時に押してもぶつからない）。
+// 名前とアイコンは保存しない。書いた人の id から、そのつど引く（アーティファクトなら claude.ai のアカウント）
+const EMOJI = ["👍", "❤️", "😂", "🎉", "👀", "🙏", "✅", "🤔"];
+const CM = { list: new Map(), reacts: new Map(), loaded: false };
+const PROF = new Map(), PROF_RETRY = new Map();
+let me = null, userNs = null, roomNs = null, canComment = false, cmMode = false, openTh = null, cmFilter = "open", cmQuery = "", cmSort = "old", emoOpen = null, delArm = null, pinDrag = null, pinJustDragged = 0;
+const NOFACE = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#c9c9c4"/><circle cx="16" cy="13" r="5.5" fill="#fff"/><path d="M6 27c2-5 6-7 10-7s8 2 10 7" fill="#fff"/></svg>');
+const nameOf = (id) => (PROF.get(id) && PROF.get(id).name) || (me && id === me.id ? me.name || "あなた" : "だれか");
+const faceOf = (id) => (PROF.get(id) && PROF.get(id).avatarUrl) || (me && id === me.id && me.avatarUrl) || NOFACE;
+const colorOf = (id) => (PROF.get(id) && PROF.get(id).color) || (me && id === me.id && me.color) || "#6b6b6b";
+const mailOf = (id) => (PROF.get(id) && PROF.get(id).email) || "";
+async function resolveProfiles(ids) {
+  if (!userNs || typeof userNs.profiles !== "function") return;
+  const want = [...new Set(ids.filter(Boolean))]; if (!want.length) return;
+  let ps; try { ps = await userNs.profiles(want); } catch (_) { return; }
+  let changed = false;
+  for (const id of want) { const n = ps && ps[id], o = PROF.get(id); if (n && (!o || o.name !== n.name || o.avatarUrl !== n.avatarUrl || o.color !== n.color || o.email !== n.email)) { PROF.set(id, n); changed = true; } }
+  if (changed) redrawCollab();
+  // 名前がまだ分からない人（登録したばかりなど）は、少しあとにもう一度引く（1人5回まで）
+  const blank = want.filter((id) => !(ps && ps[id] && ps[id].name) && (PROF_RETRY.get(id) || 0) < 5);
+  if (blank.length) { blank.forEach((id) => PROF_RETRY.set(id, (PROF_RETRY.get(id) || 0) + 1)); setTimeout(() => resolveProfiles(blank), 4000); }
+}
+const validCm = (v) => v && typeof v.author === "string" && typeof v.text === "string" && v.text.length <= 5000 && typeof v.at === "string" && (v.thread ? typeof v.thread === "string" : !!(v.anchor && typeof v.anchor === "object" && num(v.anchor.x) && num(v.anchor.y)));
+const validRx = (v) => v && typeof v.comment === "string" && Number.isInteger(v.e) && v.e >= 0 && v.e < EMOJI.length && typeof v.by === "string";
+const rootsAll = () => [...CM.list].filter(([, c]) => !c.thread).sort((a, b) => (a[1].at < b[1].at ? 1 : -1));
+const repliesOf = (rid) => [...CM.list].filter(([, c]) => c.thread === rid).sort((a, b) => (a[1].at < b[1].at ? -1 : 1));
+const reactsOf = (cid) => { const m = EMOJI.map(() => []); for (const [, r] of CM.reacts) if (r.comment === cid) m[r.e].push(r.by); return m; };
+function edgeName(eid) { const e = S.edges.get(eid); if (!e) return ""; const A = S.tables.get(e.a.t), B = S.tables.get(e.b.t); return `${A ? A.name : "?"} ― ${B ? B.name : "?"}`; }
+// 線の上の位置を「線の長さの何割の所か」で持つ（線の形が変わっても、だいたい同じ所に付く）
+function segLens(pts) { const L = []; for (let j = 0; j < pts.length - 1; j++) L.push(Math.hypot(pts[j + 1][0] - pts[j][0], pts[j + 1][1] - pts[j][1])); return L; }
+function closestFrac(pts, x, y) {
+  const L = segLens(pts), total = L.reduce((a, b) => a + b, 0); if (!total) return 0.5;
+  let best = Infinity, bestS = 0, acc = 0;
+  for (let j = 0; j < L.length; j++) {
+    const [ax, ay] = pts[j], [bx, by] = pts[j + 1], l = L[j];
+    const t = l ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (l * l))) : 0;
+    const d = Math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay)));
+    if (d < best) { best = d; bestS = acc + t * l; }
+    acc += l;
+  }
+  return bestS / total;
+}
+function pointAtFrac(pts, f) {
+  const L = segLens(pts), total = L.reduce((a, b) => a + b, 0); let s = Math.max(0, Math.min(1, f)) * total;
+  for (let j = 0; j < L.length; j++) { if (s <= L[j] || j === L.length - 1) { const t = L[j] ? Math.min(1, s / L[j]) : 0; return [pts[j][0] + t * (pts[j + 1][0] - pts[j][0]), pts[j][1] + t * (pts[j + 1][1] - pts[j][1])]; } s -= L[j]; }
+  return pts[0];
+}
+function midOf(pts) { let best = 0, bl = -1; for (let j = 0; j < pts.length - 1; j++) { const l = Math.abs(pts[j + 1][0] - pts[j][0]) + Math.abs(pts[j + 1][1] - pts[j][1]); if (l > bl) { bl = l; best = j; } } const a = pts[best], b = pts[best + 1]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+// 吹き出しの位置（図の座標）。表・枠に付けたものは、表・枠を動かすとついていく。対象が消えたら、付けたときの場所に残す
+function anchorPoint(a) {
+  if (a.kind === "table") { const t = T(a.id); if (t) return [t.x + (a.dx || 0), t.y + (a.dy || 0), true]; }
+  else if (a.kind === "frame") { const f = F(a.id); if (f) return [f.x + (a.dx || 0), f.y + (a.dy || 0), true]; }
+  else if (a.kind === "edge") { const pts = lastRoutes.get(a.id); if (pts && pts.length > 1) { const m = num(a.f) ? pointAtFrac(pts, a.f) : midOf(pts); return [m[0], m[1], true]; } }
+  else return [a.x, a.y, true];
+  return [a.x, a.y, false];
+}
+function targetText(a) {
+  const [, , ok] = anchorPoint(a);
+  if (a.kind === "canvas") return "図の上";
+  const now = a.kind === "table" ? (S.tables.get(a.id) || {}).name : a.kind === "frame" ? ((S.frames.get(a.id) || {}).label || "（名前なし）") : edgeName(a.id);
+  const word = a.kind === "table" ? "表" : a.kind === "frame" ? (isGroup(S.frames.get(a.id)) ? "グループ" : "枠") : "線";
+  return ok ? `${word} ${now}` : `${word} ${a.label || ""}（消えました）`;
+}
+const toScreen = (wx, wy) => [wx * view.k + view.x, wy * view.k + view.y];
+function when(iso) {
+  const t = new Date(iso), d = (Date.now() - t.getTime()) / 1000;
+  if (!isFinite(d)) return "";
+  if (d < 60) return "今";
+  if (d < 3600) return Math.floor(d / 60) + "分前";
+  if (d < 86400) return Math.floor(d / 3600) + "時間前";
+  return t.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// ---- 吹き出し（ピン） ----
+function renderPins() {
+  const box = $("pins"); if (!box) return;
+  if (pinDrag) { pinDrag.dirty = true; return; } // ドラッグ中は描き直さない（離したあとに描く）
+  const show = rootsAll().filter(([id, c]) => !c.resolved || (openTh && openTh.id === id));
+  box.innerHTML = show.map(([id, c]) => {
+    const n = repliesOf(id).length, [, , ok] = anchorPoint(c.anchor);
+    return `<button type="button" class="cm-pin${c.resolved ? " resolved" : ""}${ok ? "" : " lost"}${openTh && openTh.id === id ? " on" : ""}" data-pin="${esc(id)}" aria-label="${esc(nameOf(c.author))} のコメント：${esc(c.text.slice(0, 40))}"><img alt="" draggable="false" src="${esc(faceOf(c.author))}">${n ? `<span class="n">${n + 1}</span>` : ""}</button>`;
+  }).join("") + (openTh && openTh.draft ? `<span class="cm-pin draft" data-pin="__draft" aria-hidden="true"><img alt="" draggable="false" src="${esc(me ? faceOf(me.id) : NOFACE)}"></span>` : "");
+  placeCollab();
+  resolveProfiles(show.map(([, c]) => c.author));
+}
+function pinWorld(id) { if (id === "__draft") return openTh && openTh.draft ? [openTh.draft.x, openTh.draft.y] : null; const c = CM.list.get(id); if (!c || !c.anchor) return null; const [x, y] = anchorPoint(c.anchor); return [x, y]; }
+function placeCollab() {
+  const box = $("pins"); if (!box) return;
+  box.querySelectorAll("[data-pin]").forEach((p) => { const w = pinWorld(p.dataset.pin); if (!w) return; const [sx, sy] = toScreen(w[0], w[1]); p.style.left = sx + "px"; p.style.top = sy + "px"; });
+  placeThread(); placeCursors();
+}
+
+// ---- やりとり（スレッド） ----
+function closeThread() { openTh = null; emoOpen = null; delArm = null; renderPins(); renderThread(); markListCurrent(); }
+function openThread(id) { openTh = { id }; emoOpen = null; delArm = null; renderPins(); renderThread(); markListCurrent(); }
+function goComment(id) {
+  const c = CM.list.get(id); if (!c) return;
+  const rid = c.thread || id, r = CM.list.get(rid); if (!r) return;
+  const [x, y] = anchorPoint(r.anchor);
+  fitTo({ x: x - 260, y: y - 220, w: 620, h: 440 }, 30, 1);
+  openTh = { id: rid, hl: id }; emoOpen = null; delArm = null; // hl：一覧で選んだ書き込み（やりとりの中で目立たせる）
+  renderPins(); renderThread();
+  requestAnimationFrame(() => { const m = $("thread").querySelector(`[data-mid="${CSS.escape(id)}"]`); if (m) m.scrollIntoView({ block: "nearest" }); });
+  markListCurrent();
+}
+function msgHtml(id, c, isRoot) {
+  const rx = reactsOf(id), mine = me && c.author === me.id;
+  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" title="${esc(by.map(nameOf).join("、"))}">${EMOJI[e]} ${by.length}</button>` : "")).join("");
+  return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}" data-mid="${esc(id)}">
+    <div class="who"><img alt="" src="${esc(faceOf(c.author))}"><b title="${esc(mailOf(c.author))}">${esc(nameOf(c.author))}</b><time datetime="${esc(c.at)}">${esc(when(c.at))}${c.edited ? "・編集済み" : ""}</time></div>
+    ${openTh.edit === id ? `<div class="cm-edit"><textarea id="th-edit" aria-label="コメントを直す">${esc(c.text)}</textarea><div class="bar"><button class="btn small primary" type="button" data-act="save-edit" data-cid="${esc(id)}">直す</button><button class="btn small" type="button" data-act="cancel-edit">やめる</button></div></div>` : `<div class="txt">${esc(c.text)}</div>`}
+    <div class="acts">${chips}${canComment ? `<button type="button" class="cm-lnk" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">☺＋</button>` : ""}${mine ? `<button type="button" class="cm-lnk" data-act="edit" data-cid="${esc(id)}">直す</button><button type="button" class="cm-lnk${delArm === id ? " armed" : ""}" data-act="del" data-cid="${esc(id)}">${delArm === id ? (isRoot ? "もう一度押すと、やりとりごと消えます" : "もう一度押すと消えます") : "消す"}</button>` : ""}</div>
+    ${emoOpen === id ? `<div class="cm-emo" role="group" aria-label="絵文字">${EMOJI.map((em, e) => `<button type="button" data-rx="${e}" data-cid="${esc(id)}" aria-label="${em}">${em}</button>`).join("")}</div>` : ""}
+  </div>`;
+}
+function renderThread() {
+  const box = $("thread"); if (!box) return;
+  if (!openTh) { box.hidden = true; box.innerHTML = ""; return; }
+  const keep = document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? { id: document.activeElement.id, v: document.activeElement.value, s: document.activeElement.selectionStart } : null;
+  if (openTh.draft) {
+    box.innerHTML = `<div class="th-top"><span class="ttl">${esc(targetText(openTh.draft))} に新しいコメント</span><button type="button" class="cm-lnk" data-act="close" aria-label="閉じる">✕</button></div>
+      <div class="th-new"><textarea id="th-text" placeholder="コメントを書く（⌘＋Enter で送る）" aria-label="コメント"></textarea><div class="bar"><span class="sub">${canComment ? "" : "コメントを書く権限がありません（見るだけの権限か、サインインしていません）"}</span><button class="btn small primary" type="button" data-act="post"${canComment ? "" : " disabled"}>送る</button></div></div>`;
+  } else {
+    const rid = openTh.id, r = CM.list.get(rid);
+    if (!r) { openTh = null; box.hidden = true; return; }
+    const reps = repliesOf(rid);
+    box.innerHTML = `<div class="th-top"><span class="ttl">${esc(targetText(r.anchor))}</span>${canComment ? `<button type="button" class="cm-lnk" data-act="resolve" title="${r.resolved ? "未解決に戻す" : "解決済みにする"}">${r.resolved ? "↺ 未解決に戻す" : "✓ 解決"}</button>` : ""}<button type="button" class="cm-lnk" data-act="close" aria-label="閉じる">✕</button></div>
+      ${r.resolved ? `<div class="th-res">${esc(nameOf(r.resolvedBy || ""))} が解決済みにしました</div>` : ""}
+      <div class="th-body">${msgHtml(rid, r, true)}${reps.map(([id, c]) => msgHtml(id, c, false)).join("")}</div>
+      <div class="th-new"><textarea id="th-text" placeholder="返信する（⌘＋Enter で送る）" aria-label="返信"${canComment ? "" : " disabled"}></textarea><div class="bar"><span class="sub"></span><button class="btn small primary" type="button" data-act="reply"${canComment ? "" : " disabled"}>返信</button></div></div>`;
+    resolveProfiles([r.author, r.resolvedBy, ...reps.map(([, c]) => c.author), ...[...CM.reacts.values()].filter((x) => x.comment === rid || reps.some(([id]) => id === x.comment)).map((x) => x.by)]);
+  }
+  box.hidden = false;
+  if (keep) { const t = document.getElementById(keep.id); if (t) { t.value = keep.v; t.focus(); try { t.setSelectionRange(keep.s, keep.s); } catch (_) {} } }
+  placeThread();
+}
+function placeThread(at) {
+  const box = $("thread"); if (!box || box.hidden || !openTh) return;
+  if (!at && pinDrag && pinDrag.moved && openTh.id === pinDrag.id) return; // ドラッグ中は pointermove が位置を決める
+  const w = at ? null : pinWorld(openTh.draft ? "__draft" : openTh.id); if (!at && !w) return;
+  const [sx, sy] = at || toScreen(w[0], w[1]), r = stage.getBoundingClientRect(), bw = box.offsetWidth || 320, bh = box.offsetHeight || 200;
+  let x = sx + 44, y = sy - 40;
+  if (x + bw > r.width - 8) x = Math.max(8, sx - bw - 12);
+  y = Math.max(8, Math.min(y, r.height - bh - 8));
+  box.style.left = x + "px"; box.style.top = y + "px";
+}
+const CM_PEND = new Map(), CM_Q = new Map(); // "comments/id" → { data, tok }／書き込みの順番待ち
+function cmWrite(path, data) {
+  const tok = {}; CM_PEND.set(path, { data, tok });
+  const run = async () => {
+    try { const ref = db.doc(path); await (data ? ref.set(data) : ref.delete()); }
+    catch (e) { setStatus("err", "コメントを保存できませんでした" + (e && (e.code === "not_granted" || e.code === "invalid_argument") ? "（書く権限がないようです）" : "")); }
+    finally { const q = CM_PEND.get(path); if (q && q.tok === tok) CM_PEND.delete(path); }
+  };
+  const next = (CM_Q.get(path) || Promise.resolve()).then(run);
+  CM_Q.set(path, next);
+  return next;
+}
+function overlayCm(coll, m) { for (const [k, q] of CM_PEND) { const i = k.indexOf("/"); if (k.slice(0, i) !== coll) continue; const id = k.slice(i + 1); if (q.data) m.set(id, q.data); else m.delete(id); } }
+function putCm(id, data) { if (data) CM.list.set(id, data); else CM.list.delete(id); redrawCollab(); return cmWrite("comments/" + id, data); }
+function putRx(id, data) { if (data) CM.reacts.set(id, data); else CM.reacts.delete(id); redrawCollab(); return cmWrite("reactions/" + id, data); }
+$("thread").addEventListener("wheel", (ev) => ev.stopPropagation());
+$("thread").addEventListener("pointerdown", (ev) => ev.stopPropagation());
+$("thread").addEventListener("keydown", (ev) => {
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") { ev.preventDefault(); const b = $("thread").querySelector(ev.target.id === "th-edit" ? '[data-act="save-edit"]' : '[data-act="post"],[data-act="reply"]'); if (b) b.click(); }
+});
+$("thread").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const act = b.dataset.act, cid = b.dataset.cid;
+  if (b.dataset.rx != null && cid) {
+    if (!canComment || !me || !me.id) return;
+    const e = +b.dataset.rx, rid = `${cid}.${e}.${me.id}`;
+    emoOpen = null;
+    putRx(rid, CM.reacts.has(rid) ? null : { comment: cid, e, by: me.id });
+    return;
+  }
+  if (act === "close") return closeThread();
+  if (act === "emo") { emoOpen = emoOpen === cid ? null : cid; return renderThread(); }
+  if (act === "post") {
+    const t = $("th-text").value.trim(); if (!t || !openTh || !openTh.draft || !me || !me.id) return;
+    const id = uid("c_"); const anchor = openTh.draft;
+    openTh = { id };
+    await putCm(id, { anchor, author: me.id, text: t.slice(0, 5000), at: new Date().toISOString() });
+    return;
+  }
+  if (act === "reply") {
+    const t = $("th-text").value.trim(); if (!t || !openTh || !openTh.id || !me || !me.id) return;
+    $("th-text").value = "";
+    await putCm(uid("c_"), { thread: openTh.id, author: me.id, text: t.slice(0, 5000), at: new Date().toISOString() });
+    return;
+  }
+  if (act === "resolve") {
+    const r = CM.list.get(openTh.id); if (!r) return;
+    const d = { ...r }; if (r.resolved) { delete d.resolved; delete d.resolvedBy; delete d.resolvedAt; } else { d.resolved = true; d.resolvedBy = me && me.id; d.resolvedAt = new Date().toISOString(); }
+    return putCm(openTh.id, d);
+  }
+  if (act === "edit") { openTh.edit = cid; renderThread(); setTimeout(() => { const t = $("th-edit"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 10); return; }
+  if (act === "cancel-edit") { delete openTh.edit; return renderThread(); }
+  if (act === "save-edit") { const c = CM.list.get(cid), t = $("th-edit").value.trim(); delete openTh.edit; if (!c || !t) return renderThread(); return putCm(cid, { ...c, text: t.slice(0, 5000), edited: new Date().toISOString() }); }
+  if (act === "del") {
+    if (delArm !== cid) { delArm = cid; return renderThread(); }
+    delArm = null;
+    const c = CM.list.get(cid); if (!c) return;
+    const ids = c.thread ? [cid] : [cid, ...repliesOf(cid).map(([id]) => id)];
+    if (!c.thread) openTh = null;
+    for (const [rid, r] of [...CM.reacts]) if (ids.includes(r.comment)) putRx(rid, null);
+    for (const id of ids.slice(1)) putCm(id, null);
+    return putCm(cid, null);
+  }
+});
+$("pins").addEventListener("click", (ev) => {
+  if (Date.now() - pinJustDragged < 400) return; // ドラッグで動かした直後のクリックでは開かない
+  const p = ev.target.closest("[data-pin]"); if (!p || p.dataset.pin === "__draft") return;
+  if (openTh && openTh.id === p.dataset.pin) closeThread(); else openThread(p.dataset.pin);
+});
+// 吹き出しをドラッグで動かす：離した所の下にある表・線・枠に付け直す（何もない所なら図の上）
+const svgHitAt = (cx, cy) => document.elementsFromPoint(cx, cy).find((n) => n !== svg && svg.contains(n)) || null;
+function markDrop(hit) {
+  svg.querySelectorAll(".cm-drop").forEach((n) => n.classList.remove("cm-drop"));
+  const g = hit && hit.closest ? hit.closest("[data-tid],[data-eid],[data-fid]") : null;
+  if (g) g.classList.add("cm-drop");
+}
+$("pins").addEventListener("dragstart", (ev) => ev.preventDefault()); // 画像として引きずられないように
+$("pins").addEventListener("pointerdown", (ev) => {
+  ev.stopPropagation();
+  const p = ev.target.closest("[data-pin]");
+  if (!p || p.dataset.pin === "__draft" || ev.button !== 0 || !canComment || !CM.list.has(p.dataset.pin)) return;
+  ev.preventDefault();
+  pinDrag = { id: p.dataset.pin, el: p, sx: ev.clientX, sy: ev.clientY, moved: false };
+  try { p.setPointerCapture(ev.pointerId); } catch (_) {}
+});
+$("pins").addEventListener("pointermove", (ev) => {
+  if (!pinDrag) return;
+  if (!pinDrag.moved && Math.hypot(ev.clientX - pinDrag.sx, ev.clientY - pinDrag.sy) < 4) return;
+  pinDrag.moved = true;
+  const r = stage.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  pinDrag.el.classList.add("dragging");
+  pinDrag.el.style.left = x + "px"; pinDrag.el.style.top = y + "px";
+  markDrop(svgHitAt(ev.clientX, ev.clientY));
+  if (openTh && openTh.id === pinDrag.id) placeThread([x, y]);
+});
+function endPinDrag(ev, cancel) {
+  if (!pinDrag) return;
+  const d = pinDrag; pinDrag = null;
+  markDrop(null);
+  if (d.moved && !cancel) {
+    pinJustDragged = Date.now();
+    const r = stage.getBoundingClientRect(), wx = (ev.clientX - r.left - view.x) / view.k, wy = (ev.clientY - r.top - view.y) / view.k;
+    const c = CM.list.get(d.id);
+    if (c) { putCm(d.id, { ...c, anchor: anchorFor(svgHitAt(ev.clientX, ev.clientY), wx, wy) }); return; }
+  }
+  if (d.dirty || d.moved) renderPins();
+}
+$("pins").addEventListener("pointerup", (ev) => endPinDrag(ev, false));
+$("pins").addEventListener("pointercancel", (ev) => endPinDrag(ev, true));
+
+// ---- コメントを付ける（コメントのモード） ----
+function setCmMode(on) {
+  cmMode = !!on;
+  $("cm-mode").setAttribute("aria-pressed", String(cmMode));
+  stage.classList.toggle("commenting", cmMode);
+  if (cmMode) { const h = $("hint"); if (h) h.textContent = "コメント：付けたい表・線・枠、または図の上をクリック／Esc でやめる"; } else updateHint();
+  if (!cmMode && openTh && openTh.draft) closeThread();
+}
+$("cm-mode").onclick = () => setCmMode(!cmMode);
+function anchorFor(hit, wx, wy) {
+  const q = (s) => (hit && hit.closest ? hit.closest(s) : null);
+  const tb = q("[data-tid]"), eg = q("[data-eid]"), fr = q("[data-fid]");
+  let a;
+  if (tb && S.tables.has(tb.dataset.tid)) { const t = T(tb.dataset.tid); a = { kind: "table", id: t.id, dx: Math.round(wx - t.x), dy: Math.round(wy - t.y), label: t.name }; }
+  else if (eg && S.edges.has(eg.dataset.eid)) { const pts = lastRoutes.get(eg.dataset.eid); a = { kind: "edge", id: eg.dataset.eid, label: edgeName(eg.dataset.eid) }; if (pts && pts.length > 1) a.f = Math.round(closestFrac(pts, wx, wy) * 10000) / 10000; }
+  else if (fr && S.frames.has(fr.dataset.fid)) { const f = F(fr.dataset.fid); a = { kind: "frame", id: fr.dataset.fid, dx: Math.round(wx - f.x), dy: Math.round(wy - f.y), label: f.label || "" }; }
+  else a = { kind: "canvas" };
+  a.x = Math.round(wx); a.y = Math.round(wy);
+  return a;
+}
+svg.addEventListener("pointerdown", (ev) => {
+  if (!cmMode || ev.button !== 0) return;
+  ev.stopImmediatePropagation(); ev.preventDefault();
+  const [wx, wy] = toWorld(ev);
+  const a = anchorFor(ev.target, wx, wy);
+  openTh = { draft: a }; emoOpen = null; delArm = null;
+  renderPins(); renderThread();
+  setTimeout(() => { const t = $("th-text"); if (t) t.focus(); }, 20);
+}, true);
+document.addEventListener("keydown", (ev) => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+  if (ev.key === "Escape" && (openTh || cmMode)) {
+    if (typing && !$("thread").contains(document.activeElement)) return;
+    ev.stopImmediatePropagation();
+    if (openTh) closeThread(); else setCmMode(false);
+    return;
+  }
+  if (!typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey && (ev.key === "c" || ev.key === "C")) { ev.preventDefault(); setCmMode(!cmMode); }
+}, true);
+
+// ---- コメントの一覧（右の欄のタブ） ----
+const openCount = () => rootsAll().filter(([, c]) => !c.resolved).length;
+// 一覧の1行＝1つの書き込み（最初の書き込みも返信も）。解決済みかどうかは、そのやりとりで決まる
+function cmRows() {
+  const rows = [];
+  for (const [id, c] of CM.list) { const rid = c.thread || id, root = CM.list.get(rid); if (root && root.anchor) rows.push({ id, c, rid, root }); }
+  return rows;
+}
+const cmStatusOk = (row) => (cmFilter === "open" ? !row.root.resolved : cmFilter === "done" ? !!row.root.resolved : true);
+function cmMatch(row, q) {
+  if (!q) return true;
+  return [row.c.text, nameOf(row.c.author), targetText(row.root.anchor)].some((t) => String(t).toLowerCase().includes(q));
+}
+// 見つかった言葉に印（<mark>）を付ける
+function markText(text, q) {
+  const t = String(text); if (!q) return esc(t);
+  const low = t.toLowerCase(); let out = "", i = 0, k;
+  while ((k = low.indexOf(q, i)) >= 0) { out += esc(t.slice(i, k)) + "<mark>" + esc(t.slice(k, k + q.length)) + "</mark>"; i = k + q.length; }
+  return out + esc(t.slice(i));
+}
+function commentItemsHtml() {
+  const q = cmQuery.trim().toLowerCase();
+  const rows = cmRows().filter((r) => cmStatusOk(r) && cmMatch(r, q)).sort((a, b) => (a.c.at < b.c.at ? -1 : a.c.at > b.c.at ? 1 : 0) * (cmSort === "old" ? 1 : -1));
+  resolveProfiles(rows.map((r) => r.c.author).concat(rows.map((r) => r.root.author)));
+  const total = cmRows().length;
+  if (!rows.length) return `<p class="sub">${!total ? "まだコメントはありません。上の「💬 コメント」（C キー）を押して、図の上をクリックすると書けます" : q ? `「${esc(cmQuery.trim())}」に当てはまるコメントはありません` : "この絞り込みに当てはまるコメントはありません"}</p>`;
+  return `${q ? `<p class="sub" style="margin:0 0 6px">${rows.length} 件</p>` : ""}<ul class="cm-list">${rows.map(({ id, c, root }) => {
+    const rx = reactsOf(id).reduce((n, by) => n + by.length, 0);
+    return `<li><button type="button" class="cm-item${root.resolved ? " resolved" : ""}${openTh && openTh.hl === id ? " cur" : ""}" data-gocm="${esc(id)}"><img alt="" src="${esc(faceOf(c.author))}"><span class="b">
+      <span class="h"><b>${markText(nameOf(c.author), q)}</b>・${esc(when(c.at))}${c.edited ? "・編集済み" : ""}${rx ? `・絵文字 ${rx}` : ""}</span>
+      ${c.thread ? `<span class="re">↳ ${esc(nameOf(root.author))}「${esc(root.text.slice(0, 24))}${root.text.length > 24 ? "…" : ""}」への返信</span>` : ""}
+      <span class="t">${markText(c.text, q)}</span>
+      <span class="tg">${markText(targetText(root.anchor), q)}${root.resolved ? "・解決済み" : ""}</span>
+    </span></button></li>`;
+  }).join("")}</ul>`;
+}
+function commentListHtml() {
+  const rows = cmRows(), n = (k) => rows.filter((r) => (k === "open" ? !r.root.resolved : k === "done" ? !!r.root.resolved : true)).length;
+  const f = (k, l) => `<button type="button" class="btn small" data-cmf="${k}" aria-pressed="${cmFilter === k}">${l} ${n(k)}</button>`;
+  const so = (k, l) => `<button type="button" class="cm-lnk" data-cms="${k}" aria-pressed="${cmSort === k}">${l}</button>`;
+  return `<div class="cm-filter" role="group" aria-label="絞り込み">${f("open", "未解決")}${f("done", "解決済み")}${f("all", "すべて")}</div>
+    <div class="cm-tools"><input type="search" id="cm-q" class="cm-search" placeholder="コメントを探す（本文・名前・対象）" aria-label="コメントを探す" value="${esc(cmQuery)}" autocomplete="off"><span class="cm-sort" role="group" aria-label="並び">${so("old", "古い順")}${so("new", "新しい順")}</span></div>
+    <div id="cm-results">${commentItemsHtml()}</div>`;
+}
+function refreshCommentResults() { const r = $("cm-results"); if (r) r.innerHTML = commentItemsHtml(); }
+function markListCurrent() { panel.querySelectorAll(".cm-item").forEach((b) => b.classList.toggle("cur", !!(openTh && openTh.hl === b.dataset.gocm))); }
+function wireCommentList() {
+  panel.querySelectorAll("[data-cmf]").forEach((b) => (b.onclick = () => { cmFilter = b.dataset.cmf; renderPanel(true); }));
+  panel.querySelectorAll("[data-cms]").forEach((b) => (b.onclick = () => { cmSort = b.dataset.cms; renderPanel(true); }));
+  const qi = $("cm-q"); if (qi) qi.oninput = () => { cmQuery = qi.value; refreshCommentResults(); };
+  const res = $("cm-results"); if (res) res.onclick = (ev) => { const b = ev.target.closest("[data-gocm]"); if (b) goComment(b.dataset.gocm); };
+}
+
+// ---- 今見ている人とカーソル ----
+const CUR = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 1.5l13 6.2-5.6 1.4-2.2 5.4z" fill="currentColor" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+function peersNow() { try { return roomNs ? roomNs.peers() : []; } catch (_) { return []; } }
+const peerId = (p) => p.by || (p.presence && typeof p.presence.u === "string" ? p.presence.u : null);
+function renderCursors() {
+  const box = $("cursors"); if (!box) return;
+  const ps = peersNow().filter((p) => p.kind === "viewer" && !p.isMe && p.presence && Array.isArray(p.presence.c) && num(p.presence.c[0]) && num(p.presence.c[1]));
+  const have = new Set();
+  for (const p of ps) {
+    have.add(p.peer);
+    let n = box.querySelector(`[data-peer="${CSS.escape(p.peer)}"]`);
+    if (!n) { n = document.createElement("div"); n.className = "cm-cur"; n.dataset.peer = p.peer; n.innerHTML = CUR + "<span></span>"; box.appendChild(n); }
+    const id = peerId(p);
+    n.style.color = colorOf(id); n.querySelector("span").style.background = colorOf(id); n.querySelector("span").textContent = id ? nameOf(id) : "だれか";
+    n.dataset.x = p.presence.c[0]; n.dataset.y = p.presence.c[1];
+  }
+  box.querySelectorAll("[data-peer]").forEach((n) => { if (!have.has(n.dataset.peer)) n.remove(); });
+  placeCursors();
+  resolveProfiles(ps.map(peerId));
+}
+function placeCursors() {
+  const box = $("cursors"); if (!box) return;
+  box.querySelectorAll("[data-peer]").forEach((n) => { const [sx, sy] = toScreen(+n.dataset.x, +n.dataset.y); n.style.left = sx + "px"; n.style.top = sy + "px"; });
+}
+function renderPeople() {
+  const box = $("people"); if (!box) return;
+  const seen = new Map();
+  for (const p of peersNow()) { if (p.kind !== "viewer") continue; const id = peerId(p) || "peer:" + p.peer; if (!seen.has(id) || p.isMe) seen.set(id, p); }
+  if (me && me.id && !seen.has(me.id)) seen.set(me.id, { isMe: true, by: me.id, presence: {} });
+  const arr = [...seen].sort((a, b) => (a[1].isMe ? -1 : b[1].isMe ? 1 : 0));
+  const shown = arr.slice(0, 6);
+  box.innerHTML = shown.map(([id, p]) => { const real = !id.startsWith("peer:"); const nm = p.isMe ? `${real ? nameOf(id) : "あなた"}（あなた）` : real ? nameOf(id) : "だれか"; return `<button type="button" data-person="${esc(id)}" title="${esc(nm + (real && mailOf(id) ? " " + mailOf(id) : ""))}" aria-label="${esc(nm)}" style="border-color:${esc(real ? colorOf(id) : "#c9c9c4")}"><img alt="" src="${esc(real ? faceOf(id) : NOFACE)}"></button>`; }).join("") + (arr.length > 6 ? `<span class="more">+${arr.length - 6}</span>` : "");
+  box.hidden = !arr.length;
+  resolveProfiles(arr.map(([id]) => id).filter((id) => !id.startsWith("peer:")));
+}
+$("people").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-person]"); if (!b) return;
+  if (me && b.dataset.person === me.id && window.erProfile) { window.erProfile.open(); return; } // 自分の名前・アイコンを変える（Cloudflare 版）
+  const p = peersNow().find((x) => !x.isMe && (peerId(x) || "peer:" + x.peer) === b.dataset.person && x.presence && Array.isArray(x.presence.c));
+  if (p) { const [x, y] = p.presence.c; fitTo({ x: x - 300, y: y - 200, w: 600, h: 400 }, 30, 1); }
+});
+let lastSent = 0;
+stage.addEventListener("pointermove", (ev) => {
+  if (!roomNs) return;
+  const [x, y] = toWorld(ev);
+  roomNs.presence({ c: [Math.round(x), Math.round(y)], u: me && me.id ? me.id : null }).catch(() => {});
+});
+stage.addEventListener("pointerleave", () => { if (roomNs) roomNs.presence({ c: null }).catch(() => {}); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && roomNs) roomNs.presence({ c: null }).catch(() => {}); });
+
+// ---- まとめて描き直す・つなぐ ----
+function redrawCollab() {
+  renderPins(); renderThread(); renderPeople(); renderCursors();
+  const cmTab = panel.querySelector('[data-tabgroup="ov"][data-tab="cm"]');
+  if (cmTab && !sel) { if (document.activeElement && document.activeElement.id === "cm-q") refreshCommentResults(); else renderPanel(); }
+}
+async function initCollab() {
+  try { userNs = await window.claude.use("user"); } catch (_) { userNs = null; }
+  try { me = userNs && typeof userNs.me === "function" ? await userNs.me() : null; } catch (_) { me = null; }
+  let cw = null; try { cw = userNs && typeof userNs.can === "function" ? await userNs.can("data.write") : null; } catch (_) {}
+  canComment = !!(me && me.id) && cw !== false; // 見るだけの人（Viewer）は書けない
+  if (me && me.id) PROF.set(me.id, { id: me.id, name: me.name, avatarUrl: me.avatarUrl, color: me.color, email: me.email });
+  db.collection("comments").onSnapshot((snap) => { const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (validCm(v)) m.set(d.id, v); } overlayCm("comments", m); CM.list = m; CM.loaded = true; if (openTh && openTh.id && !m.has(openTh.id)) openTh = null; redrawCollab(); }, () => {});
+  db.collection("reactions").onSnapshot((snap) => { const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (validRx(v)) m.set(d.id, v); } overlayCm("reactions", m); CM.reacts = m; redrawCollab(); }, () => {});
+  try { roomNs = await window.claude.use("room"); } catch (_) { roomNs = null; }
+  if (roomNs) roomNs.onPeers(() => { renderPeople(); renderCursors(); }, () => { roomNs = null; renderPeople(); renderCursors(); });
+  renderPeople();
+  if (window.erProfile) window.erProfile.ensure(); // 名前をまだ登録していなければ聞く（Cloudflare 版）
+}
+/* ---------- schema（比べる元）: 保存先の meta/schema ---------- */
+function applySchema() {
+  let sc = S.meta.get("schema");
+  if (!sc && SCH_EMBED) sc = SCH_EMBED;
+  const ok = !!(sc && !sc.off && sc.tables && typeof sc.tables === "object");
+  SCH = ok ? { tables: sc.tables, edges: Array.isArray(sc.edges) ? sc.edges : [], enums: sc.enums || {} } : { tables: {}, edges: [], enums: {} };
+  HAS_SCH = ok; SCH_INFO = ok ? { file: sc.file || "", at: sc.importedAt || "" } : null;
+  requestRender(); renderPanel();
+}
+let canDownload = false;
+// schema.prisma を読む。図が空なら表と線も作る（自動で並べる）。図に中身があれば、比べる元だけ入れ替える
+function buildFromSchema(text, fileName) {
+  if (!canWrite) return;
+  let sc;
+  try { sc = PrismaER.parse(text); } catch (e) { setStatus("err", "schema.prisma として読めませんでした"); return; }
+  const n = Object.keys(sc.tables).length;
+  if (!n) { setStatus("err", "model が見つかりませんでした。schema.prisma か確かめてください"); return; }
+  const ch = [], empty = !S.tables.size && !S.frames.size;
+  if (empty) {
+    const bd = PrismaER.buildBoard(sc);
+    for (const [id, d] of Object.entries(bd.tables)) ch.push(putTable(id, d));
+    for (const [id, d] of Object.entries(bd.edges)) ch.push(putEdge(id, d));
+  }
+  ch.push({ coll: "meta", id: "schema", data: { ...sc, file: fileName, importedAt: new Date().toISOString() } });
+  apply(ch);
+  if (empty) setTimeout(fitAll, 60);
+  setStatus("idle", empty ? `schema から作りました（表 ${n}）` : `schema を読み込みました（表 ${n}）`);
+}
+// 書き出した JSON から作る（今の中身に重ねて入れる）
+function loadBoardJson(obj) {
+  if (!canWrite) return;
+  if (!obj || typeof obj !== "object" || !obj.tables) { setStatus("err", "書き出した JSON ではないようです（tables がありません）"); return; }
+  const ch = [];
+  for (const coll of ["tables", "edges", "frames", "meta"]) for (const [id, d] of Object.entries(obj[coll] || {})) if (d && typeof d === "object") ch.push({ coll, id, data: d });
+  apply(ch); setTimeout(fitAll, 60);
+  setStatus("idle", `読み込みました（${ch.length} 件）`);
+}
+function boardJson() {
+  const o = { tables: {}, edges: {}, frames: {}, meta: {} };
+  for (const c of Object.keys(o)) for (const [id, d] of S[c]) o[c][id] = d;
+  return JSON.stringify(o, null, 2);
+}
+$("sch-file").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (f) buildFromSchema(await f.text(), f.name);
+};
+$("json-file").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  try { loadBoardJson(JSON.parse(await f.text())); } catch (e) { setStatus("err", "JSON として読めませんでした"); }
+};
+(async () => { try { canDownload = !!(window.claude && await window.claude.use("downloads")); if (canDownload) renderPanel(); } catch (_) {} })();
+
+/* ---------- data ---------- */
+function showMsg(html) { $("msg").style.display = html ? "grid" : "none"; $("msgtext").innerHTML = html || ""; }
+function toolsState() { for (const k of ["add-table", "add-frame", "add-group", "tidy", "undo"]) $(k).disabled = !canWrite; }
+function onData() {
+  const all = loaded.tables && loaded.edges && loaded.frames;
+  if (all && !fitted) { fitted = true; fitAll(); }
+  if (all) showMsg(!S.tables.size && !S.frames.size ? "" : "");
+  requestRender(); renderPanel();
+}
+async function start() {
+  toolsState(); renderPanel(true);
+  if (!window.claude || typeof window.claude.use !== "function") { showMsg("保存先につながりません。図の一覧から開き直してください。"); setStatus("err", "保存先が使えません"); return; }
+  db = await window.claude.use("db");
+  if (!db) { showMsg("保存先が使えません。サインインしているか確かめてください。"); setStatus("err", "保存先が使えません"); return; }
+  try { const user = await window.claude.use("user"); const c = user ? await user.can("data.write") : null; canWrite = c !== false; } catch (_) { canWrite = true; }
+  toolsState(); setStatus(canWrite ? "idle" : "ro");
+  const timer = setTimeout(() => { if (!(loaded.tables && loaded.edges && loaded.frames)) { showMsg("保存先にまだ届きません。通信の状態を確かめてください。"); setStatus("err", "読み込めていません"); } }, 10000);
+  db.collection("meta").onSnapshot((snap) => { const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (VALID.meta(v)) m.set(d.id, v); } overlayPending("meta", m); S.meta = m; renderHead(); applySchema(); }, () => {});
+  renderHead();
+  for (const coll of ["tables", "edges", "frames"]) {
+    db.collection(coll).onSnapshot((snap) => {
+      const m = new Map();
+      for (const d of snap.docs) { const v = d.data(); if (VALID[coll](v)) m.set(d.id, coll === "tables" ? normTable(v) : v); }
+      overlayPending(coll, m, coll === "tables" ? normTable : null);
+      S[coll] = m;
+      loaded[coll] = true;
+      if (loaded.tables && loaded.edges && loaded.frames) { clearTimeout(timer); showMsg(""); if ($("status").textContent === "読み込み中…") setStatus(canWrite ? "idle" : "ro"); }
+      onData(); checkNewTables();
+    }, (err) => { clearTimeout(timer); loaded[coll] = true; showMsg("保存先から読み込めませんでした（" + esc(err && err.code) + "）。"); setStatus("err", "読み込めませんでした"); });
+  }
+  initCollab();
+}
+window.addEventListener("resize", () => { if (!sel) requestRender(); });
+applyView();
+start();
+})();
+</script>
+</body>
+</html>
