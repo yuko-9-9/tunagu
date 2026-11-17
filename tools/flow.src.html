@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script src="/claude-shim.js"></script>
+<script src="/lib/profile.js"></script>
+<script src="/lib/flow-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>フローチャート</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* このファイルは tools/make_flow.py で作る（元は tools/flow.src.html。コメントの部分は tools/collab_block.js） */
+/* Layout: 上に道具のバー、左に図形のパレット、まん中に図、右に選んだものの編集 */
+:root {
+  --canvas: #f4f4f1;
+  --panel: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #5f5f5a;
+  --rule: #e4e4df;
+  --focus: #2f5fd0;
+  --sel: #2563eb;
+  --warn: #c76a12;
+  --danger: #c0392b;
+  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow: 0 1px 2px rgba(20,20,10,.06), 0 6px 18px rgba(20,20,10,.08);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 14px; display: flex; flex-direction: column; overflow: hidden; }
+header { background: var(--panel); border-bottom: 1px solid var(--rule); padding: 8px 14px; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; z-index: 20; }
+.back { font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.back:hover { color: var(--ink); text-decoration: underline; }
+.back[hidden] { display: none; }
+.kind { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #7a5600; background: #fff1c7; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.t-in { font-family: var(--font); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; font-size: 16px; font-weight: 700; width: min(420px, 40vw); }
+.t-in:not([readonly]):hover { border-color: #d6d6d1; }
+.t-in:focus { border-color: var(--focus); background: #fff; outline: none; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+.btn { border: 1px solid #cfcfc9; background: #fff; border-radius: 8px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; line-height: 1.2; }
+.btn:hover:not(:disabled) { background: #f0f0ec; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn.primary:hover:not(:disabled) { background: #333; }
+.btn.danger { color: var(--danger); border-color: #e9bdb7; }
+.btn.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn.small { padding: 4px 8px; font-size: 12px; }
+.btn.icon { padding: 6px 7px; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.sep { width: 1px; height: 22px; background: var(--rule); }
+.status { font-size: 12px; color: var(--muted); min-width: 84px; text-align: right; }
+.status.err { color: var(--danger); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+main { flex: 1; display: flex; min-height: 0; }
+#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; touch-action: none;
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, #d3d3cc 1.1px, transparent 1.3px); }
+#stage > svg { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; cursor: grab; }
+#stage.panning > svg { cursor: grabbing; }
+#stage.linking > svg, #stage.linking > svg * { cursor: crosshair !important; }
+#stage.placing > svg { cursor: copy; }
+#msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); font-size: 14px; z-index: 3; }
+#msg[hidden] { display: none; }
+#msg div { background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: 18px 22px; max-width: 420px; line-height: 1.7; pointer-events: auto; box-shadow: var(--shadow); }
+
+/* 左のパレット */
+#palette { position: absolute; left: 12px; top: 12px; z-index: 8; background: #fff; border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; display: grid; grid-template-columns: repeat(2, 44px); gap: 4px; max-height: calc(100% - 24px); overflow: auto; }
+#palette .ph { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700; color: #8a8a83; letter-spacing: .06em; padding: 4px 4px 0; }
+#palette .ph:first-child { padding-top: 0; }
+#palette button { width: 44px; height: 40px; border: 1px solid transparent; border-radius: 9px; background: none; cursor: grab; padding: 0; display: grid; place-items: center; position: relative; }
+#palette button:hover { background: #f1f4fb; border-color: #dbe4f7; }
+#palette button:active { cursor: grabbing; }
+#palette button svg { width: 34px; height: 26px; overflow: visible; }
+#palette button svg path { stroke-width: 1.4; }
+#tip { position: absolute; z-index: 30; pointer-events: none; background: #1d1d1b; color: #fff; font-size: 12px; border-radius: 6px; padding: 4px 8px; white-space: nowrap; transform: translateY(-50%); }
+#tip[hidden] { display: none; }
+#tip kbd { font-family: var(--font); font-size: 11px; color: #c9c9c4; margin-left: 6px; }
+
+/* 下のズーム */
+.zoomer { position: absolute; left: 12px; bottom: 12px; z-index: 8; display: flex; align-items: center; gap: 2px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--shadow); padding: 3px; }
+.zoomer button { border: 0; background: none; width: 30px; height: 28px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 15px; color: var(--ink); display: grid; place-items: center; }
+.zoomer button:hover { background: #f0f0ec; }
+.zoomer button svg { width: 16px; height: 16px; }
+.zoomer span { font-size: 12px; color: var(--muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+#hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; font-size: 12px; color: #fff; background: rgba(26,26,26,.82); border-radius: 18px; padding: 6px 14px; pointer-events: none; white-space: nowrap; }
+#hint:empty { display: none; }
+
+/* 図の中の部品 */
+.node { cursor: move; }
+.node .body { transition: filter .12s; }
+.node .port { opacity: 0; transition: opacity .12s; cursor: crosshair; }
+.node:hover .port, #stage.linking .node .port { opacity: 1; }
+.node .port circle.v { fill: #fff; stroke: var(--sel); stroke-width: 1.6; }
+.node .port:hover circle.v { fill: var(--sel); }
+.node .port circle.hit { fill: transparent; }
+.node.target .shape { stroke: var(--sel) !important; stroke-width: 2.6 !important; }
+.node .txt { pointer-events: none; }
+.node.editing .txt { visibility: hidden; }
+.link { cursor: pointer; }
+.link .hit { fill: none; stroke: transparent; stroke-width: 14; }
+.link:hover .vis { stroke-width: 2.3; }
+.link.sel .vis { stroke: var(--sel) !important; }
+.link.sel .head { fill: var(--sel) !important; }
+.lab { cursor: pointer; }
+.lab rect { fill: #fff; stroke: #d8d8d1; }
+.lab.sel rect { stroke: var(--sel); }
+.lab text { font-size: 12px; fill: #333; }
+.frm .head { cursor: move; }
+.frm .border { fill: none; stroke: transparent; stroke-width: 10; cursor: move; }
+.frm.sel .outline { stroke: var(--sel) !important; stroke-width: 2 !important; }
+.frm .body { pointer-events: none; }
+.ui-handle { fill: #fff; stroke: var(--sel); stroke-width: 1.5; }
+.ui-handle.nwse { cursor: nwse-resize; } .ui-handle.nesw { cursor: nesw-resize; }
+.ui-plus { cursor: pointer; }
+.ui-plus circle { fill: var(--sel); opacity: .92; transition: transform .1s; }
+.ui-plus:hover circle { opacity: 1; }
+.ui-plus path { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.ui-guide { stroke: #e0368c; stroke-width: 1; stroke-dasharray: 4 3; }
+.ui-box { fill: rgba(37,99,235,.06); stroke: var(--sel); stroke-width: 1; stroke-dasharray: 4 3; }
+.ui-ghost { fill: none; stroke: var(--sel); stroke-width: 1.8; stroke-dasharray: 6 4; }
+.ui-endpt { fill: #fff; stroke: var(--sel); stroke-width: 2; cursor: grab; }
+.ui-selbox { fill: none; stroke: var(--sel); stroke-width: 1.4; pointer-events: none; }
+.node.cm-drop .shape, .frm.cm-drop .outline { stroke: #e0a800 !important; stroke-width: 3.5 !important; }
+.link.cm-drop .vis { stroke: #e0a800 !important; stroke-width: 3 !important; }
+
+/* 文字を直す欄（図形の上に重ねる） */
+#ted { position: absolute; z-index: 10; border: 0; outline: 2px solid var(--sel); outline-offset: 2px; border-radius: 4px; background: rgba(255,255,255,.92); resize: none; overflow: hidden; text-align: center; font-family: var(--font); padding: 0; margin: 0; line-height: 1.45; color: var(--ink); }
+#ted[hidden] { display: none; }
+
+/* 右の欄 */
+#panel { width: 312px; flex: none; background: var(--panel); border-left: 1px solid var(--rule); overflow: auto; padding: 16px 16px 40px; }
+#panel h2 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+#panel .sub { color: var(--muted); font-size: 12px; margin: 0 0 10px; line-height: 1.6; }
+#panel .lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 16px 0 6px; display: flex; justify-content: space-between; align-items: center; }
+#panel textarea, #panel input[type=text], #panel input[type=number], #panel select { width: 100%; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid #cfcfc9; border-radius: 8px; background: #fff; color: var(--ink); }
+#panel textarea { min-height: 70px; resize: vertical; line-height: 1.55; }
+#panel textarea.code { font-family: var(--mono); font-size: 12px; min-height: 180px; white-space: pre; }
+#panel input[type=number] { width: 84px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.seg { display: inline-flex; border: 1px solid #cfcfc9; border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: #fff; font: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; color: var(--ink); border-left: 1px solid #e6e6e1; display: inline-flex; align-items: center; gap: 4px; }
+.seg button:first-child { border-left: 0; }
+.seg button:hover { background: #f2f2ee; }
+.seg button[aria-pressed="true"] { background: #e8eefb; color: #1f4fb8; font-weight: 700; }
+.seg button svg { width: 18px; height: 14px; }
+.grid-shapes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.grid-shapes button { height: 40px; border: 1px solid #e3e3de; border-radius: 8px; background: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.grid-shapes button:hover { border-color: #b9c9ee; background: #f5f8ff; }
+.grid-shapes button[aria-pressed="true"] { border-color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); background: #f1f5ff; }
+.grid-shapes svg { width: 34px; height: 26px; overflow: visible; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatches button { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; padding: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px #d4d4ce; }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sel); }
+.grid-icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.grid-icons button { aspect-ratio: 1; border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; padding: 3px; color: #3b3b37; display: grid; place-items: center; font-size: 10px; }
+.grid-icons button:hover { background: #f2f2ee; border-color: #e4e4df; }
+.grid-icons button[aria-pressed="true"] { background: #e8eefb; border-color: #b9c9ee; color: #1f4fb8; }
+.grid-icons svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); background: #f6f6f3; border-radius: 10px; padding: 8px 4px; text-align: center; margin: 8px 0 0; }
+.stats b { display: block; font-size: 18px; }
+.stats span { font-size: 11px; color: var(--muted); }
+.help { list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; line-height: 1.6; }
+.help li { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid #efefea; }
+.help li:first-child { border-top: 0; }
+.help b { font-size: 11.5px; color: var(--muted); }
+kbd.k { display: inline-block; border: 1px solid #d0d0ca; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-family: var(--font); font-size: 11px; background: #fff; line-height: 1.5; }
+.note { font-size: 11.5px; color: var(--muted); line-height: 1.6; margin: 6px 0 0; }
+.ok { color: #17603f; }
+.pane[hidden] { display: none; }
+.menu { position: absolute; z-index: 40; background: #fff; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 5px; min-width: 190px; }
+.menu[hidden] { display: none; }
+.menu button { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: none; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 7px; cursor: pointer; color: var(--ink); text-align: left; }
+.menu button:hover { background: #f1f1ed; }
+.menu button svg { width: 18px; height: 18px; }
+.menu small { color: var(--muted); font-size: 11px; margin-left: auto; }
+/*@@COLLAB_CSS@@*/
+#panel .tabs { gap: 2px; margin-top: 14px; }
+#panel .tabs button { white-space: nowrap; padding: 8px 9px 9px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" id="back" href="/" hidden>← 図の一覧</a>
+  <span class="kind"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="1" y="1.5" width="6" height="4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 10.5 14.5 13 12 15.5 9.5 13z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 5.5v3.5h8v1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>フローチャート</span>
+  <input class="t-in" id="title" aria-label="図の題名" value="フローチャート" autocomplete="off">
+  <div class="tools">
+    <button class="btn icon" id="undo" type="button" title="元に戻す（⌘Z）" aria-label="元に戻す"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3 2.5 6l3 3"/><path d="M2.8 6H10a3.5 3.5 0 0 1 0 7H7"/></svg></button>
+    <button class="btn icon" id="redo" type="button" title="やり直す（⇧⌘Z）" aria-label="やり直す"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3l3 3-3 3"/><path d="M13.2 6H6a3.5 3.5 0 0 0 0 7h3"/></svg></button>
+    <span class="sep"></span>
+    <button class="btn" id="arrange" type="button" title="矢印のつながりで自動で並べる"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="1.5" width="6" height="3.5" rx="1"/><rect x="1.5" y="11" width="5" height="3.5" rx="1"/><rect x="9.5" y="11" width="5" height="3.5" rx="1"/><path d="M8 5v3M4 11V8h8v3"/></svg>整える</button>
+    <button class="btn" id="cm-mode" type="button" aria-pressed="false" title="コメント（C）">💬 コメント</button>
+    <span class="status" id="status" role="status">読み込み中…</span>
+    <div id="people" hidden></div>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <svg id="svg" aria-label="フローチャート" role="img">
+      <defs>
+        <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#1e1e14" flood-opacity=".10"/><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#1e1e14" flood-opacity=".07"/></filter>
+        <filter id="sh2" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#5a4400" flood-opacity=".16"/><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#5a4400" flood-opacity=".08"/></filter>
+      </defs>
+      <g id="world">
+        <g id="gF"></g><g id="gE"></g><g id="gN"></g><g id="gL"></g><g id="gU"></g>
+      </g>
+    </svg>
+    <div id="palette" role="toolbar" aria-label="図形"></div>
+    <div id="tip" hidden></div>
+    <div class="zoomer">
+      <button type="button" id="z-out" aria-label="縮小" title="縮小（−）">−</button><span id="zv">100%</span><button type="button" id="z-in" aria-label="拡大" title="拡大（＋）">＋</button>
+      <button type="button" id="z-fit" aria-label="全体を見る" title="全体を見る（⇧1）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+    </div>
+    <div id="hint"></div>
+    <textarea id="ted" hidden spellcheck="false" aria-label="図形の文字"></textarea>
+    <div id="pins"></div>
+    <div id="cursors"></div>
+    <div id="thread" hidden></div>
+    <div id="msg" hidden><div></div></div>
+    <div class="menu" id="arr-menu" hidden role="menu"></div>
+  </div>
+  <aside id="panel" aria-label="編集"></aside>
+</main>
+<script>
+/*@@MAIN@@*/
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // ER図アプリの裏側（Cloudflare Worker ＋ Durable Object）
 //   /                       図の一覧（public/index.html）
-//   /b/<id>                 図の画面（public/editor.html）
-//   /api/boards             図の一覧を返す（GET）／図を作る（POST { name }）
+//   /b/<id>                 図の画面（ER図は public/editor.html、フローチャートは public/flow.html）
+//   /api/boards             図の一覧を返す（GET）／図を作る（POST { name, type }。type は er か flow）
 //   /api/boards/<id>        名前を変える（PATCH { name }）／図を消す（DELETE）
 //   /api/b/<id>/ws          図の画面とつなぎっぱなしにする通り道（WebSocket）。変更をみんなに配る
 //   /api/b/<id>/export      図の中身を JSON で書き出す
@@ -12,7 +12,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { verifyAccess, tokenOf, teamOf, peek } from "./access.js";
 
-const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions"]; // 図の中身の入れ物（表・線・枠・題名と schema、コメント、絵文字）
+const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions", "nodes", "links"]; // 図の中身の入れ物（ER図：表・線、共通：枠・題名と schema・コメント・絵文字、フローチャート：図形・矢印）
+const TYPES = ["er", "flow"]; // 図の種類（ER図・フローチャート）
 const PRES_CAP = 200000; // カーソルの受け取りの1日の上限（図1枚ごと。受け取り20通で1リクエストなので、1万リクエスト分）
 
 // メールアドレス → 利用者の id（メールそのものは出さない）
@@ -85,7 +86,8 @@ export default {
       if (request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const name = String(body.name || "").trim().slice(0, 200) || "名前のない図";
-        return Response.json(await registry.create(name));
+        const type = TYPES.includes(body.type) ? body.type : "er";
+        return Response.json(await registry.create(name, type));
       }
       return text("使えない操作です", 405);
     }
@@ -115,13 +117,18 @@ export default {
       if (what === "ws" && request.headers.get("Upgrade") !== "websocket") return text("WebSocket でつないでください", 426);
       if (what === "import") await registry.touch(id);
       const h = new Headers(request.headers); h.set("x-er-user", me.id); // 図の中で、だれの書き込み・カーソルかを分かるようにする
-      return env.BOARD.getByName(id).fetch(new Request(request, { headers: h }));
+      const res = await env.BOARD.getByName(id).fetch(new Request(request, { headers: h }));
+      if (what !== "export" || !res.ok) return res;
+      // 書き出し：図の種類も入れておく（JSON から作るときに、ER図かフローチャートかを分かるように）
+      const type = await registry.typeOf(id), out = { type, ...(await res.json()) };
+      return new Response(JSON.stringify(out, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="${type === "flow" ? "flow" : "er"}-board.json"` } });
     }
 
     m = p.match(/^\/b\/([^/]+)\/?$/);
     if (m) {
       if (!ID_RE.test(m[1]) || !(await registry.has(m[1]))) return text("図が見つかりません。図の一覧（/）から開いてください", 404);
-      return env.ASSETS.fetch(new Request(new URL("/editor", url), request)); // 図の画面のファイルを返す
+      const page = (await registry.typeOf(m[1])) === "flow" ? "/flow" : "/editor";
+      return env.ASSETS.fetch(new Request(new URL(page, url), request)); // 図の画面のファイルを返す（種類ごと）
     }
 
     return text("見つかりません", 404);
@@ -134,6 +141,8 @@ export class Boards extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS boards (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)");
+    // 図の種類（あとから足した列。前からある図は ER図）
+    if (!this.sql.exec("PRAGMA table_info(boards)").toArray().some((c) => c.name === "type")) this.sql.exec("ALTER TABLE boards ADD COLUMN type TEXT NOT NULL DEFAULT 'er'");
     this.sql.exec("CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '', idp_name TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)");
   }
   personRow(id) { const r = this.sql.exec("SELECT id, email, name, icon, idp_name FROM people WHERE id = ?", id).toArray()[0]; return r ? { id: r.id, email: r.email, name: r.name || r.idp_name || "", icon: r.icon || "", needsSetup: !r.name } : null; }
@@ -143,13 +152,14 @@ export class Boards extends DurableObject {
   }
   setProfile(id, name, icon) { this.sql.exec("UPDATE people SET name = ?, icon = ?, updated_at = ? WHERE id = ?", name, icon, new Date().toISOString(), id); return this.personRow(id); }
   people(ids) { const out = {}; for (const id of ids) { const r = this.personRow(id); if (r) { delete r.needsSetup; out[id] = r; } } return out; }
-  list() { return this.sql.exec("SELECT id, name, created_at AS createdAt, updated_at AS updatedAt FROM boards ORDER BY created_at DESC").toArray(); }
+  list() { return this.sql.exec("SELECT id, name, type, created_at AS createdAt, updated_at AS updatedAt FROM boards ORDER BY created_at DESC").toArray(); }
   has(id) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ?", id).toArray().length > 0; }
-  create(name) {
+  typeOf(id) { const r = this.sql.exec("SELECT type FROM boards WHERE id = ?", id).toArray()[0]; return r ? r.type : null; }
+  create(name, type = "er") {
     const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     const now = new Date().toISOString();
-    this.sql.exec("INSERT INTO boards (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)", id, name, now, now);
-    return { id, name, createdAt: now, updatedAt: now };
+    this.sql.exec("INSERT INTO boards (id, name, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", id, name, type, now, now);
+    return { id, name, type, createdAt: now, updatedAt: now };
   }
   rename(id, name) { this.sql.exec("UPDATE boards SET name = ?, updated_at = ? WHERE id = ?", name, new Date().toISOString(), id); }
   touch(id) { this.sql.exec("UPDATE boards SET updated_at = ? WHERE id = ?", new Date().toISOString(), id); }
