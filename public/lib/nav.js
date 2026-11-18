@@ -1,11 +1,11 @@
-/* アプリ「つなぐ」の上の帯。アーティファクト（ボードエディタ）の上のタブと同じ形にする（アプリだけ）
-   1段目：⌂ つなぐ（一覧へ）。図の画面だけ（一覧の画面は public/index.html の .topbar が1段目）
+/* アプリ「Tunagu」の上の帯。アーティファクト（ボードエディタ）の上のタブと同じ形にする（アプリだけ）
+   1段目：⌂ Tunagu（一覧へ）。図の画面だけ（一覧の画面は public/index.html の .topbar が1段目）
    2段目：左はしに固定の「一覧」、その右に図のタブ（作った順）、いちばん右に「＋ 新しい図」
    いま開いている図のタブには ⋯（名前を変える・複製する・公開範囲を変える・バックアップを保存・この図を消す）
    図の一覧は /api/boards から読む（開いたとき・画面に戻ったとき・30秒ごと。一覧の画面では public/index.html が読んだものを tg:boards で受け取る） */
 (() => {
   "use strict";
-  const BRAND = "つなぐ";
+  const BRAND = "Tunagu";
   const m = location.pathname.match(/^\/b\/([^/]+)/);
   const here = m ? decodeURIComponent(m[1]) : null; // null＝一覧の画面
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -95,7 +95,7 @@
     row.className = "tg-row"; row.setAttribute("aria-label", "図の切りかえ");
     let wrap;
     const topbar = !here && document.querySelector(".topbar");
-    if (topbar) { topbar.appendChild(row); wrap = topbar; } // 一覧の画面：.topbar（⌂ つなぐ・自分のアイコン）の下にくっつける
+    if (topbar) { topbar.appendChild(row); wrap = topbar; } // 一覧の画面：.topbar（⌂ Tunagu・自分のアイコン）の下にくっつける
     else {
       wrap = document.createElement("div"); wrap.className = "tg";
       wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ">${IC("home")}${esc(BRAND)}</a></div>`;
