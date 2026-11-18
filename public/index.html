@@ -3,120 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>図の一覧（ER図・フローチャート）</title>
+<title>つなぐ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">
+<script src="/lib/ui-kit.js"></script>
 <script src="/lib/prisma-er.js"></script>
 <script src="/lib/flow-kit.js"></script>
+<script src="/lib/kanban-kit.js"></script>
+<script src="/lib/samples.js"></script>
 <script src="/lib/profile.js"></script>
 <style>
-:root { --canvas: #f2f2ef; --panel: #fff; --ink: #1a1a1a; --muted: #595959; --rule: #e2e2de; --focus: #305bab; --danger: #c0392b; --font: "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+:root { --canvas: #f3f4f6; --panel: #ffffff; --ink: #15171c; --muted: #5c6270; --rule: #e4e6eb; --focus: #3b4fd8; --danger: #c0392b; --font: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.7; }
-main { max-width: 880px; margin: 0 auto; padding: 32px 20px 60px; }
-h1 { font-size: 22px; margin: 0; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ui-ic { width: 18px; height: 18px; flex: none; }
+/* 上の帯 */
+.topbar { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
+.topbar .in { max-width: 1120px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+.brand .ui-ic { color: var(--focus); }
+.brand { letter-spacing: .04em; }
+.brand-sub { font-weight: 500; font-size: 12px; color: var(--muted); letter-spacing: 0; margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--rule); }
+.grow { flex: 1; }
 #me { display: flex; align-items: center; gap: 8px; border: 1px solid var(--rule); background: #fff; border-radius: 20px; padding: 3px 12px 3px 3px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); }
+#me:hover { background: #f3f3ef; }
 #me img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #eee; }
 #me[hidden] { display: none; }
-.lead { color: var(--muted); margin: 0 0 24px; }
-.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; }
-.card h2 { font-size: 15px; margin: 0 0 12px; }
-label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
-input[type=text], textarea { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid #c9c9c4; border-radius: 7px; width: 100%; color: var(--ink); background: #fff; }
-textarea { font-family: var(--mono); font-size: 12px; min-height: 140px; }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-.kinds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
-.kinds label { display: flex; gap: 12px; align-items: center; border: 1.5px solid var(--rule); border-radius: 12px; padding: 12px 14px; cursor: pointer; font-size: 14px; font-weight: 700; line-height: 1.4; background: #fff; }
-.kinds label:has(input:checked) { border-color: var(--focus); background: #eef2f9; }
-.kinds input { position: absolute; opacity: 0; pointer-events: none; }
-.kinds label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.kinds svg { width: 46px; height: 34px; flex: none; }
-.kinds small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
-.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; margin-right: 8px; vertical-align: 2px; }
-.badge.er { background: #e3f1f1; color: #2a6466; }
-.badge.flow { background: #fff1c7; color: #7a5600; }
-.modes label { border: 1.5px solid var(--rule); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 13px; line-height: 1.5; }
-.modes label:has(input:checked) { border-color: var(--focus); background: #eef2f9; }
-.modes input { margin: 0 6px 0 0; }
-.modes small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
-.src { border-left: 3px solid var(--rule); padding: 2px 0 2px 12px; margin-bottom: 12px; }
-.btn { border: 1px solid #c9c9c4; background: #fff; border-radius: 7px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); text-decoration: none; display: inline-block; }
-.btn:hover:not(:disabled) { background: #efefec; }
-.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+/* ボタン */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #dfe2e8; background: #fff; border-radius: 10px; padding: 8px 14px; box-shadow: 0 1px 1px rgba(16,18,27,.04); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: #f1f1ed; }
+.btn.primary { background: #15171c; color: #fff; border-color: #15171c; }
 .btn.primary:hover:not(:disabled) { background: #333; }
-.btn.danger { color: var(--danger); border-color: #e3b5af; }
+.btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn.danger:hover:not(:disabled) { background: #a93226; }
 .btn:disabled { opacity: .45; cursor: default; }
-.msg { font-size: 13px; margin-top: 8px; min-height: 1.4em; }
+.btn .ui-ic { width: 17px; height: 17px; }
+/* 本体 */
+main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 70px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.head h1 { font-size: 24px; font-weight: 700; letter-spacing: .01em; margin: 0 0 6px; }
+.head p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.75; max-width: 62ch; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
+.search { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #d6d6d0; border-radius: 10px; padding: 0 10px; color: #8a8a83; min-width: 260px; }
+.search:focus-within { border-color: var(--focus); }
+.search input { border: 0; outline: none; font: inherit; font-size: 13.5px; padding: 8px 0; flex: 1; background: none; color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #d6d6d0; background: #fff; border-radius: 16px; padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; color: #33332f; }
+.chip:hover { background: #f3f3ef; }
+.chip[aria-pressed="true"] { background: #15171c; color: #fff; border-color: #15171c; }
+.chip .ui-ic { width: 14px; height: 14px; }
+.chip .n { font-size: 11px; opacity: .7; }
+/* カード */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.cd { position: relative; background: #fff; border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; transition: box-shadow .15s, transform .15s; box-shadow: 0 1px 2px rgba(16,18,27,.04); }
+.cd:hover { box-shadow: 0 10px 26px rgba(20,20,10,.12); transform: translateY(-1px); }
+.cd a.open { display: block; color: inherit; text-decoration: none; }
+.cd a.open:focus-visible { outline: none; }
+.cd:has(a.open:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.thumb { height: 100px; display: grid; place-items: center; position: relative; background-image: radial-gradient(circle, rgba(0,0,0,.07) 1px, transparent 1.3px) !important; background-size: 14px 14px !important; }
+.thumb .ui-ic { width: 26px; height: 26px; stroke-width: 1.8; background: #fff; border-radius: 12px; padding: 11px; box-sizing: content-box; box-shadow: 0 1px 2px rgba(16,18,27,.08), 0 6px 16px rgba(16,18,27,.08); }
+.thumb .go { position: absolute; right: 10px; top: 10px; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,.85); border-radius: 8px; padding: 2px 8px; opacity: 0; transition: opacity .15s; }
+.thumb .go .ui-ic { width: 13px; height: 13px; stroke-width: 2; }
+.cd:hover .thumb .go, .cd:focus-within .thumb .go { opacity: 1; }
+.body { padding: 10px 14px 12px; }
+.name { font-weight: 700; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 30px; }
+.meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.kd { font-weight: 700; border-radius: 5px; padding: 0 6px; }
+.priv { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: #5c6270; background: #eef0f3; border-radius: 5px; padding: 0 6px 0 4px; }
+.priv .ui-ic { width: 12px; height: 12px; }
+.check b .ui-ic { width: 14px; height: 14px; vertical-align: -2px; }
+.scope { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.scope button { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 1.5px solid var(--rule); background: #fff; border-radius: 12px; padding: 10px 12px; font: inherit; color: var(--ink); cursor: pointer; }
+.scope button:hover { border-color: #b9c9ee; background: #f8faff; }
+.scope button[aria-checked="true"] { border-color: var(--focus); background: #eef3ff; box-shadow: inset 0 0 0 1px var(--focus); }
+.scope button .ui-ic { width: 18px; height: 18px; margin-top: 1px; color: #4a5060; flex: none; }
+.scope b { display: block; font-size: 13.5px; }
+.scope small { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.more { position: absolute; right: 8px; bottom: 12px; width: 32px; height: 32px; border: 0; background: none; border-radius: 8px; cursor: pointer; color: #6b6b66; display: grid; place-items: center; }
+.more:hover, .more[aria-expanded="true"] { background: #efefeb; color: var(--ink); }
+.newcd { border: 2px dashed #cfcfc9; background: none; border-radius: 14px; display: grid; place-items: center; align-content: center; gap: 6px; min-height: 160px; font: inherit; font-size: 13.5px; font-weight: 700; color: #55554f; cursor: pointer; }
+.newcd:hover { border-color: var(--focus); color: var(--focus); background: #f5f8ff; }
+.newcd .ui-ic { width: 28px; height: 28px; }
+.newcd small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); margin-top: 2px; padding: 0 20px; text-wrap: balance; }
+.newcd span { display: grid; justify-items: center; text-align: center; }
+.check { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; cursor: pointer; font-size: 13px; }
+.check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--focus); }
+.check small { display: block; font-size: 11.5px; color: var(--muted); }
+.empty { text-align: center; padding: 60px 20px; background: #fff; border: 1px solid var(--rule); border-radius: 16px; }
+.empty .ics { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+.empty .ics span { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; }
+.empty h2 { font-size: 18px; margin: 0 0 4px; }
+.empty p { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
+.none { color: var(--muted); padding: 24px 0; }
+/* ⋯ のメニュー */
+.menu { position: fixed; z-index: 40; background: #fff; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,.16); padding: 6px; display: grid; min-width: 230px; }
+.menu[hidden] { display: none; }
+.menu button, .menu a { display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; font-size: 13.5px; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; color: var(--ink); text-decoration: none; }
+.menu button:hover, .menu a:hover, .menu button:focus-visible, .menu a:focus-visible { background: #f1f1ed; outline: none; }
+.menu .ui-ic { width: 17px; height: 17px; color: #55554f; }
+.menu small { display: block; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.menu .danger, .menu .danger .ui-ic { color: var(--danger); }
+.menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+/* ダイアログ */
+.modal { position: fixed; inset: 0; z-index: 60; background: rgba(30,32,36,.4); display: grid; place-items: center; padding: 20px; }
+.modal[hidden] { display: none; }
+.box { background: #fff; border-radius: 16px; width: min(680px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.25); padding: 20px 22px 18px; }
+.box.sm { width: min(460px, 100%); }
+.box-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.box-top h2 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.x { border: 0; background: none; width: 34px; height: 34px; border-radius: 8px; cursor: pointer; color: #6b6b66; display: grid; place-items: center; }
+.x:hover { background: #f0f0ec; color: var(--ink); }
+.lead { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.kind { display: flex; gap: 12px; align-items: center; border: 1.5px solid var(--rule); border-radius: 12px; padding: 10px 12px; background: #fff; cursor: pointer; text-align: left; font: inherit; color: var(--ink); position: relative; }
+.kind:hover { border-color: #b9c9ee; background: #f8faff; }
+.kind[aria-checked="true"] { border-color: var(--focus); background: #eef3ff; box-shadow: inset 0 0 0 1px var(--focus); }
+.kind .ic { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.kind .ic .ui-ic { width: 23px; height: 23px; }
+.kind b { display: block; font-size: 14px; }
+.kind small { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
+.kind .rec { position: absolute; top: -9px; right: 10px; font-size: 10.5px; font-weight: 700; background: #1a1a1a; color: #fff; border-radius: 8px; padding: 1px 8px; }
+label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+input[type=text], textarea { font: inherit; font-size: 14px; padding: 9px 11px; border: 1px solid #cfcfc9; border-radius: 9px; width: 100%; color: var(--ink); background: #fff; }
+input[type=text]:focus, textarea:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px #dbe5fb; }
+textarea { font-family: var(--mono); font-size: 12px; min-height: 130px; }
+details.how { border: 1px solid var(--rule); border-radius: 12px; padding: 0 12px; margin-bottom: 14px; }
+details.how summary { cursor: pointer; padding: 10px 0; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; list-style: none; }
+details.how summary::-webkit-details-marker { display: none; }
+details.how summary .ui-ic { width: 16px; height: 16px; transition: transform .15s; transform: rotate(-90deg); }
+details.how[open] summary .ui-ic { transform: none; }
+details.how summary .cur { font-weight: 400; color: var(--muted); }
+.modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.modes label, .tpls label { border: 1.5px solid var(--rule); border-radius: 10px; padding: 8px 10px; cursor: pointer; font-size: 13px; line-height: 1.5; }
+.modes label:has(input:checked), .tpls label:has(input:checked) { border-color: var(--focus); background: #eef3ff; }
+.modes input, .tpls input { margin: 0 6px 0 0; }
+.modes small, .tpls small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
+.tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.src { padding: 2px 0 10px; }
+.src[hidden] { display: none; }
+.bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.bar .msg { margin-right: auto; }
+.msg { font-size: 12.5px; min-height: 1.4em; }
 .msg.err { color: var(--danger); }
-ul.boards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-ul.boards li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; background: #fff; }
-ul.boards a.name { font-weight: 700; color: var(--ink); text-decoration: none; font-size: 15px; }
-ul.boards a.name:hover { text-decoration: underline; }
-ul.boards .meta { color: var(--muted); font-size: 12px; }
-ul.boards .grow { flex: 1; min-width: 0; }
-ul.boards .ops { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.empty { color: var(--muted); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-@media (max-width: 640px) { .modes { grid-template-columns: 1fr; } ul.boards li { flex-wrap: wrap; } }
+.note { display: flex; gap: 8px; align-items: flex-start; background: #f5f7fb; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; margin: 0 0 14px; line-height: 1.6; }
+.note .ui-ic { width: 17px; height: 17px; color: var(--focus); margin-top: 2px; }
+.note.warn { background: #fdf0ee; }
+.note.warn .ui-ic { color: var(--danger); }
+.file { display: flex; align-items: center; gap: 10px; border: 1.5px dashed #cfcfc9; border-radius: 10px; padding: 12px; margin-bottom: 14px; font-size: 13px; cursor: pointer; }
+.file:hover { border-color: var(--focus); background: #f8faff; }
+.file input { font: inherit; font-size: 12.5px; }
+/* お知らせ */
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1a1a1a; color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 80; display: flex; align-items: center; gap: 8px; }
+#toast[hidden] { display: none; }
+#toast .ui-ic { width: 17px; height: 17px; }
+@media (max-width: 640px) { .head { flex-direction: column; align-items: stretch; } .search { min-width: 0; flex: 1; } }
 </style>
 </head>
 <body>
+<div class="topbar"><div class="in">
+  <div class="brand" data-ic="link">つなぐ<span class="brand-sub">図の一覧</span></div>
+  <span class="grow"></span>
+  <button type="button" id="me" title="名前とアイコンを変える" hidden><img alt=""><span></span></button>
+</div></div>
 <main>
-  <div class="top"><h1>図の一覧</h1><button type="button" id="me" title="名前とアイコンを変える" hidden><img alt=""><span></span></button></div>
-  <p class="lead">ER図（schema.prisma から作ることも、空から作ることも）と、フローチャート（Mermaid から作ることも）を作れます。図は開いている人みんなで同じものを見て、変更はすぐ保存されます。</p>
-
-  <section class="card" aria-labelledby="new-h">
-    <h2 id="new-h">新しい図を作る</h2>
-    <div class="kinds" role="radiogroup" aria-label="図の種類">
-      <label><input type="radio" name="kind" value="er" checked><svg viewBox="0 0 46 34" aria-hidden="true"><rect x="1" y="3" width="18" height="24" rx="3" fill="#e3f1f1" stroke="#42878a" stroke-width="1.4"/><rect x="1" y="3" width="18" height="6" rx="3" fill="#42878a"/><rect x="27" y="9" width="18" height="22" rx="3" fill="#e3f1f1" stroke="#42878a" stroke-width="1.4"/><rect x="27" y="9" width="18" height="6" rx="3" fill="#42878a"/><path d="M19 17h8" stroke="#2563eb" stroke-width="1.6"/></svg><span>ER図<small>表・列・つながり。schema.prisma から作れる</small></span></label>
-      <label><input type="radio" name="kind" value="flow"><svg viewBox="0 0 46 34" aria-hidden="true"><rect x="13" y="1" width="20" height="8" rx="4" fill="#e6f6ee" stroke="#2e9a68" stroke-width="1.4"/><path d="M23 9v4" stroke="#55554f" stroke-width="1.4"/><path d="M23 13l9 6-9 6-9-6z" fill="#fff5d6" stroke="#d09a12" stroke-width="1.4" stroke-linejoin="round"/><path d="M32 19h6v6" stroke="#55554f" stroke-width="1.4" fill="none"/><rect x="31" y="25" width="14" height="8" rx="2" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.4"/><path d="M14 19H7v6" stroke="#55554f" stroke-width="1.4" fill="none"/><rect x="1" y="25" width="13" height="8" rx="2" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.4"/></svg><span>フローチャート<small>業務の流れ・画面の流れ。Mermaid から作れる</small></span></label>
-    </div>
-    <label class="f">図の名前<input type="text" id="name" placeholder="例: 商品管理の ER 図" autocomplete="off"></label>
-    <div class="modes" role="radiogroup" aria-label="作り方">
-      <label><input type="radio" name="mode" value="blank" checked>空から作る<small id="m-blank">表・線を自分で足していく</small></label>
-      <label><input type="radio" name="mode" value="schema"><span id="m-src">schema.prisma から</span><small id="m-src-s">表・列・線を自動で並べる。schema との違いも見られる</small></label>
-      <label><input type="radio" name="mode" value="json">書き出した JSON から<small>ほかの図の「書き出す」で保存したファイル</small></label>
-    </div>
-    <div class="src" id="src-schema" hidden>
-      <label class="f">schema.prisma のファイル<input type="file" id="schema-file" accept=".prisma,text/plain"></label>
-      <label class="f">またはここに貼り付け<textarea id="schema-text" placeholder="model User {&#10;  id    String @id&#10;  ...&#10;}"></textarea></label>
-    </div>
-    <div class="src" id="src-mm" hidden>
-      <label class="f">Mermaid の flowchart を貼り付け<textarea id="mm-text" placeholder="flowchart TD&#10;  A([開始]) --> B[注文を受ける]&#10;  B --> C{在庫はある？}&#10;  C -->|はい| D[[出荷する]]&#10;  C -->|いいえ| E[/取り寄せる/]"></textarea></label>
-      <p style="margin:-4px 0 0;font-size:12px;color:var(--muted)">subgraph はレーンになります（TD なら縦、LR なら横）。</p>
-    </div>
-    <div class="src" id="src-json" hidden>
-      <label class="f"><span id="json-name">er-board.json</span><input type="file" id="json-file" accept=".json,application/json"></label>
-    </div>
-    <button class="btn primary" id="create" type="button">作る</button>
-    <div class="msg" id="create-msg" role="status"></div>
-  </section>
-
-  <section class="card" aria-labelledby="list-h">
-    <h2 id="list-h">図の一覧</h2>
-    <ul class="boards" id="boards"></ul>
-    <input type="file" id="replace-file" accept=".json,application/json" hidden>
-  </section>
+  <div class="head">
+    <div><h1>すべての図</h1><p>ER図・フローチャート・付箋ボード・画面遷移図・カンバンを、ひとつの場所でまとめて扱います。開いている人どうしで同時に直せて、変更はすぐ保存されます。</p></div>
+  </div>
+  <div class="tools" id="tools" hidden>
+    <label class="search" data-ic="search"><input id="q" type="search" placeholder="図の名前で探す" aria-label="図の名前で探す" autocomplete="off"></label>
+    <div class="chips" id="chips" role="group" aria-label="種類でしぼる"></div>
+  </div>
+  <div id="list"></div>
 </main>
+
+<div class="menu" id="menu" role="menu" hidden></div>
+<div class="modal" id="modal" hidden></div>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="restore-file" accept=".json,application/json" hidden>
+
 <script>
 (() => {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const fmt = (iso) => { try { return new Date(iso).toLocaleString("ja-JP", { dateStyle: "medium", timeStyle: "short" }); } catch (_) { return iso; } };
-const mode = () => document.querySelector('input[name="mode"]:checked').value;
-const kind = () => document.querySelector('input[name="kind"]:checked').value;
-const showSrc = () => {
-  const fl = kind() === "flow";
-  $("src-schema").hidden = fl || mode() !== "schema"; $("src-mm").hidden = !fl || mode() !== "schema"; $("src-json").hidden = mode() !== "json";
-  $("m-blank").textContent = fl ? "図形・矢印を自分で置いていく" : "表・線を自分で足していく";
-  $("m-src").textContent = fl ? "Mermaid から" : "schema.prisma から";
-  $("m-src-s").textContent = fl ? "flowchart の文章から、図形と矢印を自動で並べる" : "表・列・線を自動で並べる。schema との違いも見られる";
-  $("json-name").textContent = fl ? "flow-board.json" : "er-board.json";
-  $("name").placeholder = fl ? "例: 受注から出荷までの流れ" : "例: 商品管理の ER 図";
+const UI = window.UIKit, IC = (n, c) => UI.icon(n, c), K = UI.KINDS;
+UI.decorate(document);
+const fmt = (iso) => { try { const d = new Date(iso), now = new Date(); return d.toLocaleString("ja-JP", d.getFullYear() === now.getFullYear() ? { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } : { year: "numeric", month: "numeric", day: "numeric" }); } catch (_) { return ""; } };
+// 図の種類ごとの作り方（src/index.js の TYPES と同じ。fam は中身の形）
+const JSON_MODE = ["json", "バックアップ（JSON）から", "「バックアップを保存」で保存したファイル"];
+const MODES = {
+  free: [["blank", "空から作る", "付箋・図形・画面・枠をなんでも"], ["tpl", "テンプレートから", "KPT・ふりかえり などのレーン付き"], JSON_MODE],
+  er: [["blank", "空から作る", "表・線を自分で足していく"], ["schema", "schema.prisma から", "表・列・線を自動で並べる"], JSON_MODE],
+  flow: [["blank", "空から作る", "図形・矢印を自分で置いていく"], ["mm", "Mermaid から", "flowchart の文章から自動で並べる"], JSON_MODE],
+  board: [["blank", "空から作る", "付箋を自由に貼っていく"], ["tpl", "テンプレートから", "KPT・ふりかえり などのレーン付き"], JSON_MODE],
+  screen: [["blank", "空から作る", "画面と遷移の矢印を置いていく"], ["mm", "Mermaid から", "四角を画面にして自動で並べる"], JSON_MODE],
+  kanban: [["blank", "ふつうの4列で作る", "やること・進行中・確認待ち・完了"], JSON_MODE],
 };
-document.querySelectorAll('input[name="mode"], input[name="kind"]').forEach((r) => (r.onchange = showSrc));
+const ORDER = ["free", "er", "flow", "board", "screen", "kanban"];
+const FAM = { er: "er", kanban: "kanban", free: "flow", flow: "flow", board: "flow", screen: "flow" };
+const FAM_KEY = { er: "tables", flow: "nodes", kanban: "cols" }; // JSON の中にあるはずのもの
+const famOf = (t) => FAM[t] || "er";
+const kindOf = (t) => (K[t] ? t : "er");
 
 const withAs = (u) => (window.erProfile ? window.erProfile.withAs(u) : u);
 async function api(path, opts = {}) {
@@ -124,92 +212,300 @@ async function api(path, opts = {}) {
   if (!res.ok) throw new Error((await res.text()) || res.status);
   return res.json();
 }
+let toastT = null;
+function toast(text, ic = "check") { const t = $("toast"); t.innerHTML = IC(ic) + esc(text); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
 
-async function load() {
-  const list = await api("/api/boards");
-  $("boards").innerHTML = list.length ? list.map((b) => `
-    <li data-id="${esc(b.id)}" data-type="${esc(b.type || "er")}">
-      <div class="grow"><span class="badge ${b.type === "flow" ? "flow" : "er"}">${b.type === "flow" ? "フロー" : "ER"}</span><a class="name" href="${esc(withAs("/b/" + b.id))}">${esc(b.name)}</a><div class="meta">作成 ${esc(fmt(b.createdAt))}・更新 ${esc(fmt(b.updatedAt))}</div></div>
-      <div class="ops">
-        <a class="btn" href="${esc(withAs("/api/b/" + b.id + "/export"))}" download>書き出す</a>
-        <button class="btn" type="button" data-op="replace">中身を入れ替える</button>
-        <button class="btn danger" type="button" data-op="delete">消す</button>
-      </div>
-    </li>`).join("") : `<li class="empty" style="border:0;background:none;padding:0">まだ図がありません。上の「新しい図を作る」から作れます。</li>`;
+// ---- 一覧 ----
+let boards = [], q = "", only = "", loaded = false;
+async function load() { boards = await api("/api/boards"); loaded = true; draw(); }
+function draw() {
+  const list = $("list");
+  $("tools").hidden = !boards.length;
+  if (!boards.length) {
+    list.innerHTML = `<div class="empty"><div class="ics">${["free", "er", "flow", "kanban"].map((k) => `<span style="background:${K[k].bg};color:${K[k].fg}">${IC(K[k].ic)}</span>`).join("")}</div>
+      <h2>まだ図がありません</h2><p>種類が決まっていなければ「自由ボード」で作って、あとから種類を決められます。</p>
+      <button type="button" class="btn primary" data-new="1">${IC("plus")}新しい図を作る</button></div>`;
+    return;
+  }
+  const cnt = {}; for (const b of boards) cnt[kindOf(b.type)] = (cnt[kindOf(b.type)] || 0) + 1;
+  $("chips").innerHTML = `<button type="button" class="chip" data-only="" aria-pressed="${!only}">すべて <span class="n">${boards.length}</span></button>`
+    + ORDER.filter((k) => cnt[k]).map((k) => `<button type="button" class="chip" data-only="${k}" aria-pressed="${only === k}">${IC(K[k].ic)}${K[k].name} <span class="n">${cnt[k]}</span></button>`).join("");
+  const s = q.trim().toLowerCase();
+  const shown = boards.filter((b) => (!only || kindOf(b.type) === only) && (!s || String(b.name).toLowerCase().includes(s)))
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const nk = only && MODES[only] ? only : "";
+  const newCard = `<button type="button" class="newcd" data-new="1"${nk ? ` data-nk="${nk}"` : ""}>${IC("plus")}<span>${nk ? K[nk].name + "を作る" : "新しい図を作る"}<small>${nk ? esc(K[nk].sub) : "迷ったら自由ボード。種類はあとで決められます"}</small></span></button>`;
+  list.innerHTML = `<div class="grid">${newCard}${shown.map((b) => { const k = K[kindOf(b.type)]; return `<article class="cd" data-id="${esc(b.id)}">
+      <a class="open" href="${esc(withAs("/b/" + b.id))}" aria-label="${esc(b.name)}（${k.name}）を開く">
+        <div class="thumb" style="background:${k.bg};color:${k.fg}">${IC(k.ic)}<span class="go">${IC("open")}開く</span></div>
+        <div class="body"><div class="name">${esc(b.name)}</div><div class="meta"><span class="kd" style="background:${k.bg};color:${k.fg}">${k.name}</span>${b.private ? `<span class="priv">${IC("lock")}自分だけ</span>` : ""}<span>更新 ${esc(fmt(b.updatedAt))}</span></div></div>
+      </a>
+      <button type="button" class="more" data-more="${esc(b.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(b.name)} の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button></article>`; }).join("")}</div>
+    ${shown.length ? "" : `<p class="none">当てはまる図がありません。</p>`}`;
 }
+$("q").addEventListener("input", (e) => { q = e.target.value; draw(); });
+document.addEventListener("click", (ev) => {
+  const t = ev.target;
+  const nw = t.closest("[data-new]"); if (nw) { if (nw.dataset.nk) nk = nw.dataset.nk; return openCreate(); }
+  const o = t.closest("[data-only]"); if (o) { only = o.dataset.only; return draw(); }
+  const m = t.closest("[data-more]"); if (m) { ev.stopPropagation(); return openMenu(m.dataset.more, m); }
+});
 
-// 作る
-$("create").onclick = async () => {
-  const msg = $("create-msg"); msg.className = "msg"; msg.textContent = "";
-  const name = $("name").value.trim() || "名前のない図";
+// ---- ⋯ のメニュー ----
+let menuFor = null, menuBtn = null;
+const boardOf = (id) => boards.find((b) => b.id === id);
+function openMenu(id, btn) {
+  if (menuFor === id) return closeMenu();
+  closeMenu(); menuFor = id; menuBtn = btn; btn.setAttribute("aria-expanded", "true");
+  const b = boardOf(id), menu = $("menu");
+  menu.innerHTML = `<a role="menuitem" href="${esc(withAs("/b/" + id))}">${IC("open")}開く</a>
+    <button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
+    <button type="button" role="menuitem" data-op="dup">${IC("copy")}複製する</button>
+    ${b && b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(b.private ? "lock" : "users")}<span>公開範囲を変える<small>今：${b.private ? "自分だけ" : "みんな"}</small></span></button>` : ""}
+    <hr>
+    <a role="menuitem" href="${esc(withAs("/api/b/" + id + "/export"))}" download data-op="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></a>
+    <button type="button" role="menuitem" data-op="restore">${IC("upload")}<span>バックアップから戻す<small>保存した JSON で、この図の中身を置きかえる</small></span></button>
+    <hr>
+    <button type="button" role="menuitem" class="danger" data-op="delete">${IC("trash")}この図を消す</button>`;
+  const r = btn.getBoundingClientRect();
+  menu.hidden = false;
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+  menu.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + "px";
+  menu.querySelector("a, button").focus();
+}
+function closeMenu() { $("menu").hidden = true; if (menuBtn) menuBtn.setAttribute("aria-expanded", "false"); menuFor = null; menuBtn = null; }
+$("menu").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-op]"); if (!b) return;
+  const id = menuFor, op = b.dataset.op; closeMenu();
+  if (op === "dl") return toast("バックアップを保存しました", "download");
+  if (op === "dup") return openDup(id);
+  if (op === "scope") return openScope(id);
+  if (op === "rename") return openRename(id);
+  if (op === "restore") return openRestore(id);
+  if (op === "delete") return openDelete(id);
+});
+$("menu").addEventListener("keydown", (ev) => {
+  const items = [...$("menu").querySelectorAll("a, button")], i = items.indexOf(document.activeElement);
+  if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+});
+document.addEventListener("pointerdown", (ev) => { if (!$("menu").hidden && !$("menu").contains(ev.target) && !ev.target.closest("[data-more]")) closeMenu(); }, true);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  if (!$("modal").hidden) return closeModal();
+  if (!$("menu").hidden) { const b = menuBtn; closeMenu(); if (b) b.focus(); }
+});
+
+// ---- ダイアログ ----
+let lastFocus = null;
+function openModal(html, cls = "") {
+  closeMenu(); lastFocus = document.activeElement;
+  $("modal").innerHTML = `<div class="box ${cls}" role="dialog" aria-modal="true" aria-labelledby="m-h">${html}</div>`;
+  $("modal").hidden = false; UI.decorate($("modal"));
+}
+function closeModal() { $("modal").hidden = true; $("modal").innerHTML = ""; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
+$("modal").addEventListener("click", (ev) => { if (ev.target === $("modal") || ev.target.closest("[data-x]")) closeModal(); });
+const top = (title, ic) => `<div class="box-top"><h2 id="m-h">${ic ? IC(ic) : ""}${esc(title)}</h2><button type="button" class="x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>`;
+
+// 新しい図（種類 → 名前 → 作り方は「ほかの作り方」の中）
+let nk = "free";
+function openCreate() {
+  openModal(`${top("新しい図を作る")}
+    <p class="lead">種類を選んでください。決まっていなければ「自由ボード」で作って、あとから種類を変えられます（ER図・カンバン以外）。</p>
+    <div class="kinds" role="radiogroup" aria-label="図の種類" id="m-kinds">${ORDER.map((k) => `<button type="button" class="kind" role="radio" data-kind="${k}" aria-checked="${nk === k}">${k === "free" ? `<span class="rec">迷ったらこれ</span>` : ""}<span class="ic" style="background:${K[k].bg};color:${K[k].fg}">${IC(K[k].ic)}</span><span><b>${K[k].name}</b><small>${esc(K[k].sub)}</small></span></button>`).join("")}</div>
+    <label class="f">名前（あとで変えられます）<input type="text" id="m-name" autocomplete="off" maxlength="200"></label>
+    <label class="check"><input type="checkbox" id="m-sample"><span><b>サンプル入りで作る</b><small id="m-sample-d"></small></span></label>
+    <div class="f" style="display:grid;gap:4px;font-size:12px;color:var(--muted);margin-bottom:14px">公開範囲（あとで変えられます）${scopeHtml("all")}</div>
+    <details class="how" id="m-how"><summary>${IC("chevron")}ほかの作り方 <span class="cur" id="m-cur"></span></summary>
+      <div class="modes" role="radiogroup" aria-label="作り方" id="m-modes"></div>
+      <div class="src" id="src-schema" hidden>
+        <label class="f">schema.prisma のファイル<input type="file" id="schema-file" accept=".prisma,text/plain"></label>
+        <label class="f">またはここに貼り付け<textarea id="schema-text" placeholder="model User {&#10;  id    String @id&#10;  ...&#10;}"></textarea></label>
+      </div>
+      <div class="src" id="src-mm" hidden>
+        <label class="f">Mermaid の flowchart を貼り付け<textarea id="mm-text" placeholder="flowchart TD&#10;  A([開始]) --> B[注文を受ける]&#10;  B --> C{在庫はある？}&#10;  C -->|はい| D[[出荷する]]&#10;  C -->|いいえ| E[/取り寄せる/]"></textarea></label>
+        <p class="lead" style="margin:-4px 0 0">subgraph はレーンになります（TD なら縦、LR なら横）。</p>
+      </div>
+      <div class="src" id="src-tpl" hidden><div class="tpls" role="radiogroup" aria-label="テンプレート">${Object.entries(FlowKit.TEMPLATES).map(([k, t], i) => `<label><input type="radio" name="tpl" value="${k}"${i ? "" : " checked"}>${esc(t.name)}<small>${esc(t.desc)}</small></label>`).join("")}</div></div>
+      <div class="src" id="src-json" hidden><label class="file">${IC("upload")}<input type="file" id="json-file" accept=".json,application/json" aria-label="バックアップのファイル"></label></div>
+    </details>
+    <div class="bar"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-make">${IC("plus")}作る</button></div>`);
+  drawModes();
+  $("m-kinds").addEventListener("click", (ev) => { const b = ev.target.closest("[data-kind]"); if (!b) return; nk = b.dataset.kind; $("m-kinds").querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.kind === nk))); drawModes(); });
+  $("m-kinds").addEventListener("keydown", (ev) => { if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(ev.key)) return; ev.preventDefault(); const i = ORDER.indexOf(nk), d = ev.key === "ArrowDown" || ev.key === "ArrowRight" ? 1 : -1; nk = ORDER[(i + d + ORDER.length) % ORDER.length]; $("m-kinds").querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.kind === nk))); $("m-kinds").querySelector(`[data-kind="${nk}"]`).focus(); drawModes(); });
+  $("m-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) make(); });
+  $("m-make").onclick = make;
+  $("m-sample").onchange = () => { $("m-how").hidden = $("m-sample").checked; }; // サンプル入りのときは、ほかの作り方は使わない
+  setTimeout(() => $("m-name").focus(), 20);
+}
+const mode = () => (document.querySelector('input[name="mode"]:checked') || {}).value || "blank";
+function drawModes() {
+  const cur = mode(), list = MODES[nk], keep = list.some(([v]) => v === cur) ? cur : "blank";
+  $("m-modes").innerHTML = list.map(([v, t, sub]) => `<label><input type="radio" name="mode" value="${v}"${v === keep ? " checked" : ""}>${esc(t)}<small>${esc(sub)}</small></label>`).join("");
+  $("m-modes").querySelectorAll("input").forEach((r) => (r.onchange = showSrc));
+  $("m-name").placeholder = K[nk].name + " " + (boards.filter((b) => kindOf(b.type) === nk).length + 1);
+  const sd = $("m-sample-d"); if (sd && window.ErSamples) sd.textContent = (ErSamples.desc[nk] || "") + "。あとで消せます";
+  showSrc();
+}
+function showSrc() {
+  const m = mode();
+  for (const [id, v] of [["src-schema", "schema"], ["src-mm", "mm"], ["src-tpl", "tpl"], ["src-json", "json"]]) $(id).hidden = m !== v;
+  $("m-cur").textContent = "（今：" + MODES[nk].find(([v]) => v === m)[1] + "）";
+}
+async function make() {
+  const msg = $("m-msg"); msg.className = "msg"; msg.textContent = "";
+  const type = nk, name = $("m-name").value.trim() || $("m-name").placeholder;
   let content;
-  const type = kind();
   try {
-    if (type === "flow") {
-      if (mode() === "blank") content = { nodes: {}, links: {}, frames: {}, meta: {} };
-      else if (mode() === "schema") {
+    const fam = famOf(type), m = $("m-sample").checked ? "sample" : mode();
+    const meId = window.erProfile && window.erProfile.me() ? window.erProfile.me().id : undefined;
+    if (m === "sample") {
+      content = ErSamples.build(type, { me: meId });
+      if (!content) throw new Error("この種類のサンプルはありません");
+      content.meta = { ...(content.meta || {}) };
+    } else if (m === "json") {
+      const f = $("json-file").files[0];
+      if (!f) throw new Error("バックアップのファイルを選んでください");
+      content = JSON.parse(await f.text());
+      if (!content || typeof content !== "object" || !content[FAM_KEY[fam]]) {
+        const other = content && Object.keys(FAM_KEY).find((k) => content[FAM_KEY[k]]);
+        throw new Error(other ? `${content.type && K[content.type] ? K[content.type].name : other === "er" ? "ER図" : other === "kanban" ? "カンバン" : "フローチャート"}のバックアップです。上で種類を選び直してください` : "バックアップ（JSON）ではないようです");
+      }
+      delete content.type;
+    } else if (fam === "kanban") {
+      const d = KanbanKit.defaults();
+      content = { cols: d.cols, cards: {}, meta: { labels: d.meta.labels } };
+    } else if (fam === "flow") {
+      if (m === "mm") {
         const g = FlowKit.parseMermaid($("mm-text").value);
         if (!g.nodes.length) throw new Error("図形が見つかりませんでした。flowchart TD のような1行目と、A --> B のような行があるか見てください");
+        if (type === "screen") FlowKit.asScreens(g);
         const res = FlowKit.layout(g, {});
+        if (type === "screen") FlowKit.codeScreens(res.nodes);
         content = { nodes: res.nodes, links: res.links, frames: res.frames, meta: {} };
-        msg.textContent = `図形 ${Object.keys(res.nodes).length}・矢印 ${Object.keys(res.links).length} を見つけました…`;
-      } else {
-        const f = $("json-file").files[0];
-        if (!f) throw new Error("flow-board.json を選んでください");
-        content = JSON.parse(await f.text());
-        if (!content || typeof content !== "object" || !content.nodes) throw new Error("フローチャートを書き出した JSON ではないようです（nodes がありません）");
-      }
-    } else if (mode() === "blank") content = { tables: {}, edges: {}, frames: {}, meta: {} };
-    else if (mode() === "schema") {
+      } else if (m === "tpl") {
+        const t = document.querySelector('input[name="tpl"]:checked').value;
+        content = { nodes: {}, links: {}, frames: FlowKit.template(t, 0, 0), meta: {} };
+      } else content = { nodes: {}, links: {}, frames: {}, meta: {} };
+    } else if (m === "blank") content = { tables: {}, edges: {}, frames: {}, meta: {} };
+    else {
       const f = $("schema-file").files[0], txt = f ? await f.text() : $("schema-text").value;
       if (!txt.trim()) throw new Error("schema.prisma のファイルを選ぶか、中身を貼り付けてください");
       const sch = PrismaER.parse(txt);
-      const n = Object.keys(sch.tables).length;
-      if (!n) throw new Error("model が見つかりませんでした");
+      if (!Object.keys(sch.tables).length) throw new Error("model が見つかりませんでした");
       content = { ...PrismaER.buildBoard(sch), meta: { schema: { ...sch, file: f ? f.name : "schema.prisma（貼り付け）", importedAt: new Date().toISOString() } } };
-      msg.textContent = `表 ${n}・線 ${Object.keys(content.edges).length} を見つけました…`;
-    } else {
-      const f = $("json-file").files[0];
-      if (!f) throw new Error("er-board.json を選んでください");
-      content = JSON.parse(await f.text());
-      if (!content || typeof content !== "object" || !content.tables) throw new Error(content && content.nodes ? "フローチャートの JSON です。上で「フローチャート」を選んでください" : "書き出した JSON ではないようです（tables がありません）");
     }
     content.meta = { ...(content.meta || {}), page: { ...((content.meta || {}).page || {}), title: name, sub: ((content.meta || {}).page || {}).sub || "" } };
-    $("create").disabled = true;
-    const b = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type }) });
+    $("m-make").disabled = true; msg.textContent = "作っています…";
+    const b = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, private: scopeOf() === "me" }) });
     await api(`/api/b/${b.id}/import`, { method: "POST", body: JSON.stringify(content) });
     location.href = withAs(`/b/${b.id}`);
   } catch (e) {
     msg.className = "msg err"; msg.textContent = "作れませんでした：" + e.message;
-    $("create").disabled = false;
+    $("m-make").disabled = false;
+    if (mode() !== "blank") $("m-how").open = true;
   }
-};
+}
 
-// 一覧のボタン
-let replaceId = null, replaceType = "er";
-$("boards").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button[data-op]"); if (!b) return;
-  const li = b.closest("li"), id = li.dataset.id, name = li.querySelector(".name").textContent;
-  replaceType = li.dataset.type;
-  if (b.dataset.op === "delete") {
-    if (!confirm(`「${name}」を消します。図の中身も全部消えて、元に戻せません。先に「書き出す」で控えを取ってください。消しますか？`)) return;
-    await api(`/api/boards/${id}`, { method: "DELETE" }).catch((e) => alert("消せませんでした：" + e.message));
-    load();
-  } else if (b.dataset.op === "replace") { replaceId = id; $("replace-file").click(); }
-});
-$("replace-file").onchange = async (ev) => {
-  const f = ev.target.files[0]; ev.target.value = ""; if (!f || !replaceId) return;
-  try {
-    const content = JSON.parse(await f.text());
-    if (!content || !(replaceType === "flow" ? content.nodes : content.tables)) throw new Error(replaceType === "flow" ? "フローチャートを書き出した JSON ではないようです" : "ER図を書き出した JSON ではないようです");
-    if (!confirm("今の中身は全部置きかわります。よろしいですか？")) return;
-    const r = await api(`/api/b/${replaceId}/import`, { method: "POST", body: JSON.stringify(content) });
-    alert(`入れ替えました（${r.count} 件）`);
-    load();
-  } catch (e) { alert("入れ替えられませんでした：" + e.message); }
-};
+// 名前を変える
+function openRename(id) {
+  const b = boardOf(id); if (!b) return;
+  openModal(`${top("名前を変える", "rename")}
+    <label class="f">名前<input type="text" id="m-name" value="${esc(b.name)}" maxlength="200" autocomplete="off"></label>
+    <div class="bar"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok">${IC("check")}変える</button></div>`, "sm");
+  const go = async () => {
+    const v = $("m-name").value.trim(); if (!v || v === b.name) return closeModal();
+    $("m-ok").disabled = true;
+    try { await api(`/api/boards/${id}`, { method: "PATCH", body: JSON.stringify({ name: v }) }); closeModal(); toast("名前を変えました"); load(); }
+    catch (e) { $("m-msg").className = "msg err"; $("m-msg").textContent = "変えられませんでした：" + e.message; $("m-ok").disabled = false; }
+  };
+  $("m-ok").onclick = go; $("m-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) go(); });
+  setTimeout(() => { $("m-name").focus(); $("m-name").select(); }, 20);
+}
 
-load().catch((e) => { $("boards").innerHTML = `<li class="empty" style="white-space:pre-wrap;text-align:left">一覧を読めませんでした：${esc(e.message)}</li>`; });
+// バックアップから戻す
+function openRestore(id) {
+  const b = boardOf(id); if (!b) return;
+  const k = K[kindOf(b.type)];
+  openModal(`${top("バックアップから戻す", "upload")}
+    <p class="lead">「${esc(b.name)}」の中身を、前に「バックアップを保存」で保存した JSON ファイルの中身に置きかえます。</p>
+    <div class="note">${IC("history")}<span>今の中身は、この図の「履歴」に「入れ替え前（自動）」として残ります。まちがえても、履歴から戻せます。</span></div>
+    <label class="file">${IC("upload")}<input type="file" id="m-file" accept=".json,application/json" aria-label="バックアップのファイル（${esc(k.name)}）"></label>
+    <div class="bar"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok" disabled>${IC("upload")}中身を戻す</button></div>`, "sm");
+  $("m-file").onchange = () => { $("m-ok").disabled = !$("m-file").files[0]; };
+  $("m-ok").onclick = async () => {
+    const msg = $("m-msg"); msg.className = "msg";
+    try {
+      const content = JSON.parse(await $("m-file").files[0].text());
+      if (!content || !content[FAM_KEY[famOf(b.type)]]) throw new Error(`${k.name}のバックアップではないようです`);
+      delete content.type;
+      $("m-ok").disabled = true; msg.textContent = "戻しています…";
+      const r = await api(`/api/b/${id}/import`, { method: "POST", body: JSON.stringify(content) });
+      closeModal(); toast(`中身を戻しました（${r.count} 件）`); load();
+    } catch (e) { msg.className = "msg err"; msg.textContent = "戻せませんでした：" + e.message; $("m-ok").disabled = false; }
+  };
+}
+
+// 公開範囲（みんな／自分だけ）を選ぶ部品
+const scopeHtml = (cur) => `<div class="scope" role="radiogroup" aria-label="公開範囲">${[["all", "users", "みんな", "この一覧を開ける人全員が見られます"], ["me", "lock", "自分だけ", "ほかの人の一覧には出ず、開けません"]].map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${cur === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>`;
+const scopeOf = () => (($("modal").querySelector('[data-scope][aria-checked="true"]') || {}).dataset || {}).scope || "all";
+$("modal").addEventListener("click", (ev) => { const sc = ev.target.closest("[data-scope]"); if (!sc) return; sc.parentElement.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc))); });
+function openScope(id) {
+  const b = boardOf(id); if (!b) return;
+  openModal(`${top("公開範囲", "lock")}
+    <p class="lead">「${esc(b.name)}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
+    ${scopeHtml(b.private ? "me" : "all")}
+    <div class="bar" style="margin-top:14px"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok">${IC("check")}変える</button></div>`, "sm");
+  $("m-ok").onclick = () => { const on = scopeOf() === "me"; closeModal(); if (on !== !!b.private) setPrivate(id, on); };
+}
+// 自分だけ（非公開）⇔ みんな：作った人だけ
+async function setPrivate(id, on) {
+  try { await api(`/api/boards/${id}`, { method: "PATCH", body: JSON.stringify({ private: on }) }); toast(on ? "自分だけに見せるようにしました" : "みんなに見せるようにしました", on ? "lock" : "users"); load(); }
+  catch (e) { toast("変えられませんでした：" + e.message, "close"); }
+}
+// 複製する（中身を写した新しい図を作る。コメントは選んだときだけ）
+function openDup(id) {
+  const b = boardOf(id); if (!b) return;
+  openModal(`${top("複製する", "copy")}
+    <p class="lead">「${esc(b.name)}」と同じ中身の図をもう1つ作ります。変更の履歴は引き継ぎません。</p>
+    <label class="f">新しい図の名前<input type="text" id="m-name" value="${esc(b.name + " のコピー")}" maxlength="200" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="m-cm"><span><b>コメントも引き継ぐ</b><small>返信・リアクション・投票も一緒に写します</small></span></label>
+    <div class="bar"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok">${IC("copy")}複製する</button></div>`, "sm");
+  const go = async () => {
+    const msg = $("m-msg"), name = $("m-name").value.trim().slice(0, 200) || b.name + " のコピー", withCm = $("m-cm").checked;
+    $("m-ok").disabled = true; msg.className = "msg"; msg.textContent = "複製しています…";
+    try {
+      const content = await api(`/api/b/${id}/export`); const type = content.type || b.type; delete content.type;
+      if (!withCm) for (const c of ["comments", "reactions", "votes"]) delete content[c];
+      content.meta = { ...(content.meta || {}), page: { ...((content.meta || {}).page || {}), title: name } };
+      const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, private: !!b.private }) }); // 自分だけの図の複製は、自分だけのまま
+      await api(`/api/b/${nb.id}/import`, { method: "POST", body: JSON.stringify(content) });
+      closeModal(); toast("複製しました", "copy"); await load();
+      const card = document.querySelector(`.cd[data-id="${nb.id}"] a.open`); if (card) card.focus();
+    } catch (e) { msg.className = "msg err"; msg.textContent = "複製できませんでした：" + e.message; $("m-ok").disabled = false; }
+  };
+  $("m-ok").onclick = go; $("m-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) go(); });
+  setTimeout(() => { $("m-name").focus(); $("m-name").select(); }, 20);
+}
+
+// 消す
+function openDelete(id) {
+  const b = boardOf(id); if (!b) return;
+  openModal(`${top("この図を消しますか？", "trash")}
+    <div class="note warn">${IC("trash")}<span>「${esc(b.name)}」を消すと、中身・コメント・履歴も全部消えて、元に戻せません。</span></div>
+    <p class="lead">念のため残すなら、先に <a href="${esc(withAs("/api/b/" + id + "/export"))}" download>バックアップを保存</a> してください。</p>
+    <div class="bar"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1" id="m-cancel">やめる</button><button type="button" class="btn danger" id="m-ok">${IC("trash")}消す</button></div>`, "sm");
+  $("m-ok").onclick = async () => {
+    $("m-ok").disabled = true;
+    try { await api(`/api/boards/${id}`, { method: "DELETE" }); closeModal(); toast("消しました", "trash"); load(); }
+    catch (e) { $("m-msg").className = "msg err"; $("m-msg").textContent = "消せませんでした：" + e.message; $("m-ok").disabled = false; }
+  };
+  setTimeout(() => $("m-cancel").focus(), 20);
+}
+
+load().then(() => { if (location.hash === "#new") { history.replaceState(null, "", location.pathname + location.search); openCreate(); } })
+  .catch((e) => { $("list").innerHTML = `<p class="none" style="white-space:pre-wrap">一覧を読めませんでした：${esc(e.message)}</p>`; });
 // 自分のアカウント（名前・アイコン）。まだ名前がなければ最初に聞く
 window.erProfile.ensure().then((m) => {
   if (!m) return;

@@ -24,7 +24,9 @@ async function resolveProfiles(ids) {
 }
 const validCm = (v) => v && typeof v.author === "string" && typeof v.text === "string" && v.text.length <= 5000 && typeof v.at === "string" && (v.thread ? typeof v.thread === "string" : !!(v.anchor && typeof v.anchor === "object" && num(v.anchor.x) && num(v.anchor.y)));
 const validRx = (v) => v && typeof v.comment === "string" && Number.isInteger(v.e) && v.e >= 0 && v.e < EMOJI.length && typeof v.by === "string";
-const rootsAll = () => [...CM.list].filter(([, c]) => !c.thread).sort((a, b) => (a[1].at < b[1].at ? 1 : -1));
+// 最初の書き込みだけ消したやりとり（返信が残っている）は「消されました」と出す。返信もなくなったら、やりとりごと出さない
+const hasReplies = (rid) => { for (const c of CM.list.values()) if (c.thread === rid) return true; return false; };
+const rootsAll = () => [...CM.list].filter(([id, c]) => !c.thread && !(c.removed && !hasReplies(id))).sort((a, b) => (a[1].at < b[1].at ? 1 : -1));
 const repliesOf = (rid) => [...CM.list].filter(([, c]) => c.thread === rid).sort((a, b) => (a[1].at < b[1].at ? -1 : 1));
 const reactsOf = (cid) => { const m = EMOJI.map(() => []); for (const [, r] of CM.reacts) if (r.comment === cid) m[r.e].push(r.by); return m; };
 function edgeName(eid) { const e = S.edges.get(eid); if (!e) return ""; const A = S.tables.get(e.a.t), B = S.tables.get(e.b.t); return `${A ? A.name : "?"} ― ${B ? B.name : "?"}`; }
@@ -80,7 +82,7 @@ function renderPins() {
   const show = rootsAll().filter(([id, c]) => !c.resolved || (openTh && openTh.id === id));
   box.innerHTML = show.map(([id, c]) => {
     const n = repliesOf(id).length, [, , ok] = anchorPoint(c.anchor);
-    return `<button type="button" class="cm-pin${c.resolved ? " resolved" : ""}${ok ? "" : " lost"}${openTh && openTh.id === id ? " on" : ""}" data-pin="${esc(id)}" aria-label="${esc(nameOf(c.author))} のコメント：${esc(c.text.slice(0, 40))}"><img alt="" draggable="false" src="${esc(faceOf(c.author))}">${n ? `<span class="n">${n + 1}</span>` : ""}</button>`;
+    return `<button type="button" class="cm-pin${c.resolved ? " resolved" : ""}${ok ? "" : " lost"}${openTh && openTh.id === id ? " on" : ""}" data-pin="${esc(id)}" aria-label="${esc(c.removed ? "消されたコメントへの返信" : nameOf(c.author) + " のコメント：" + c.text.slice(0, 40))}"><img alt="" draggable="false" src="${esc(faceOf(c.removed && n ? repliesOf(id)[0][1].author : c.author))}">${n ? `<span class="n">${n + (c.removed ? 0 : 1)}</span>` : ""}</button>`;
   }).join("") + (openTh && openTh.draft ? `<span class="cm-pin draft" data-pin="__draft" aria-hidden="true"><img alt="" draggable="false" src="${esc(me ? faceOf(me.id) : NOFACE)}"></span>` : "");
   placeCollab();
   resolveProfiles(show.map(([, c]) => c.author));
@@ -105,31 +107,46 @@ function goComment(id) {
   requestAnimationFrame(() => { const m = $("thread").querySelector(`[data-mid="${CSS.escape(id)}"]`); if (m) m.scrollIntoView({ block: "nearest" }); });
   markListCurrent();
 }
+const CM_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（public/lib/ui-kit.js）
 function msgHtml(id, c, isRoot) {
+  if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
   const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" title="${esc(by.map(nameOf).join("、"))}">${EMOJI[e]} ${by.length}</button>` : "")).join("");
-  return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}" data-mid="${esc(id)}">
-    <div class="who"><img alt="" src="${esc(faceOf(c.author))}"><b title="${esc(mailOf(c.author))}">${esc(nameOf(c.author))}</b><time datetime="${esc(c.at)}">${esc(when(c.at))}${c.edited ? "・編集済み" : ""}</time></div>
-    ${openTh.edit === id ? `<div class="cm-edit"><textarea id="th-edit" aria-label="コメントを直す">${esc(c.text)}</textarea><div class="bar"><button class="btn small primary" type="button" data-act="save-edit" data-cid="${esc(id)}">直す</button><button class="btn small" type="button" data-act="cancel-edit">やめる</button></div></div>` : `<div class="txt">${esc(c.text)}</div>`}
-    <div class="acts">${chips}${canComment ? `<button type="button" class="cm-lnk" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">☺＋</button>` : ""}${mine ? `<button type="button" class="cm-lnk" data-act="edit" data-cid="${esc(id)}">直す</button><button type="button" class="cm-lnk${delArm === id ? " armed" : ""}" data-act="del" data-cid="${esc(id)}">${delArm === id ? (isRoot ? "もう一度押すと、やりとりごと消えます" : "もう一度押すと消えます") : "消す"}</button>` : ""}</div>
-    ${emoOpen === id ? `<div class="cm-emo" role="group" aria-label="絵文字">${EMOJI.map((em, e) => `<button type="button" data-rx="${e}" data-cid="${esc(id)}" aria-label="${em}">${em}</button>`).join("")}</div>` : ""}
+  const tools = (canComment ? `<button type="button" class="cm-ib" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">${IC("smile")}</button>` : "")
+    + (mine ? `<button type="button" class="cm-ib" data-act="edit" data-cid="${esc(id)}" aria-label="直す" title="直す">${IC("edit")}</button><button type="button" class="cm-ib danger" data-act="del" data-cid="${esc(id)}" aria-label="消す" title="消す">${IC("trash")}</button>` : "");
+  return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}${delArm === id ? " arming" : ""}" data-mid="${esc(id)}">
+    <img class="cm-av" alt="" src="${esc(faceOf(c.author))}">
+    <div class="cm-main">
+      <div class="who"><b title="${esc(mailOf(c.author))}">${esc(nameOf(c.author))}</b><time datetime="${esc(c.at)}">${esc(when(c.at))}</time>${c.edited ? `<span class="ed">編集済み</span>` : ""}${tools ? `<span class="cm-tools-r">${tools}</span>` : ""}</div>
+      ${openTh.edit === id ? `<div class="cm-edit"><textarea id="th-edit" aria-label="コメントを直す">${esc(c.text)}</textarea><div class="bar"><span class="sub">${CM_MAC ? "⌘" : "Ctrl"}＋Enter で保存</span><span class="btns"><button class="btn small" type="button" data-act="cancel-edit">やめる</button><button class="btn small primary" type="button" data-act="save-edit" data-cid="${esc(id)}">${IC("check")}保存</button></span></div></div>` : `<div class="txt">${esc(c.text)}</div>`}
+      ${chips ? `<div class="acts">${chips}</div>` : ""}
+      ${emoOpen === id ? `<div class="cm-emo" role="group" aria-label="絵文字">${EMOJI.map((em, e) => `<button type="button" data-rx="${e}" data-cid="${esc(id)}" aria-label="${em}">${em}</button>`).join("")}</div>` : ""}
+      ${delArm === id ? `<div class="cm-confirm" role="alert"><span>${isRoot && hasReplies(id) ? "このコメントを消しますか？（返信は残ります）" : "このコメントを消しますか？"}</span><span class="btns"><button type="button" class="btn small" data-act="del-cancel">やめる</button><button type="button" class="btn small danger-fill" data-act="del-ok" data-cid="${esc(id)}">${IC("trash")}消す</button></span></div>` : ""}
+    </div>
   </div>`;
 }
 function renderThread() {
   const box = $("thread"); if (!box) return;
   if (!openTh) { box.hidden = true; box.innerHTML = ""; return; }
   const keep = document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? { id: document.activeElement.id, v: document.activeElement.value, s: document.activeElement.selectionStart } : null;
+  const mod = CM_MAC ? "⌘" : "Ctrl";
+  const composer = (ph, act, ok) => `<div class="th-new"><img class="cm-av me" alt="" src="${esc(me && me.id ? faceOf(me.id) : NOFACE)}"><div class="th-in"><textarea id="th-text" placeholder="${ph}" aria-label="${ph}"${ok ? "" : " disabled"}></textarea><div class="bar"><span class="sub">${ok ? `${mod}＋Enter で送信` : "コメントを書く権限がありません（見るだけの権限か、サインインしていません）"}</span><button class="btn small primary" type="button" data-act="${act}"${ok ? "" : " disabled"}>${IC("send")}送信</button></div></div></div>`;
   if (openTh.draft) {
-    box.innerHTML = `<div class="th-top"><span class="ttl">${esc(targetText(openTh.draft))} に新しいコメント</span><button type="button" class="cm-lnk" data-act="close" aria-label="閉じる">✕</button></div>
-      <div class="th-new"><textarea id="th-text" placeholder="コメントを書く（⌘＋Enter で送る）" aria-label="コメント"></textarea><div class="bar"><span class="sub">${canComment ? "" : "コメントを書く権限がありません（見るだけの権限か、サインインしていません）"}</span><button class="btn small primary" type="button" data-act="post"${canComment ? "" : " disabled"}>送る</button></div></div>`;
+    box.innerHTML = `<div class="th-top"><span class="ttl">${IC("chat")}<span>${esc(targetText(openTh.draft))}</span></span><button type="button" class="cm-ib" data-act="close" aria-label="閉じる" title="閉じる（Esc）">${IC("close")}</button></div>
+      <div class="th-hint">新しいコメント</div>${composer("コメントを書く", "post", canComment)}`;
   } else {
     const rid = openTh.id, r = CM.list.get(rid);
     if (!r) { openTh = null; box.hidden = true; return; }
-    const reps = repliesOf(rid);
-    box.innerHTML = `<div class="th-top"><span class="ttl">${esc(targetText(r.anchor))}</span>${canComment ? `<button type="button" class="cm-lnk" data-act="resolve" title="${r.resolved ? "未解決に戻す" : "解決済みにする"}">${r.resolved ? "↺ 未解決に戻す" : "✓ 解決"}</button>` : ""}<button type="button" class="cm-lnk" data-act="close" aria-label="閉じる">✕</button></div>
-      ${r.resolved ? `<div class="th-res">${esc(nameOf(r.resolvedBy || ""))} が解決済みにしました</div>` : ""}
+    const reps = repliesOf(rid), armT = delArm === "thread:" + rid, owner = canComment && me && r.author === me.id;
+    box.innerHTML = `<div class="th-top"><span class="ttl">${IC("chat")}<span>${esc(targetText(r.anchor))}</span></span>
+        ${canComment ? `<button type="button" class="cm-pill${r.resolved ? "" : " ok"}" data-act="resolve" title="${r.resolved ? "未解決に戻す" : "解決済みにする"}">${r.resolved ? IC("reopen") + "未解決に戻す" : IC("resolve") + "解決"}</button>` : ""}
+        ${owner ? `<button type="button" class="cm-ib danger" data-act="delthread" aria-label="やりとりを消す" title="やりとりを消す（返信もふくめて全部）">${IC("trash")}</button>` : ""}
+        <button type="button" class="cm-ib" data-act="close" aria-label="閉じる" title="閉じる（Esc）">${IC("close")}</button></div>
+      ${armT ? `<div class="cm-confirm top" role="alert"><span>${reps.length ? `返信 ${reps.length} 件もふくめて、` : ""}このやりとりを全部消しますか？</span><span class="btns"><button type="button" class="btn small" data-act="delthread-cancel">やめる</button><button type="button" class="btn small danger-fill" data-act="delthread-ok">${IC("trash")}全部消す</button></span></div>` : ""}
+      ${r.resolved ? `<div class="th-res">${IC("resolve")}${esc(nameOf(r.resolvedBy || ""))} が解決済みにしました</div>` : ""}
       <div class="th-body">${msgHtml(rid, r, true)}${reps.map(([id, c]) => msgHtml(id, c, false)).join("")}</div>
-      <div class="th-new"><textarea id="th-text" placeholder="返信する（⌘＋Enter で送る）" aria-label="返信"${canComment ? "" : " disabled"}></textarea><div class="bar"><span class="sub"></span><button class="btn small primary" type="button" data-act="reply"${canComment ? "" : " disabled"}>返信</button></div></div>`;
+      ${composer("返信する", "reply", canComment)}`;
     resolveProfiles([r.author, r.resolvedBy, ...reps.map(([, c]) => c.author), ...[...CM.reacts.values()].filter((x) => x.comment === rid || reps.some(([id]) => id === x.comment)).map((x) => x.by)]);
   }
   box.hidden = false;
@@ -199,15 +216,34 @@ $("thread").addEventListener("click", async (ev) => {
   if (act === "edit") { openTh.edit = cid; renderThread(); setTimeout(() => { const t = $("th-edit"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 10); return; }
   if (act === "cancel-edit") { delete openTh.edit; return renderThread(); }
   if (act === "save-edit") { const c = CM.list.get(cid), t = $("th-edit").value.trim(); delete openTh.edit; if (!c || !t) return renderThread(); return putCm(cid, { ...c, text: t.slice(0, 5000), edited: new Date().toISOString() }); }
-  if (act === "del") {
-    if (delArm !== cid) { delArm = cid; return renderThread(); }
+  // 絵文字も消す（Cloudflare 版は自分の絵文字しか消せないので、自分の分だけ）
+  const dropRx = (ids) => { for (const [x, r] of [...CM.reacts]) if (ids.includes(r.comment) && (!window.erProfile || (me && r.by === me.id))) putRx(x, null); };
+  if (act === "del") { delArm = cid; emoOpen = null; return renderThread(); } // 消すかを確かめる欄を出す
+  if (act === "del-cancel" || act === "delthread-cancel") { delArm = null; return renderThread(); }
+  if (act === "del-ok") {
+    // 1件だけ消す。最初の書き込みに返信があれば、「消されました」にして返信は残す
     delArm = null;
     const c = CM.list.get(cid); if (!c) return;
-    const ids = c.thread ? [cid] : [cid, ...repliesOf(cid).map(([id]) => id)];
-    if (!c.thread) openTh = null;
-    for (const [rid, r] of [...CM.reacts]) if (ids.includes(r.comment)) putRx(rid, null);
-    for (const id of ids.slice(1)) putCm(id, null);
+    dropRx([cid]);
+    if (c.thread) {
+      await putCm(cid, null);
+      const root = CM.list.get(c.thread);
+      if (root && root.removed && !hasReplies(c.thread)) { openTh = null; if (me && root.author === me.id) return putCm(c.thread, null); redrawCollab(); } // 返信がなくなったら片付ける
+      return;
+    }
+    if (hasReplies(cid)) { const d = { ...c, text: "", removed: true, removedAt: new Date().toISOString() }; delete d.edited; return putCm(cid, d); }
+    openTh = null;
     return putCm(cid, null);
+  }
+  if (act === "delthread") { if (openTh && openTh.id) { delArm = "thread:" + openTh.id; renderThread(); } return; }
+  if (act === "delthread-ok") {
+    // やりとりごと消す（最初に書いた人だけ）
+    const rid = openTh && openTh.id, r = rid && CM.list.get(rid); if (!r || !me || r.author !== me.id) return;
+    delArm = null;
+    const ids = [rid, ...repliesOf(rid).map(([id]) => id)];
+    openTh = null; dropRx(ids);
+    for (const id of ids.slice(1)) putCm(id, null);
+    return putCm(rid, null);
   }
 });
 $("pins").addEventListener("click", (ev) => {
@@ -286,6 +322,7 @@ svg.addEventListener("pointerdown", (ev) => {
   setTimeout(() => { const t = $("th-text"); if (t) t.focus(); }, 20);
 }, true);
 document.addEventListener("keydown", (ev) => {
+  if (window.__view && typeof APP_VIEW !== "undefined" && window.__view !== APP_VIEW) return; // 1つのページに ER図とフローチャートがあるとき、表に出ていない方は反応しない
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
   if (ev.key === "Escape" && (openTh || cmMode)) {
     if (typing && !$("thread").contains(document.activeElement)) return;
@@ -301,7 +338,7 @@ const openCount = () => rootsAll().filter(([, c]) => !c.resolved).length;
 // 一覧の1行＝1つの書き込み（最初の書き込みも返信も）。解決済みかどうかは、そのやりとりで決まる
 function cmRows() {
   const rows = [];
-  for (const [id, c] of CM.list) { const rid = c.thread || id, root = CM.list.get(rid); if (root && root.anchor) rows.push({ id, c, rid, root }); }
+  for (const [id, c] of CM.list) { if (c.removed) continue; const rid = c.thread || id, root = CM.list.get(rid); if (root && root.anchor) rows.push({ id, c, rid, root }); }
   return rows;
 }
 const cmStatusOk = (row) => (cmFilter === "open" ? !row.root.resolved : cmFilter === "done" ? !!row.root.resolved : true);
@@ -326,7 +363,7 @@ function commentItemsHtml() {
     const rx = reactsOf(id).reduce((n, by) => n + by.length, 0);
     return `<li><button type="button" class="cm-item${root.resolved ? " resolved" : ""}${openTh && openTh.hl === id ? " cur" : ""}" data-gocm="${esc(id)}"><img alt="" src="${esc(faceOf(c.author))}"><span class="b">
       <span class="h"><b>${markText(nameOf(c.author), q)}</b>・${esc(when(c.at))}${c.edited ? "・編集済み" : ""}${rx ? `・絵文字 ${rx}` : ""}</span>
-      ${c.thread ? `<span class="re">↳ ${esc(nameOf(root.author))}「${esc(root.text.slice(0, 24))}${root.text.length > 24 ? "…" : ""}」への返信</span>` : ""}
+      ${c.thread ? `<span class="re">↳ ${root.removed ? "消されたコメントへの返信" : `${esc(nameOf(root.author))}「${esc(root.text.slice(0, 24))}${root.text.length > 24 ? "…" : ""}」への返信`}</span>` : ""}
       <span class="t">${markText(c.text, q)}</span>
       <span class="tg">${markText(targetText(root.anchor), q)}${root.resolved ? "・解決済み" : ""}</span>
     </span></button></li>`;
@@ -355,7 +392,7 @@ function peersNow() { try { return roomNs ? roomNs.peers() : []; } catch (_) { r
 const peerId = (p) => p.by || (p.presence && typeof p.presence.u === "string" ? p.presence.u : null);
 function renderCursors() {
   const box = $("cursors"); if (!box) return;
-  const ps = peersNow().filter((p) => p.kind === "viewer" && !p.isMe && p.presence && Array.isArray(p.presence.c) && num(p.presence.c[0]) && num(p.presence.c[1]));
+  const ps = peersNow().filter((p) => p.kind === "viewer" && !p.isMe && p.presence && Array.isArray(p.presence.c) && num(p.presence.c[0]) && num(p.presence.c[1]) && (p.presence.v || "") === (window.__viewKey || "") && (!window.__view || typeof APP_VIEW === "undefined" || window.__view === APP_VIEW));
   const have = new Set();
   for (const p of ps) {
     have.add(p.peer);
@@ -394,7 +431,7 @@ let lastSent = 0;
 stage.addEventListener("pointermove", (ev) => {
   if (!roomNs) return;
   const [x, y] = toWorld(ev);
-  roomNs.presence({ c: [Math.round(x), Math.round(y)], u: me && me.id ? me.id : null }).catch(() => {});
+  roomNs.presence({ c: [Math.round(x), Math.round(y)], u: me && me.id ? me.id : null, ...(window.__viewKey ? { v: window.__viewKey } : {}) }).catch(() => {});
 });
 stage.addEventListener("pointerleave", () => { if (roomNs) roomNs.presence({ c: null }).catch(() => {}); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && roomNs) roomNs.presence({ c: null }).catch(() => {}); });

@@ -43,7 +43,7 @@
   function textWidth(s, size = 13.5, weight = 500) {
     try {
       if (!ctx && typeof document !== "undefined") ctx = document.createElement("canvas").getContext("2d");
-      if (ctx) { ctx.font = `${weight} ${size}px "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif`; return ctx.measureText(s).width; }
+      if (ctx) { ctx.font = `${weight} ${size}px "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif`; return ctx.measureText(s).width; }
     } catch (_) {}
     let w = 0; for (const ch of String(s)) w += /[\u0000-ÿ]/.test(ch) ? size * 0.56 : size; return w;
   }
@@ -418,5 +418,38 @@
     return out.join("\n") + "\n";
   }
 
-  root.FlowKit = { THEMES, SHAPES, SHAPE_KEYS, textWidth, wrap, innerBox, fitSize, LINE_H, parseMermaid, arrange, layout, toMermaid };
+  // ---- 付箋の色（付箋ボード・フローチャートの付箋で使う。色の名前は THEMES と同じ） ----
+  const STICKY = {
+    yellow: { fill: "#fff3a8", ink: "#4d3d00" }, orange: { fill: "#ffd9b0", ink: "#6b3500" }, red: { fill: "#ffd0dc", ink: "#7a1730" },
+    purple: { fill: "#e5d8ff", ink: "#3f2481" }, blue: { fill: "#d3e6ff", ink: "#173f7a" }, green: { fill: "#cdf1d7", ink: "#0f5530" },
+    teal: { fill: "#c7eeee", ink: "#0b4f50" }, gray: { fill: "#e9e9e4", ink: "#33332f" }, white: { fill: "#ffffff", ink: "#1a1a1a" },
+  };
+
+  // ---- 付箋ボードのテンプレート（縦のレーン、または4つの箱） ----
+  const TEMPLATES = {
+    kpt:    { name: "KPT", desc: "続けること・困ったこと・次に試すこと", lanes: [["Keep（続けること）", "green"], ["Problem（困ったこと）", "red"], ["Try（次に試すこと）", "blue"]] },
+    retro:  { name: "ふりかえり", desc: "よかったこと・もやもや・次にやること", lanes: [["よかったこと", "green"], ["もやもや・困ったこと", "orange"], ["次にやること", "blue"]] },
+    fourl:  { name: "4L", desc: "よかった・学んだ・足りなかった・ほしかった", lanes: [["Liked（よかった）", "green"], ["Learned（学んだ）", "blue"], ["Lacked（足りなかった）", "orange"], ["Longed for（ほしかった）", "purple"]] },
+    ssc:    { name: "Start / Stop / Continue", desc: "始めること・やめること・続けること", lanes: [["Start（始める）", "blue"], ["Stop（やめる）", "red"], ["Continue（続ける）", "green"]] },
+    idea:   { name: "アイデア出し", desc: "問い・アイデア・まとめ", lanes: [["問い・テーマ", "purple"], ["アイデア", "yellow"], ["まとめ・次の一歩", "green"]] },
+    matrix: { name: "優先度（急ぎ×大事）", desc: "4つの箱に付箋を分ける", grid: [["すぐやる（急ぎ・大事）", "red"], ["計画してやる（大事）", "blue"], ["短く済ませる・任せる（急ぎ）", "orange"], ["やらない", "gray"]] },
+  };
+  // テンプレートの枠を作る（x, y が左上）。戻り値は { 枠の id: 枠の中身 }
+  function template(key, x0 = 0, y0 = 0, idFor) {
+    const t = TEMPLATES[key]; if (!t) return {};
+    const id = idFor || ((p) => p + Math.random().toString(36).slice(2, 9));
+    const out = {};
+    if (t.lanes) t.lanes.forEach(([label, color], i) => { out[id("f")] = { kind: "lane", dir: "v", label, color, x: x0 + i * 400, y: y0, w: 400, h: 720 }; });
+    if (t.grid) t.grid.forEach(([label, color], i) => { out[id("f")] = { kind: "group", label, color, x: x0 + (i % 2) * 520, y: y0 + Math.floor(i / 2) * 400, w: 480, h: 360 }; });
+    return out;
+  }
+
+  // ---- 画面遷移図：Mermaid の四角（処理）を画面にする／画面ID を上から・左から振る（from 番から） ----
+  function asScreens(g) { for (const n of g.nodes) if (n.shape === "process" || n.shape === "subprocess") n.shape = "screen"; return g; }
+  function codeScreens(nodes, from = 1, pre = "S") {
+    Object.values(nodes).filter((n) => n.shape === "screen" && !n.code).sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x).forEach((n, i) => (n.code = pre + "-" + String(from + i).padStart(2, "0")));
+    return nodes;
+  }
+
+  root.FlowKit = { THEMES, SHAPES, SHAPE_KEYS, STICKY, TEMPLATES, template, asScreens, codeScreens, textWidth, wrap, innerBox, fitSize, LINE_H, parseMermaid, arrange, layout, toMermaid };
 })(typeof window !== "undefined" ? window : globalThis);

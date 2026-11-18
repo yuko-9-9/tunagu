@@ -5,7 +5,7 @@ function applyView() {
   stage.style.backgroundSize = `${g}px ${g}px`;
   stage.style.backgroundPosition = `${view.x % g}px ${view.y % g}px`;
   $("zv").textContent = Math.round(view.k * 100) + "%";
-  placeCollab(); placeEditor();
+  placeCollab(); placeEditor(); placeStk();
 }
 function fitTo(b, pad = 60, maxK = 1) {
   const r = stage.getBoundingClientRect();
@@ -99,15 +99,24 @@ function freeSpot(x, y, w, h, stepX, stepY) {
   return [x, y];
 }
 const snap = (v) => Math.round(v / SNAP) * SNAP;
+// 画面ID の次の番号（S-01, S-02 …。前の画面ID の頭の文字を引きつぐ）
+function nextCode(more = []) {
+  let pre = "S", max = 0;
+  for (const c of [...[...S.nodes.values()].map((n) => n.code), ...more]) { const m = String(c || "").match(/^([A-Za-z]*)[-_]?(\d+)$/); if (m) { if (m[1]) pre = m[1]; max = Math.max(max, +m[2]); } }
+  return pre + "-" + String(max + 1).padStart(2, "0");
+}
+const SP = { w: 140, h: 240 }; // スマホの画面の大きさ
 function makeNode(shape, cx, cy, extra = {}) {
-  const sh = SHAPES[shape] || SHAPES.process;
-  const d = { shape, text: extra.text ?? "", x: snap(cx - sh.w / 2), y: snap(cy - sh.h / 2), w: sh.w, h: sh.h, color: sh.color, ...extra };
-  if (shape === "sticky" && !extra.text) d.text = "";
+  const sh = SHAPES[shape] || SHAPES.process, sp = shape === "screen" && extra.dev === "sp";
+  const w = sp ? SP.w : sh.w, h = sp ? SP.h : sh.h;
+  const d = { shape, text: "", x: snap(cx - w / 2), y: snap(cy - h / 2), w, h, color: sh.color, ...extra };
+  if (!d.by && me && me.id) d.by = me.id; // 書いた人（付箋ボードで顔を出す）
+  if (shape === "screen" && isScreen() && !d.code) d.code = nextCode();
   return d;
 }
-function addShapeAt(shape, cx, cy, edit = true) {
+function addShapeAt(shape, cx, cy, edit = true, extra = {}) {
   if (!canWrite) return;
-  const id = uid("n"); let d = makeNode(shape, cx, cy);
+  const id = uid("n"); let d = makeNode(shape, cx, cy, extra);
   const [x, y] = freeSpot(d.x, d.y, d.w, d.h, 24, 24); d.x = x; d.y = y;
   apply([putN(id, d)]);
   setSel(["n:" + id]);
@@ -117,8 +126,10 @@ function addShapeAt(shape, cx, cy, edit = true) {
 // 選んだ図形の隣に、つながった次の図形を足す
 function addNext(fromId, side) {
   const A = T(fromId); if (!A || !canWrite) return;
-  const shape = ["process", "subprocess", "data", "document", "screen", "database", "delay", "prepare"].includes(A.shape) ? (A.shape === "database" || A.shape === "screen" || A.shape === "document" ? "process" : A.shape) : "process";
-  const sh = SHAPES[shape], gap = side === "T" || side === "B" ? 64 : 80;
+  let shape = ["process", "subprocess", "data", "document", "screen", "database", "delay", "prepare"].includes(A.shape) ? (A.shape === "database" || A.shape === "screen" || A.shape === "document" ? "process" : A.shape) : "process";
+  if (isScreen() && ["screen", "terminal", "decision"].includes(A.shape)) shape = "screen"; // 画面遷移図：画面の次は画面
+  const base = makeNode(shape, 0, 0, shape === A.shape ? { color: A.color, ...(A.dev ? { dev: A.dev } : {}) } : {});
+  const sh = { w: base.w, h: base.h }, gap = side === "T" || side === "B" ? 64 : 80;
   let x, y;
   if (side === "B") { x = A.x + A.w / 2 - sh.w / 2; y = A.y + A.h + gap; }
   else if (side === "T") { x = A.x + A.w / 2 - sh.w / 2; y = A.y - gap - sh.h; }
@@ -130,9 +141,25 @@ function addNext(fromId, side) {
   const nid = uid("n"), lid = uid("l");
   const link = { a: { t: fromId, s: side }, b: { t: nid, s: OPP[side] }, arrow: "end" };
   if (A.shape === "decision") { const outs = [...S.links.values()].filter((l) => l.a.t === fromId).length; if (outs === 0) link.label = "はい"; else if (outs === 1) link.label = "いいえ"; }
-  apply([putN(nid, { shape, text: "", x, y, w: sh.w, h: sh.h, color: shape === A.shape ? A.color : sh.color }), putL(lid, link)]);
+  apply([putN(nid, { ...base, x, y }), putL(lid, link)]);
   setSel(["n:" + nid]);
   setTimeout(() => startEdit("n", nid), 30);
+}
+// 付箋ボード：となり（右か下）に、同じ色・同じ大きさの付箋を足す（矢印ではつながない）
+function addBeside(fromId, side) {
+  const A = T(fromId); if (!A || !canWrite) return;
+  const gap = 20;
+  let x = side === "R" ? A.x + A.w + gap : A.x, y = side === "B" ? A.y + A.h + gap : A.y;
+  [x, y] = freeSpot(x, y, A.w, A.h, side === "R" ? A.w + gap : 0, side === "B" ? A.h + gap : 0);
+  const nid = uid("n"), d = makeNode("sticky", 0, 0, { color: A.color || "yellow" });
+  apply([putN(nid, { ...d, x, y, w: A.w, h: A.h, ...(A.fs ? { fs: A.fs } : {}) })]);
+  setSel(["n:" + nid]);
+  setTimeout(() => startEdit("n", nid), 30);
+}
+// Tab で次を足す：付箋ボードの付箋は となり（Tab で右・⇧Tab で下）、それ以外はつながった次の図形（Tab で下・⇧Tab で右）
+function nextFrom(id, shift) {
+  const n = S.nodes.get(id); if (!n) return;
+  if (stickyFirst() && n.shape === "sticky") addBeside(id, shift ? "B" : "R"); else addNext(id, shift ? "R" : "B");
 }
 function addFrame(kind) {
   if (!canWrite) return;
@@ -158,14 +185,15 @@ function addFrame(kind) {
 }
 
 /* ---------- パレット ---------- */
-// パレット・右の欄の小さな形：本物と同じ形を、小さく縮めて描く
-function miniShape(shape, color) {
+// パレット・右の欄の小さな形：本物と同じ形を、小さく縮めて描く（dev が sp ならスマホの画面）
+function miniShape(shape, color, dev) {
   if (shape === "text") return `<svg viewBox="0 0 34 26" aria-hidden="true"><text x="17" y="17.5" text-anchor="middle" font-size="13" font-weight="700" fill="#3b3b37">Aa</text></svg>`;
-  const sh = SHAPES[shape], th = shape === "sticky" ? { fill: STICKY.fill, stroke: "#d7b93a", soft: "#f3e17a", ink: STICKY.ink } : themeOf(color || sh.color);
-  const w = shape === "circle" ? 64 : shape === "decision" ? 150 : 150, h = shape === "circle" ? 64 : shape === "decision" ? 96 : shape === "screen" || shape === "sticky" ? 104 : shape === "database" ? 92 : 70;
+  const sh = SHAPES[shape], th = shape === "sticky" ? { ...stickyTheme(color), stroke: "#d7b93a" } : themeOf(color || sh.color);
+  const sp = shape === "screen" && dev === "sp";
+  const w = sp ? 66 : shape === "circle" ? 64 : shape === "decision" ? 150 : 150, h = sp ? 110 : shape === "circle" ? 64 : shape === "decision" ? 96 : shape === "screen" || shape === "sticky" ? 104 : shape === "database" ? 92 : 70;
   const g = document.createElementNS(NS, "g");
-  el("path", { d: shapePath(shape, w, h), fill: th.fill, stroke: shape === "sticky" ? "none" : th.stroke, "stroke-width": 1.5, "stroke-linejoin": "round" }, g);
-  shapeExtras(g, shape, w, h, th);
+  el("path", { d: shapePath(shape, w, h, sp ? "sp" : null), fill: th.fill, stroke: shape === "sticky" ? "none" : th.stroke, "stroke-width": 1.5, "stroke-linejoin": "round" }, g);
+  shapeExtras(g, shape, w, h, th, sp ? { dev: "sp" } : null);
   g.querySelectorAll("path, circle").forEach((n) => n.setAttribute("vector-effect", "non-scaling-stroke"));
   if (shape === "screen") g.querySelectorAll("circle").forEach((c) => c.setAttribute("r", 4));
   return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${g.innerHTML}</svg>`;
@@ -173,17 +201,30 @@ function miniShape(shape, color) {
 const LANE_ICON = { lane: `<svg viewBox="0 0 34 26" aria-hidden="true"><rect x="1" y="2" width="32" height="22" rx="2" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.2"/><rect x="1" y="2" width="7" height="22" fill="#d3e2ff"/><path d="M1 13h32" stroke="#4a78e0" stroke-width="1.2"/><rect x="1" y="13" width="7" height="11" fill="#c8ecd9"/></svg>`,
   vlane: `<svg viewBox="0 0 34 26" aria-hidden="true"><rect x="2" y="1" width="30" height="24" rx="2" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.2"/><rect x="2" y="1" width="30" height="6" fill="#d3e2ff"/><path d="M17 1v24" stroke="#4a78e0" stroke-width="1.2"/></svg>`,
   group: `<svg viewBox="0 0 34 26" aria-hidden="true"><rect x="2" y="4" width="30" height="20" rx="5" fill="#f1f1ee" stroke="#7b7b74" stroke-width="1.2" stroke-dasharray="3 2"/><rect x="5" y="1.5" width="13" height="5" rx="2.5" fill="#e0e0da"/></svg>` };
-const PALETTE = [["基本", ["terminal", "process", "decision", "data", "document", "database", "subprocess", "screen", "delay", "prepare", "circle"]], ["メモ", ["sticky", "text"]], ["区切り", ["lane", "vlane", "group"]]];
+// 図の種類ごとのパレット。"形:色"（付箋の色）・"screen:sp"（スマホの画面）のようにも書ける
+const PALETTES = {
+  flow: [["基本", ["terminal", "process", "decision", "data", "document", "database", "subprocess", "screen", "delay", "prepare", "circle"]], ["付箋・メモ", ["sticky:yellow", "sticky:red", "sticky:blue", "text"]], ["区切り", ["lane", "vlane", "group"]]],
+  board: [["付箋", ["sticky:yellow", "sticky:orange", "sticky:red", "sticky:purple", "sticky:blue", "sticky:green"]], ["こい色・蛍光", ["sticky:crimson", "sticky:navy", "sticky:ink", "sticky:nyellow", "sticky:ngreen", "sticky:npink"]], ["メモ", ["text", "circle"]], ["区切り", ["vlane", "lane", "group"]]],
+  free: [["付箋", ["sticky:yellow", "sticky:red", "sticky:blue", "sticky:nyellow"]], ["図形", ["process", "decision", "terminal", "circle", "database", "document"]], ["画面", ["screen", "screen:sp"]], ["メモ・区切り", ["text", "group", "vlane", "lane"]]],
+  screen: [["画面", ["screen", "screen:sp"]], ["動き", ["terminal", "process", "decision", "circle"]], ["付箋・メモ", ["sticky:yellow", "sticky:red", "sticky:blue", "text"]], ["区切り", ["group", "vlane", "lane"]]],
+};
 const FRAME_LABEL = { lane: "レーン（横）", vlane: "レーン（縦）", group: "グループ（点線の囲み）" };
+function palInfo(key) {
+  const [k, v] = String(key).split(":");
+  if (!SHAPES[k]) return { frame: k, label: FRAME_LABEL[k] || k };
+  const extra = k === "screen" ? (v ? { dev: v } : {}) : v ? { color: v } : {};
+  const label = k === "sticky" && v ? `付箋（${STICKY_NAME[v] || v}）` : k === "screen" && (v === "sp" || isScreen()) ? (v === "sp" ? "画面（スマホ）" : "画面（パソコン）") : SHAPES[k].label;
+  return { shape: k, extra, label };
+}
 function renderPalette() {
-  $("palette").innerHTML = PALETTE.map(([h, keys]) => `<div class="ph">${h}</div>` + keys.map((k) => `<button type="button" data-pal="${k}" aria-label="${esc(SHAPES[k] ? SHAPES[k].label : FRAME_LABEL[k])}">${SHAPES[k] ? miniShape(k) : LANE_ICON[k]}</button>`).join("")).join("");
+  $("palette").innerHTML = (PALETTES[kind()] || PALETTES.flow).map(([h, keys]) => `<div class="ph">${h}</div>` + keys.map((key) => { const pi = palInfo(key); return `<button type="button" data-pal="${key}" aria-label="${esc(pi.label)}">${pi.shape ? miniShape(pi.shape, pi.extra.color, pi.extra.dev) : LANE_ICON[pi.frame]}</button>`; }).join("")).join("");
 }
 renderPalette();
 const tip = $("tip");
 $("palette").addEventListener("pointerover", (ev) => {
   const b = ev.target.closest("[data-pal]"); if (!b) { tip.hidden = true; return; }
-  const k = b.dataset.pal, r = b.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-  tip.innerHTML = esc(SHAPES[k] ? SHAPES[k].label : FRAME_LABEL[k]) + (SHAPES[k] ? "<kbd>クリック・ドラッグで置く</kbd>" : "");
+  const pi = palInfo(b.dataset.pal), r = b.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+  tip.innerHTML = esc(pi.label) + (pi.shape ? "<kbd>クリック・ドラッグで置く</kbd>" : "");
   tip.style.left = r.right - sr.left + 8 + "px"; tip.style.top = r.top - sr.top + r.height / 2 + "px"; tip.hidden = false;
 });
 $("palette").addEventListener("pointerleave", () => (tip.hidden = true));
@@ -197,16 +238,17 @@ $("palette").addEventListener("pointermove", (ev) => {
   if (!drag || drag.kind !== "place") return;
   if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return;
   drag.moved = true; tip.hidden = true; stage.classList.add("placing");
-  const [wx, wy] = toWorld(ev), sh = SHAPES[drag.what];
+  const [wx, wy] = toWorld(ev), pi = palInfo(drag.what);
   gU.textContent = "";
-  if (sh) { const g = el("g", { transform: `translate(${snap(wx - sh.w / 2)},${snap(wy - sh.h / 2)})`, opacity: 0.55, "pointer-events": "none" }, gU); el("path", { d: shapePath(drag.what, sh.w, sh.h), fill: themeOf(sh.color).fill, stroke: themeOf(sh.color).stroke, "stroke-width": 1.6, "stroke-dasharray": "5 4" }, g); }
+  if (pi.shape) { const nd = makeNode(pi.shape, wx, wy, pi.extra), th = pi.shape === "sticky" ? stickyTheme(nd.color) : themeOf(nd.color); const g = el("g", { transform: `translate(${nd.x},${nd.y})`, opacity: 0.55, "pointer-events": "none" }, gU); el("path", { d: shapePath(pi.shape, nd.w, nd.h, nd.dev), fill: th.fill, stroke: th.stroke, "stroke-width": 1.6, "stroke-dasharray": "5 4" }, g); }
 });
 $("palette").addEventListener("pointerup", (ev) => {
   if (!drag || drag.kind !== "place") return;
   const d = drag; drag = null; stage.classList.remove("placing");
-  const r = svg.getBoundingClientRect(), over = ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom && !$("palette").contains(document.elementFromPoint(ev.clientX, ev.clientY));
-  if (SHAPES[d.what]) { if (d.moved && over) { const [wx, wy] = toWorld(ev); addShapeAt(d.what, wx, wy); } else if (!d.moved) { const [cx, cy] = viewCenter(); addShapeAt(d.what, cx, cy); } else requestRender(); }
-  else if (!d.moved || over) addFrame(d.what);
+  const r = svg.getBoundingClientRect(), over = ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom && !$("palette").contains(ROOT.elementFromPoint(ev.clientX, ev.clientY));
+  const pi = palInfo(d.what);
+  if (pi.shape) { if (d.moved && over) { const [wx, wy] = toWorld(ev); addShapeAt(pi.shape, wx, wy, true, pi.extra); } else if (!d.moved) { const [cx, cy] = viewCenter(); addShapeAt(pi.shape, cx, cy, true, pi.extra); } else requestRender(); }
+  else if (!d.moved || over) addFrame(pi.frame);
   else requestRender();
 });
 
@@ -227,7 +269,7 @@ function placeEditor() {
   if (editing.kind === "n") {
     const n = curNode(editing.id); if (!n) return cancelEdit();
     fs = n.fs || 13.5; wt = n.bold || n.shape === "terminal" ? 700 : 500;
-    const ib = FK.innerBox(n.shape, n.w, n.h, !!(n.icon && ICONS[n.icon]) && !["decision", "circle"].includes(n.shape));
+    const ib = boxOf(n, !!(n.icon && ICONS[n.icon]) && !["decision", "circle"].includes(n.shape));
     x = n.x + ib.x; y = n.y + ib.y; w = ib.w; h = ib.h;
   } else if (editing.kind === "l") {
     const pts = lastRoutes.get(editing.id); if (!pts) return cancelEdit();
@@ -241,11 +283,15 @@ function placeEditor() {
   ted.style.left = sx(x) + "px"; ted.style.top = sy(y) + "px"; ted.style.width = w * k + "px"; ted.style.height = Math.max(h, lh * lines + 4) * k + "px";
   ted.style.fontSize = fs * k + "px"; ted.style.fontWeight = wt; ted.style.textAlign = align;
   ted.style.paddingTop = Math.max(0, (h - lh * lines) / 2) * k + "px";
+  // 付箋は、付箋の色のまま直接書く
+  const sn = editing.kind === "n" ? S.nodes.get(editing.id) : null, sc = sn && sn.shape === "sticky" ? STICKY_C[sn.color] || STICKY : null;
+  ted.style.background = sc ? sc.fill : ""; ted.style.color = sc ? UI.inkOf(sn.color, sn.ink) : "";
+  placeStk();
 }
 function commitEdit() {
   if (!editing) return;
   const e = editing, v = ted.value.replace(/\s+$/, "");
-  editing = null; ted.hidden = true; if (document.activeElement === ted) ted.blur(); // 隠したあとも文字の欄にいると、キーの操作が効かない
+  editing = null; ted.hidden = true; if (ROOT.activeElement === ted) ted.blur(); // 隠したあとも文字の欄にいると、キーの操作が効かない
   if (v !== e.orig) {
     if (e.kind === "n") { const n = S.nodes.get(e.id); if (n) { const sz = FK.fitSize(n.shape, v, n.w, n.h, { fs: n.fs, icon: n.icon }); apply([putN(e.id, { ...n, text: v, h: Math.max(n.h, sz.h) })]); } }
     else if (e.kind === "l") { const l = S.links.get(e.id); if (l) { const d = { ...l }; if (v) d.label = v; else delete d.label; apply([putL(e.id, d)]); } }
@@ -253,20 +299,23 @@ function commitEdit() {
   }
   requestRender(); renderPanel(true);
 }
-function cancelEdit() { editing = null; ted.hidden = true; if (document.activeElement === ted) ted.blur(); requestRender(); }
+function cancelEdit() { editing = null; ted.hidden = true; if (ROOT.activeElement === ted) ted.blur(); requestRender(); }
 ted.addEventListener("input", placeEditor);
 ted.addEventListener("keydown", (ev) => {
   ev.stopPropagation();
   if (ev.key === "Escape" || ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter")) { ev.preventDefault(); commitEdit(); }
   else if (ev.key === "Enter" && !ev.shiftKey && editing && editing.kind !== "n") { ev.preventDefault(); commitEdit(); }
-  else if (ev.key === "Tab" && editing && editing.kind === "n") { ev.preventDefault(); const id = editing.id; commitEdit(); addNext(id, "B"); }
+  else if (ev.key === "Tab" && editing && editing.kind === "n") { ev.preventDefault(); const id = editing.id; commitEdit(); nextFrom(id, ev.shiftKey); }
 });
-ted.addEventListener("blur", () => setTimeout(() => { if (editing && document.activeElement !== ted) commitEdit(); }, 0));
+ted.addEventListener("blur", () => setTimeout(() => { if (editing && ROOT.activeElement !== ted) commitEdit(); }, 0));
 ted.addEventListener("pointerdown", (ev) => ev.stopPropagation());
 
 /* ---------- 図の上での操作 ---------- */
 function hitInfo(target) {
   const q = (s) => (target && target.closest ? target.closest(s) : null);
+  const vt = q("[data-vote]"); if (vt) return { t: "vote", id: vt.dataset.vote };
+  const ub = q("[data-url]"); if (ub) return { t: "url", id: ub.dataset.url };
+  const rb = q("[data-refgo]"); if (rb) return { t: "refgo", id: rb.dataset.refgo };
   const plus = q("[data-plus]"); if (plus) return { t: "plus", side: plus.dataset.plus };
   const rz = q("[data-resize]"); if (rz) return { t: "resize", id: rz.dataset.rid, corner: rz.dataset.resize };
   const frz = q("[data-fresize]"); if (frz) return { t: "fresize", id: frz.dataset.fresize };
@@ -278,7 +327,7 @@ function hitInfo(target) {
   const fh = q(".frm .head, .frm .border"); if (fh) return { t: "frame", id: fh.closest(".frm").dataset.fid };
   return { t: "bg" };
 }
-const nodeUnder = (cx, cy, except) => { for (const n of document.elementsFromPoint(cx, cy)) { const g = n.closest && n.closest(".node"); if (g && g.dataset.tid !== except && svg.contains(g)) return g.dataset.tid; } return null; };
+const nodeUnder = (cx, cy, except) => { for (const n of ROOT.elementsFromPoint(cx, cy)) { const g = n.closest && n.closest(".node"); if (g && g.dataset.tid !== except && svg.contains(g)) return g.dataset.tid; } return null; };
 function nearestSide(n, wx, wy) {
   let best = "T", bd = Infinity;
   for (const s of SIDES) { const [px, py] = portOf(n, s), d = Math.hypot(px - wx, py - wy); if (d < bd) { bd = d; best = s; } }
@@ -293,6 +342,9 @@ svg.addEventListener("pointerdown", (ev) => {
   if (ev.button === 1 || ev.button === 2 || spaceDown) { if (ev.button === 2) return; startPan(ev); return; }
   if (ev.button !== 0) return;
   const h = hitInfo(ev.target);
+  if (h.t === "vote") { toggleVote(h.id); return; }
+  if (h.t === "url") { openUrl(h.id); return; }
+  if (h.t === "refgo") { const refs = LINKS ? LINKS.clean((S.nodes.get(h.id) || {}).refs) : []; if (refs.length === 1) LINKS.go(refs[0].b, refs[0].t); else setSel(["n:" + h.id]); return; }
   try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
   if (!canWrite && h.t !== "bg" && h.t !== "node" && h.t !== "link" && h.t !== "frame") return;
   if (h.t === "plus") { const one = selOne(); drag = { kind: "plus", side: h.side, id: one && one.slice(2), sx: ev.clientX, sy: ev.clientY }; return; }
@@ -381,7 +433,7 @@ function endDrag(ev) {
   const [wx, wy] = toWorld(ev);
   if (d.kind === "pan") { if (!d.moved && d.clickClears && SEL.size) setSel([]); return; }
   if (d.kind === "box") { renderPanel(true); requestRender(); return; }
-  if (d.kind === "plus") { if (d.id) addNext(d.id, d.side); return; }
+  if (d.kind === "plus") { if (!d.id) return; const pn = S.nodes.get(d.id); if (stickyFirst() && pn && pn.shape === "sticky") addBeside(d.id, d.side); else addNext(d.id, d.side); return; }
   if (d.kind === "move") {
     nodesOver = null;
     if (!d.moved) { if (!(ev.shiftKey || ev.metaKey) && SEL.size > 1) setSel([d.key]); requestRender(); return; }
@@ -398,12 +450,14 @@ function endDrag(ev) {
     if (t && t !== d.from) { const tn = T(t); apply([putL(uid("l"), { a: { t: d.from, s: d.side }, b: { t, s: nearestSide(tn, wx, wy) }, arrow: "end" })]); setSel(["n:" + t]); }
     else if (!t) {
       // 何もない所で離した：そこに新しい図形を足してつなぐ
-      const A = T(d.from), shape = A && A.shape !== "decision" && A.shape !== "terminal" && SHAPES[A.shape] && !["sticky", "text", "circle"].includes(A.shape) ? A.shape : "process";
-      const sh = SHAPES[shape], nid = uid("n"), side = OPP[d.side];
+      const A = T(d.from); let shape = A && A.shape !== "decision" && A.shape !== "terminal" && SHAPES[A.shape] && !["sticky", "text", "circle"].includes(A.shape) ? A.shape : "process";
+      if (stickyFirst() && A && A.shape === "sticky") shape = "sticky";
+      if (isScreen() && A && ["screen", "terminal", "decision"].includes(A.shape)) shape = "screen";
+      const sh = shape === "screen" && A.dev === "sp" && A.shape === "screen" ? SP : SHAPES[shape], nid = uid("n"), side = OPP[d.side];
       let cx = wx, cy = wy; const v = DIRV[side]; cx -= (v[0] * sh.w) / 2; cy -= (v[1] * sh.h) / 2;
       const link = { a: { t: d.from, s: d.side }, b: { t: nid, s: side }, arrow: "end" };
       if (A && A.shape === "decision") { const outs = [...S.links.values()].filter((l) => l.a.t === d.from).length; if (outs === 0) link.label = "はい"; else if (outs === 1) link.label = "いいえ"; }
-      apply([putN(nid, makeNode(shape, cx, cy, shape === A.shape ? { color: A.color } : {})), putL(uid("l"), link)]);
+      apply([putN(nid, makeNode(shape, cx, cy, shape === A.shape ? { color: A.color, ...(A.dev ? { dev: A.dev } : {}) } : {})), putL(uid("l"), link)]);
       setSel(["n:" + nid]); setTimeout(() => startEdit("n", nid), 30);
     } else requestRender();
     return;
@@ -445,11 +499,11 @@ function growFrames(changes) {
 svg.addEventListener("dblclick", (ev) => {
   if (!canWrite) return;
   // 1回目のクリックで選ぶと描き直すので、ev.target は消えていることがある → 今その場所にあるもので決める
-  const h = hitInfo(document.elementFromPoint(ev.clientX, ev.clientY));
+  const h = hitInfo(ROOT.elementFromPoint(ev.clientX, ev.clientY));
   if (h.t === "node") return startEdit("n", h.id);
   if (h.t === "link") { setSel(["l:" + h.id]); return startEdit("l", h.id); }
   if (h.t === "frame") { setSel(["f:" + h.id]); return startEdit("f", h.id); }
-  if (h.t === "bg") { const [wx, wy] = toWorld(ev); addShapeAt("process", wx, wy); }
+  if (h.t === "bg") { const [wx, wy] = toWorld(ev); addShapeAt(KINDS[kind()].dbl, wx, wy); }
 });
 svg.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
@@ -472,7 +526,13 @@ function copySel(cut) {
 function paste() {
   if (!CLIP || !canWrite) return;
   pasteN++; const off = 32 * pasteN, map = new Map(), ch = [], keys = [];
-  for (const [id, n] of CLIP.nodes) { const nid = uid("n"); map.set(id, nid); ch.push(putN(nid, { ...n, x: n.x + off, y: n.y + off })); keys.push("n:" + nid); }
+  const codes = [];
+  for (const [id, n] of CLIP.nodes) {
+    const nid = uid("n"), d = { ...n, x: n.x + off, y: n.y + off };
+    if (me && me.id) d.by = me.id; // 貼った人が書いた付箋になる
+    if (d.code && isScreen()) { d.code = nextCode(codes); codes.push(d.code); } // 画面ID は重ならないように振り直す
+    map.set(id, nid); ch.push(putN(nid, d)); keys.push("n:" + nid);
+  }
   for (const [, l] of CLIP.links) ch.push(putL(uid("l"), { ...l, a: { ...l.a, t: map.get(l.a.t) }, b: { ...l.b, t: map.get(l.b.t) } }));
   for (const [, f] of CLIP.frames) { const fid = uid("f"); ch.push(putF(fid, { ...f, x: f.x + off, y: f.y + off })); keys.push("f:" + fid); }
   apply(ch); setSel(keys);
@@ -483,8 +543,10 @@ function nudgeSel(dx, dy) {
   if (ch.length) apply(ch);
 }
 document.addEventListener("keydown", (ev) => {
-  const tag = document.activeElement && document.activeElement.tagName;
-  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(tag || "") || (document.activeElement && document.activeElement.isContentEditable);
+  if (window.__view && window.__view !== APP_VIEW) return; // 1つのページに ER図とフローチャートがあるとき、表に出ていない方は反応しない
+  const ae = ROOT.activeElement || (ROOT === document ? null : document.activeElement);
+  const tag = ae && ae.tagName;
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(tag || "") || (ae && ae.isContentEditable);
   if (typing) return;
   const mod = ev.metaKey || ev.ctrlKey;
   if (ev.key === " " && !spaceDown) { spaceDown = true; stage.classList.add("panning"); ev.preventDefault(); return; }
@@ -499,14 +561,15 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); deleteSel(); return; }
   if (ev.key === "Escape") { if (SEL.size) setSel([]); return; }
   if (ev.key === "Enter") { const one = selOne(); if (one) { ev.preventDefault(); startEdit(one[0], one.slice(2)); } return; }
-  if (ev.key === "Tab") { const one = selOne(); if (one && one[0] === "n") { ev.preventDefault(); addNext(one.slice(2), ev.shiftKey ? "R" : "B"); } return; }
+  if (ev.key === "Tab") { const one = selOne(); if (one && one[0] === "n") { ev.preventDefault(); nextFrom(one.slice(2), ev.shiftKey); } return; }
+  if ((ev.key === "v" || ev.key === "V") && isBoard()) { const ids = selIds("n").filter((id) => (S.nodes.get(id) || {}).shape === "sticky"); if (ids.length) { ev.preventDefault(); ids.forEach(toggleVote); } return; }
   const ar = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
   if (ar && SEL.size) { ev.preventDefault(); const s = ev.shiftKey ? 16 : 2; nudgeSel(ar[0] * s, ar[1] * s); return; }
   if (ev.key === "+" || ev.key === "=") { $("z-in").click(); return; }
   if (ev.key === "-") { $("z-out").click(); return; }
   if (ev.key === "!" || (ev.shiftKey && ev.code === "Digit1")) { fitAll(); return; }
 });
-document.addEventListener("keyup", (ev) => { if (ev.key === " ") { spaceDown = false; if (!drag || drag.kind !== "pan") stage.classList.remove("panning"); } });
+document.addEventListener("keyup", (ev) => { if (window.__view && window.__view !== APP_VIEW) return; if (ev.key === " ") { spaceDown = false; if (!drag || drag.kind !== "pan") stage.classList.remove("panning"); } });
 window.addEventListener("blur", () => { spaceDown = false; stage.classList.remove("panning"); });
 
 function updateHint() {

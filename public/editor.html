@@ -5,24 +5,30 @@
 <script src="/claude-shim.js"></script>
 <script src="/lib/profile.js"></script>
 <script src="/lib/prisma-er.js"></script>
+<script src="/lib/ui-kit.js"></script>
+<script src="/lib/flow-kit.js"></script>
+<script src="/lib/kanban-kit.js"></script>
+<script src="/lib/samples.js"></script>
+<script src="/lib/links.js"></script>
+<script src="/lib/history.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ER図</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
 /* Layout: 上に道具のバー、左に自由に触れる図（枠・表・線）、右に選んだものの編集。色は「ER図の表の書き方」の決まり */
 :root {
-  --canvas: #f2f2ef;
+  --canvas: #f3f4f6;
   --panel: #ffffff;
-  --ink: #1a1a1a;
-  --muted: #595959;
-  --rule: #e2e2de;
+  --ink: #15171c;
+  --muted: #5c6270;
+  --rule: #e4e6eb;
   --line: #333333;
-  --focus: #305bab;
+  --focus: #3b4fd8;
   --warn: #c76a12;
   --danger: #c0392b;
-  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  --font: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light;
 }
@@ -32,8 +38,9 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font); f
 header { background: var(--panel); border-bottom: 1px solid var(--rule); padding: 9px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 header h1 { font-size: 17px; margin: 0; font-weight: 700; }
 .t-in, .s-in { display: block; font-family: var(--font); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 1px 5px; margin-left: -6px; }
-.t-in { font-size: 17px; font-weight: 700; width: min(560px, 62vw); }
-.s-in { font-size: 12px; color: var(--muted); width: min(820px, 70vw); margin-top: 1px; }
+.t-in { font-size: 17px; font-weight: 700; width: 100%; }
+header > div:first-child { flex: 1 1 220px; min-width: 0; } /* 題名は残りの幅いっぱい。道具と同じ1段に収める */
+.s-in { font-size: 12px; color: var(--muted); width: 100%; margin-top: 1px; }
 .t-in:not([readonly]):hover, .s-in:not([readonly]):hover { border-color: #d6d6d1; }
 .t-in:focus, .s-in:focus { border-color: var(--focus); background: #fff; outline: none; }
 header .src { color: var(--muted); font-size: 12px; }
@@ -49,15 +56,37 @@ header .src code { font-family: var(--mono); font-size: 11.5px; }
 .status { font-size: 12px; color: var(--muted); min-width: 90px; }
 .status.err { color: var(--danger); }
 .search { position: relative; }
-.search input { border: 1px solid #c9c9c4; border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 13px; width: 200px; }
+.search input { border: 1px solid #dfe2e8; border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 13px; width: 170px; min-height: 32px; }
 .search ul { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; background: #fff; border: 1px solid #c9c9c4; border-radius: 8px; max-height: 320px; overflow: auto; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
 .search li { padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; }
 .search li small { color: var(--muted); display: block; font-size: 11.5px; }
 .search li[aria-selected="true"], .search li:hover { background: #eef2f9; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 main { flex: 1; display: flex; min-height: 0; }
-#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; touch-action: none; }
-#stage svg { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; cursor: grab; }
+#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; touch-action: none;
+  background-color: var(--canvas); background-image: radial-gradient(circle, #cdd1d9 1.1px, transparent 1.3px); } /* ドットの背景（フローチャートと同じ。図を動かすと一緒に動く） */
+/* 付箋（ER図の上のメモ） */
+.note { cursor: move; }
+.note .nb { filter: drop-shadow(0 1.5px 1.6px rgba(90,68,0,.16)) drop-shadow(0 6px 8px rgba(90,68,0,.08)); }
+.note .nsel { fill: none; stroke: var(--focus); stroke-width: 1.6; }
+.note .ntx { font-family: var(--font); font-size: 14px; pointer-events: none; }
+.note .nrs { fill: #fff; stroke: var(--focus); stroke-width: 1.5; cursor: nwse-resize; }
+#nted { position: absolute; z-index: 10; border: 0; outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; resize: none; overflow: hidden; font-family: var(--font); line-height: 1.5; color: var(--ink); margin: 0; }
+#nted[hidden] { display: none; }
+/* 左の「図に足す」（フローチャートのパレットと同じ見た目） */
+#erpal { position: absolute; left: 12px; top: 12px; z-index: 8; display: grid; gap: 2px; background: #fff; border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 1px 2px rgba(20,20,10,.06), 0 6px 18px rgba(20,20,10,.08); padding: 6px; }
+.pal-b { display: grid; justify-items: center; gap: 3px; width: 58px; padding: 8px 4px 6px; border: 0; background: none; border-radius: 10px; font: inherit; font-size: 11px; color: #33332f; cursor: pointer; }
+.pal-b .ui-ic { width: 21px; height: 21px; }
+.pal-b:hover:not(:disabled) { background: #f1f4fb; color: #1f4fb8; }
+.pal-b:disabled { opacity: .4; cursor: default; }
+.pal-sep { height: 1px; background: var(--rule); margin: 4px 6px; }
+#erpal #cm-mode[aria-pressed="true"] { background: var(--focus); color: #fff; }
+.btn.ic { display: inline-flex; align-items: center; gap: 6px; }
+.nsw { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.nsw button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9c9c4; cursor: pointer; padding: 0; }
+.nsw button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--focus); }
+#p-ntext { width: 100%; font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid #c9c9c4; border-radius: 6px; resize: vertical; line-height: 1.6; min-height: 90px; }
+#stage svg:not(.ui-ic) { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; cursor: grab; }
 #stage.panning svg { cursor: grabbing; }
 .zoomer { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; align-items: center; }
 .zoomer .btn { background: #fffffff2; min-width: 34px; }
@@ -232,6 +261,8 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
 .tbl.isnew .ring { stroke: #e0337a; stroke-width: 4; vector-effect: non-scaling-stroke; animation: erpulse 1.2s ease-in-out infinite; }
 @keyframes erpulse { 50% { stroke-opacity: .2; } }
 .newbadge rect { fill: #e0337a; }
+.ref-badge { cursor: pointer; }
+.ref-badge:hover circle { fill: #f3eeff; }
 .newbadge text { fill: #fff; font-size: 12px; font-weight: 700; font-family: var(--font); letter-spacing: .06em; }
 @media (prefers-reduced-motion: reduce) { .tbl.isnew .ring { animation: none; } }
 .rowed .grip { cursor: grab; font-size: 15px; line-height: 1; color: #6b6b6b; touch-action: none; }
@@ -254,30 +285,59 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
 .cm-pin.on { box-shadow: 0 0 0 3px var(--focus), 0 2px 8px rgba(0,0,0,.28); }
 .cm-pin.draft { background: var(--focus); pointer-events: none; }
 .cm-pin .n { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 11px; line-height: 18px; text-align: center; padding: 0 4px; font-weight: 700; }
-#thread { position: absolute; z-index: 9; width: 330px; max-height: min(540px, 76%); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 12px 38px rgba(0,0,0,.22); }
+#thread { position: absolute; z-index: 9; width: 348px; max-height: min(560px, 78%); display: flex; flex-direction: column; background: #fff; border: 1px solid #e3e3de; border-radius: 14px; box-shadow: 0 16px 44px rgba(20,20,30,.22), 0 2px 6px rgba(20,20,30,.08); overflow: hidden; }
 #thread[hidden] { display: none; }
-#thread .th-top { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
-#thread .th-top .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#thread .th-res { font-size: 11.5px; color: var(--muted); background: #f4f4f0; padding: 4px 12px; }
-#thread .th-body { overflow: auto; padding: 2px 12px; }
-#thread .th-new { padding: 8px 10px 10px; border-top: 1px solid var(--rule); }
-#thread textarea { width: 100%; min-height: 58px; resize: vertical; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid #c9c9c4; border-radius: 8px; }
+#thread .th-top { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 12px; background: #fafaf8; border-bottom: 1px solid #ececE7; font-size: 12px; color: #55554f; }
+#thread .th-top .ttl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 700; color: #33332f; }
+#thread .th-top .ttl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#thread .th-top .ttl .ui-ic { color: #2f6bff; }
+#thread .th-hint { font-size: 11.5px; color: var(--muted); padding: 10px 14px 0; }
+#thread .th-res { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #17603f; background: #e8f6ee; padding: 6px 12px; }
+#thread .th-body { overflow: auto; padding: 4px 0; }
+#thread .th-new { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid #ececE7; background: #fcfcfa; }
+#thread textarea { width: 100%; min-height: 60px; resize: vertical; font: inherit; font-size: 13px; line-height: 1.55; padding: 8px 10px; border: 1px solid #d6d6d0; border-radius: 10px; background: #fff; }
+#thread textarea:focus { outline: none; border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47,107,255,.15); }
 #thread .bar { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.cm-msg { padding: 9px 0; border-bottom: 1px solid #f0f0ec; }
-.cm-msg:last-child { border-bottom: 0; }
-.cm-msg .who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
-.cm-msg .who img { width: 24px; height: 24px; border-radius: 50%; }
-.cm-msg .who time { color: var(--muted); font-size: 11px; }
-.cm-msg .txt { white-space: pre-wrap; word-break: break-word; margin: 4px 0 0 32px; font-size: 13px; line-height: 1.6; }
-.cm-msg .cm-edit { margin: 4px 0 0 32px; }
-.cm-msg .acts { margin: 5px 0 0 32px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.cm-rx { border: 1px solid var(--rule); background: #fafaf8; border-radius: 12px; padding: 0 7px; font-size: 12px; line-height: 22px; cursor: pointer; }
-.cm-rx[aria-pressed="true"] { border-color: var(--focus); background: #eef2f9; }
+#thread .bar .sub { font-size: 11px; color: #8a8a83; }
+#thread .btns { display: inline-flex; gap: 6px; }
+#thread .btn.small { display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; }
+#thread .btn.danger-fill { background: var(--danger); color: #fff; border-color: var(--danger); }
+#thread .btn.danger-fill:hover { background: #a93226; }
+.cm-av { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
+.cm-av.gone { display: grid; place-items: center; background: #efefeb; color: #9a9a93; }
+.cm-av.gone .ui-ic { width: 14px; height: 14px; }
+.cm-msg { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 10px 12px; position: relative; }
+.cm-msg + .cm-msg { border-top: 1px solid #f2f2ee; }
+.cm-msg:hover { background: #fafaf8; }
+.cm-main { min-width: 0; }
+.cm-msg .who { display: flex; align-items: baseline; gap: 7px; font-size: 12.5px; min-height: 22px; }
+.cm-msg .who b { color: #1a1a1a; }
+.cm-msg .who time { color: #8a8a83; font-size: 11px; }
+.cm-msg .who .ed { color: #8a8a83; font-size: 10.5px; background: #f0f0ec; border-radius: 4px; padding: 0 5px; }
+.cm-tools-r { margin-left: auto; display: inline-flex; gap: 1px; opacity: .55; transition: opacity .12s; align-self: center; }
+.cm-msg:hover .cm-tools-r, .cm-msg:focus-within .cm-tools-r, .cm-msg.arming .cm-tools-r { opacity: 1; }
+.cm-ib { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; background: none; border-radius: 7px; cursor: pointer; color: #55554f; padding: 0; }
+.cm-ib:hover { background: #ececE7; color: #1a1a1a; }
+.cm-ib.danger:hover { background: #fde8e6; color: var(--danger); }
+.cm-ib .ui-ic { width: 16px; height: 16px; }
+.cm-pill { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #d6d6d0; background: #fff; border-radius: 14px; padding: 3px 10px 3px 7px; font: inherit; font-size: 12px; cursor: pointer; color: #33332f; }
+.cm-pill.ok { color: #17603f; border-color: #b9e2c9; background: #f1faf5; }
+.cm-pill:hover { filter: brightness(.97); }
+.cm-pill .ui-ic { width: 14px; height: 14px; }
+.cm-msg .txt { white-space: pre-wrap; word-break: break-word; margin: 2px 0 0; font-size: 13.5px; line-height: 1.65; color: #1f1f1d; }
+.cm-msg .txt.gone { color: var(--muted); font-style: italic; font-size: 12.5px; margin-top: 4px; }
+.cm-msg .cm-edit { margin: 4px 0 0; }
+.cm-msg .acts { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cm-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; padding: 8px 10px; background: #fff3f1; border: 1px solid #f3c9c3; border-radius: 10px; font-size: 12.5px; color: #8c1f1f; }
+.cm-confirm.top { margin: 0; border-radius: 0; border-width: 0 0 1px; }
+.cm-msg.arming { background: #fffaf9; }
+.cm-rx { border: 1px solid #e3e3de; background: #fafaf8; border-radius: 12px; padding: 0 8px; font-size: 12px; line-height: 22px; cursor: pointer; }
+.cm-rx[aria-pressed="true"] { border-color: #2f6bff; background: #eef3ff; }
 .cm-lnk { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; padding: 2px 5px; border-radius: 5px; }
 .cm-lnk:hover { color: var(--ink); background: #f2f2ee; }
 .cm-lnk.armed { color: #fff; background: var(--danger); }
-.cm-emo { display: flex; gap: 2px; flex-wrap: wrap; margin: 4px 0 0 32px; }
-.cm-emo button { border: 0; background: none; font-size: 17px; cursor: pointer; padding: 2px 3px; border-radius: 6px; }
+.cm-emo { display: flex; gap: 2px; flex-wrap: wrap; margin: 6px 0 0; padding: 4px; background: #fff; border: 1px solid #e3e3de; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.08); width: max-content; }
+.cm-emo button { border: 0; background: none; font-size: 18px; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
 .cm-emo button:hover { background: #f0f0ec; }
 .cm-cur { position: absolute; pointer-events: none; transition: left .08s linear, top .08s linear; display: flex; align-items: flex-start; }
 #stage #cursors .cm-cur svg { width: 18px; height: 18px; display: block; }
@@ -299,7 +359,7 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
 .cm-item .t { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-wrap; }
 .cm-item .tg { font-size: 11px; color: var(--muted); }
 .cm-item.resolved { opacity: .6; }
-.cm-msg.hl { background: #fff4c2; margin: 0 -12px; padding: 9px 12px 9px 9px; border-left: 3px solid #e0a800; animation: cmflash 1.4s ease-out 1; }
+.cm-msg.hl { background: #fff4c2; box-shadow: inset 3px 0 0 #e0a800; animation: cmflash 1.4s ease-out 1; }
 @keyframes cmflash { 0% { background: #ffd84d; } 100% { background: #fff4c2; } }
 @media (prefers-reduced-motion: reduce) { .cm-msg.hl { animation: none; } }
 .cm-tools { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
@@ -319,6 +379,10 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
 .start .bar { margin-top: 8px; }
 .start textarea { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 11.5px; border: 1px solid #c9c9c4; border-radius: 6px; padding: 6px 8px; margin-top: 8px; }
 .btn.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+.nseg { display: inline-flex; gap: 2px; background: #f1f2f5; border-radius: 9px; padding: 2px; flex-wrap: wrap; }
+.nseg button { border: 0; background: none; border-radius: 7px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.nseg button:hover:not(:disabled) { background: rgba(255,255,255,.7); color: var(--ink); }
+.nseg button[aria-pressed="true"] { background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(16,18,27,.1), 0 0 0 1px rgba(16,18,27,.04); }
 </style>
 </head>
 <body>
@@ -329,13 +393,10 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
     <input id="h-sub" class="s-in" aria-label="題名の下の説明" value="" placeholder="説明（クリックで書けます）" autocomplete="off">
   </div>
   <div class="tools">
-    <button class="btn primary" id="add-table" type="button">＋ 表</button>
-    <button class="btn" id="add-frame" type="button">＋ 枠</button>
-    <button class="btn" id="add-group" type="button">＋ グループ</button>
-    <button class="btn" id="tidy" type="button" title="手で曲げた線を、表をよける自動の線に戻します">線を整える</button>
-    <button class="btn" id="undo" type="button" title="⌘Z">元に戻す</button>
-    <button class="btn" id="cm-mode" type="button" aria-pressed="false" title="コメントを付ける（C キー）">💬 コメント</button>
-    <button class="btn" id="help-btn" type="button">？ 使い方</button>
+    <button class="btn ic icon" id="undo" type="button" title="元に戻す（⌘Z）" aria-label="元に戻す" data-ic="undo"></button>
+    <button class="btn ic" id="tidy" type="button" title="手で曲げた線を、表をよける自動の線に戻します" data-ic="wand">線を整える</button>
+    <button class="btn ic" id="hist" type="button" title="変更の履歴（版を残す・戻す）" data-ic="history">履歴</button>
+    <button class="btn ic icon" id="help-btn" type="button" title="使い方" aria-label="使い方" data-ic="help"></button>
     <label class="btn tog" title="表の列名の横に、日本語の論理名を出します（表の幅は論理名の分をいつも空けてあるので、切り替えても表は動きません）。この切り替えは自分の画面だけで、ほかの人の表示は変わりません"><input type="checkbox" id="tog-logical">列の論理名</label>
     <select class="btn" id="focus-sel" aria-label="大枠・グループで絞る" title="選んだ大枠（またはグループ）と、そこにつながる表だけを目立たせます"><option value="">絞り込み：なし</option></select>
     <div class="search">
@@ -344,13 +405,25 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
     </div>
     <span class="status" id="status" role="status">読み込み中…</span>
     <div id="people" aria-label="今見ている人" hidden></div>
+    <button class="btn icon pn-tog" id="pn-tog" type="button" data-ic="panel" aria-pressed="true" title="右の欄をしまう"></button>
   </div>
 </header>
 <main>
   <div id="stage">
     <svg id="svg" role="img" aria-label="ER図。表と線は編集できます">
-      <g id="world"><g id="gF"></g><g id="gE"></g><g id="gT"></g><g id="gL"></g><g id="gX"></g></g>
+      <defs><clipPath id="face" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>
+      <g id="world"><g id="gF"></g><g id="gE"></g><g id="gT"></g><g id="gN"></g><g id="gL"></g><g id="gX"></g></g>
     </svg>
+    <div id="erpal" role="toolbar" aria-label="図に足す">
+      <button class="pal-b" id="add-table" type="button" data-ic="table" title="表を足す">表</button>
+      <button class="pal-b" id="add-frame" type="button" data-ic="frame" title="大枠を足す（管理画面ごとのまとまりなど）">枠</button>
+      <button class="pal-b" id="add-group" type="button" data-ic="group" title="グループ（点線の囲み）を足す">グループ</button>
+      <button class="pal-b" id="add-note" type="button" data-ic="sticky" title="付箋（メモ）を貼る">付箋</button>
+      <span class="pal-sep"></span>
+      <button class="pal-b" id="cm-mode" type="button" aria-pressed="false" data-ic="chat" title="コメントを付ける（C キー）">コメント</button>
+    </div>
+    <textarea id="nted" hidden spellcheck="false" aria-label="付箋の文字" placeholder="ここに書く"></textarea>
+    <div class="stk" id="stk" hidden></div>
     <div class="zoomer">
       <button class="btn" id="z-out" type="button" aria-label="縮小">−</button>
       <span id="zv">100%</span>
@@ -444,9 +517,9 @@ const END_TEXT = { none: "記号なし", one: "必ず1件", zeroOrOne: "0か1件
 const END_SYM = { none: "―", one: "‖", zeroOrOne: "|○", zeroOrMany: "○<", oneOrMany: "|<" };
 
 const $ = (id) => document.getElementById(id);
-const svg = $("svg"), world = $("world"), gF = $("gF"), gE = $("gE"), gT = $("gT"), gL = $("gL"), gX = $("gX"); // gL: 線の文言（表より上に出す）
+const svg = $("svg"), world = $("world"), gF = $("gF"), gE = $("gE"), gT = $("gT"), gN = $("gN"), gL = $("gL"), gX = $("gX"); // gL: 線の文言（表より上に出す）
 const stage = $("stage"), panel = $("panel"), tip = $("tip");
-const S = { tables: new Map(), edges: new Map(), frames: new Map(), meta: new Map() };
+const S = { tables: new Map(), edges: new Map(), frames: new Map(), meta: new Map(), notes: new Map() }; // notes：付箋
 const overT = new Map(), overF = new Map(), overE = new Map();
 let db = null, canWrite = false, sel = null, act = null, view = { x: 0, y: 0, k: 1 }, fitted = false, panelDirty = false;
 const loaded = { tables: false, edges: false, frames: false };
@@ -494,10 +567,11 @@ function edgeInSchema(e) {
 
 /* ---------- validation of shared data ---------- */
 const num = (v) => typeof v === "number" && isFinite(v);
+const APP_VIEW = "er"; // この画面の種類（アーティファクトで ER図とフローチャートを切りかえるときに使う）
 function validTable(v) { return v && typeof v.name === "string" && num(v.x) && num(v.y) && Array.isArray(v.rows) && v.rows.every((r) => r && typeof r.id === "string" && typeof r.n === "string"); }
 function validEdge(v) { return v && v.a && v.b && typeof v.a.t === "string" && typeof v.b.t === "string"; }
 function validFrame(v) { return v && num(v.x) && num(v.y) && num(v.w) && num(v.h); }
-const VALID = { tables: validTable, edges: validEdge, frames: validFrame, meta: (v) => v && typeof v === "object" };
+const VALID = { tables: validTable, edges: validEdge, frames: validFrame, meta: (v) => v && typeof v === "object", notes: (v) => v && num(v.x) && num(v.y) && num(v.w) && num(v.h) && v.w > 0 && v.h > 0 && (v.text == null || typeof v.text === "string") && (v.fs == null || (num(v.fs) && v.fs >= 8 && v.fs <= 64)) };
 function normTable(v) { return { ...v, label: typeof v.label === "string" && v.label.trim() ? v.label : undefined, kind: KIND[v.kind] ? v.kind : "transaction", rows: v.rows.map((r) => ({ id: r.id, k: typeof r.k === "string" ? r.k : "", n: r.n, t: typeof r.t === "string" ? r.t : "", ...(typeof r.l === "string" && r.l.trim() ? { l: r.l } : {}) })) }; }
 
 /* ---------- rendering ---------- */
@@ -550,7 +624,7 @@ focusSel.onchange = () => {
 function render() {
   svg.classList.toggle("can-edit", canWrite);
   computeGeo();
-  renderFrames(); renderEdges(); renderTables(); renderOverlay(); applyFocus(); placeCollab();
+  renderFrames(); renderEdges(); renderTables(); renderNotes(); renderOverlay(); applyFocus(); placeCollab(); placeNoteEdit();
   updateHint();
 }
 
@@ -935,12 +1009,133 @@ function renderTables() {
       el("circle", { class: "hdl", cx: 0, cy: y + rh / 2, r: 5.5, "data-hdl": "L" }, rg);
       el("circle", { class: "hdl", cx: w, cy: y + rh / 2, r: 5.5, "data-hdl": "R" }, rg);
     });
+    const refs = window.ErLinks ? ErLinks.clean(t.refs) : [];
+    if (refs.length) {
+      // ほかの図へのリンク（左上の角）。1つなら押すとそこへ、いくつもあれば表を選んで右の欄から
+      const b = el("g", { class: "ref-badge", "data-refgo": id, transform: "translate(0,0)" }, g);
+      const tt = el("title", {}, b); tt.textContent = refs.length === 1 ? "ほかの図へ：" + (refs[0].bn || "図") + (refs[0].n ? " › " + refs[0].n : "") : `ほかの図へのリンク ${refs.length} 件（押すと右の欄に一覧）`;
+      el("circle", { r: 11, fill: "#fff", stroke: "#7d58e6", "stroke-width": 1.5 }, b);
+      el("path", { d: "M-1.5,-4.5H-4.5V4.5H4.5V1.5M0.5,-5H5V-0.5M5,-5L-0.5,0.5", fill: "none", stroke: "#7d58e6", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, b);
+      if (refs.length > 1) { el("circle", { cx: 8.5, cy: -8.5, r: 6.5, fill: "#7d58e6" }, b); const c = el("text", { x: 8.5, y: -5.5, "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "#fff", style: "pointer-events:none" }, b); c.textContent = refs.length; }
+    }
     if (HAS_SCH && !inSch) {
       el("rect", { class: "nosbox", x: -7, y: -7, width: w + 14, height: h + 14, rx: 10 }, g);
       const l = el("text", { class: "noslab", x: 0, y: -13 }, g); l.textContent = "schema にない表";
     }
   }
 }
+/* ---------- 付箋（ER図の上のメモ。保存先は notes：{ x, y, w, h, text, color, by? }。色は付箋ボードと同じ） ---------- */
+const NOTE_C = Object.fromEntries(Object.entries(window.UIKit.STICKY).map(([k, v]) => [k, [v.fill, v.ink, v.name]])); // 付箋の色（public/lib/ui-kit.js。こい色・蛍光も）
+let stkPal = false, stkDel = false; // 付箋の上のバー：色を選ぶ欄・消すかの確かめ
+const overN = new Map(); // ドラッグ中の付箋の位置・大きさ
+const NT = (id) => { const n = S.notes.get(id); if (!n) return null; const o = overN.get(id); return { ...n, ...(o || {}), id }; };
+const putNote = (id, data) => ({ coll: "notes", id, data });
+let noteEdit = null; // 文字を直している付箋 { id, orig }
+const noteFs = (n) => n.fs || 14; // 付箋の文字の大きさ（付箋の上のバーで変える）
+function wrapNote(text, maxW, fs = 14) {
+  const out = [];
+  for (const para of String(text || "").split("\n")) { let line = ""; for (const ch of para) { if (line && em(line + ch, fs, 0.58) > maxW) { out.push(line); line = ch; } else line += ch; } out.push(line); }
+  return out;
+}
+function renderNotes() {
+  gN.textContent = "";
+  for (const [id] of S.notes) {
+    const n = NT(id), [fill] = NOTE_C[n.color] || NOTE_C.yellow, ink = window.UIKit.inkOf(n.color, n.ink), on = sel?.type === "note" && sel.id === id, w = n.w, h = n.h;
+    const g = el("g", { class: "note" + (on ? " sel" : ""), "data-nid": id, transform: `translate(${n.x},${n.y})` }, gN);
+    el("path", { class: "nb", d: `M2,0H${w - 2}Q${w},0 ${w},2V${h - 18}L${w - 18},${h}H2Q0,${h} 0,${h - 2}V2Q0,0 2,0Z`, fill }, g);
+    el("path", { d: `M${w},${h - 18}L${w - 18},${h}V${h - 15}Q${w - 18},${h - 18} ${w - 15},${h - 18}Z`, fill: "#000", opacity: 0.09 }, g);
+    if (on) el("rect", { class: "nsel", x: -4, y: -4, width: w + 8, height: h + 8, rx: 6 }, g);
+    if (!(noteEdit && noteEdit.id === id)) {
+      const fs = noteFs(n), lh = Math.round(fs * 1.5), lines = wrapNote(n.text, w - 24, fs), max = Math.max(1, Math.floor((h - (n.by ? 40 : 18) - (fs - 14)) / lh));
+      const shown = lines.length > max ? lines.slice(0, max).map((s, i) => (i === max - 1 ? s.slice(0, -1) + "…" : s)) : lines;
+      const t = el("text", { class: "ntx", x: 12, y: 0, fill: ink, style: `font-size:${fs}px` }, g);
+      shown.forEach((s, i) => { const ts = el("tspan", { x: 12, y: 12 + fs + i * lh }, t); ts.textContent = s || " "; });
+    }
+    if (n.by && typeof faceOf === "function") {
+      const fg = el("g", { transform: `translate(10,${h - 28})` }, g);
+      const tt = el("title", {}, fg); tt.textContent = "書いた人：" + nameOf(n.by);
+      el("circle", { cx: 9, cy: 9, r: 10, fill: "#fff", stroke: colorOf(n.by), "stroke-width": 1.4 }, fg);
+      el("image", { href: faceOf(n.by), x: 0, y: 0, width: 18, height: 18, "clip-path": "url(#face)", preserveAspectRatio: "xMidYMid slice" }, fg);
+    }
+    if (on && canWrite) el("rect", { class: "nrs", x: w - 5, y: h - 5, width: 10, height: 10, rx: 2, "data-nresize": id }, g);
+  }
+  renderStk();
+}
+// 付箋の上のバー（色・書く・消す）。選んでいる付箋の上に出す
+function renderStk() {
+  const box = $("stk"); if (!box) return;
+  const id = sel?.type === "note" ? sel.id : null, n = id && NT(id);
+  if (!n || !canWrite || (act && (act.type === "note" || act.type === "nresize"))) { box.hidden = true; box.innerHTML = ""; return; }
+  box.innerHTML = window.UIKit.stickyBarHtml({ color: n.color, editing: !!(noteEdit && noteEdit.id === id), menu: stkPal || null, ink: n.ink, fs: n.fs || 13.5, w: n.w, h: n.h, confirm: stkDel });
+  box.hidden = false; placeStk();
+}
+function placeStk() {
+  const box = $("stk"); if (!box || box.hidden) return;
+  const id = sel?.type === "note" ? sel.id : null, n = id && NT(id); if (!n) return;
+  const k = view.k, sx = n.x * k + view.x, sy = n.y * k + view.y, r = stage.getBoundingClientRect();
+  const bh = box.querySelector(".stk-bar") ? box.querySelector(".stk-bar").offsetHeight : 40;
+  let top = sy - bh - 12; if (top < 8) top = sy + n.h * k + 12;
+  box.style.left = Math.max(8, Math.min(sx, r.width - (box.offsetWidth || 260) - 8)) + "px"; box.style.top = top + "px";
+}
+// 付箋の文字を、付箋の上で直す（ダブルクリック。Esc・⌘Enter・外をクリックで決定）
+function startNoteEdit(id) {
+  if (!canWrite) return; const n = S.notes.get(id); if (!n) return;
+  const ta = $("nted"); noteEdit = { id, orig: n.text || "" }; ta.value = n.text || ""; ta.hidden = false;
+  stkPal = false; stkDel = false;
+  placeNoteEdit(); requestRender(); ta.focus(); ta.select();
+}
+function placeNoteEdit() {
+  placeStk();
+  const ta = $("nted"); if (!noteEdit || !ta) return;
+  const n = NT(noteEdit.id); if (!n) { noteEdit = null; ta.hidden = true; return; }
+  const k = view.k;
+  Object.assign(ta.style, { left: n.x * k + view.x + "px", top: n.y * k + view.y + "px", width: n.w * k + "px", height: n.h * k + "px", fontSize: noteFs(n) * k + "px", lineHeight: 1.5, padding: `${10 * k}px ${12 * k}px`, background: (NOTE_C[n.color] || NOTE_C.yellow)[0], color: window.UIKit.inkOf(n.color, n.ink) });
+}
+function commitNoteEdit() {
+  const ta = $("nted"), e = noteEdit; if (!e) return;
+  noteEdit = null; ta.hidden = true; if (document.activeElement === ta) ta.blur();
+  const v = ta.value.replace(/\s+$/, "").slice(0, 2000), n = S.notes.get(e.id);
+  if (n && v !== e.orig) apply([putNote(e.id, { ...clone(n), text: v })]); else requestRender();
+  if (sel?.type === "note") renderPanel(true);
+}
+// 右の欄：付箋は図の上で直接書く（色・消すは付箋の上のバー）ので、ここは使い方と書いた人だけ
+function panelNote(id) {
+  const n = S.notes.get(id), U = window.UIKit, I = U.icon, fs = n.fs || 13.5, sk = U.sizeKey(n.w, n.h);
+  const first = String(n.text || "").split("\n")[0].trim();
+  panel.innerHTML = `<div class="pn-head"><span class="pn-kind">${I("sticky")}付箋</span></div>
+    <h2>${esc(first ? (first.length > 30 ? first.slice(0, 30) + "…" : first) : "（まだ何も書いていません）")}</h2>
+    <p class="sub">文字は付箋の上で直接書きます（ダブルクリック・Enter）。色・文字の大きさ・付箋の大きさ・消すは、付箋の上のバーからもできます。</p>
+    <section class="pn-sec"><h3>${I("textsize")}文字の大きさ</h3>
+      <div class="nseg" role="group" aria-label="文字の大きさ">${U.FS.map(([v, t]) => `<button type="button" data-nfs="${v}" aria-pressed="${fs === v}"${canWrite ? "" : " disabled"}>${t}</button>`).join("")}</div></section>
+    <section class="pn-sec"><h3>${I("resize")}付箋の大きさ<small>右下の □ をドラッグでも</small></h3>
+      <div class="nseg" role="group" aria-label="付箋の大きさ">${U.STICKY_SIZES.map(([k, t, w, h]) => `<button type="button" data-nsize="${k}" aria-pressed="${sk === k}" title="${w}×${h}"${canWrite ? "" : " disabled"}>${t}</button>`).join("")}</div>
+      <p class="sub" style="margin-top:6px">今：幅 ${Math.round(n.w)} × 高さ ${Math.round(n.h)}</p></section>
+    <div class="pn-foot">${n.by && typeof nameOf === "function" ? `<span class="who">${typeof faceOf === "function" ? `<img alt="" src="${esc(faceOf(n.by))}">` : ""}書いた人：${esc(nameOf(n.by))}</span>` : ""}${canWrite ? `<button class="btn small danger" type="button" id="n-del">${I("trash")}消す</button>` : ""}</div>`;
+  const pick = (attr, cb) => panel.querySelectorAll(`[${attr}]`).forEach((b) => (b.onclick = () => { if (canWrite) cb(b); }));
+  pick("data-nfs", (b) => { const v = +b.dataset.nfs, d = { ...clone(n) }; if (v === 13.5) delete d.fs; else d.fs = v; apply([putNote(id, d)]); });
+  pick("data-nsize", (b) => { const z = U.STICKY_SIZES.find(([k]) => k === b.dataset.nsize); if (!z) return; const [, , w, h] = z; apply([putNote(id, { ...clone(n), x: Math.round(n.x + (n.w - w) / 2), y: Math.round(n.y + (n.h - h) / 2), w, h })]); });
+  const nd = $("n-del"); if (nd) nd.onclick = () => { stkDel = true; stkPal = false; renderStk(); }; // 消すかの確かめは付箋の上のバーで
+}
+// 付箋の上のバーの操作
+$("stk").addEventListener("pointerdown", (ev) => ev.stopPropagation());
+$("stk").addEventListener("mousedown", (ev) => ev.preventDefault()); // 書いている途中にバーを押しても、文字の欄から外れないように
+$("stk").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-stk], [data-stk-color], [data-stk-ink], [data-stk-fs], [data-stk-size]"); if (!b || sel?.type !== "note") return;
+  const id = sel.id, n = S.notes.get(id); if (!n) return;
+  if (b.dataset.stkColor) { stkPal = false; apply([putNote(id, { ...clone(n), color: b.dataset.stkColor })]); return renderStk(); }
+  if (b.dataset.stkInk) { const d = { ...clone(n) }; if (b.dataset.stkInk === "auto") delete d.ink; else d.ink = b.dataset.stkInk; apply([putNote(id, d)]); if (noteEdit) placeNoteEdit(); return renderStk(); } // 文字の色
+  // 文字の大きさ（中＝前からの 14px）・付箋の大きさ（中心はそのまま）
+  if (b.dataset.stkFs) { const fs = +b.dataset.stkFs, d = { ...clone(n) }; if (fs === 13.5) delete d.fs; else d.fs = fs; apply([putNote(id, d)]); if (noteEdit) placeNoteEdit(); return renderStk(); }
+  if (b.dataset.stkSize) { const z = window.UIKit.STICKY_SIZES.find(([k]) => k === b.dataset.stkSize); if (!z) return; const [, , w, h] = z; apply([putNote(id, { ...clone(n), x: Math.round(n.x + (n.w - w) / 2), y: Math.round(n.y + (n.h - h) / 2), w, h })]); if (noteEdit) placeNoteEdit(); return renderStk(); }
+  const a = b.dataset.stk;
+  if (a === "palette" || a === "fs" || a === "size") { stkPal = stkPal === a ? false : a; stkDel = false; return renderStk(); }
+  if (a === "edit") return startNoteEdit(id);
+  if (a === "done") return commitNoteEdit();
+  if (a === "del") { stkDel = true; stkPal = false; return renderStk(); }
+  if (a === "del-cancel") { stkDel = false; return renderStk(); }
+  if (a === "del-ok") { stkDel = false; if (noteEdit) { noteEdit = null; $("nted").hidden = true; } apply([putNote(id, null)]); select(null); }
+});
+
 /* ---------- 吸着：近くの表・枠とそろえる／同じ間隔にする（⌥ を押している間は吸着しない） ---------- */
 const SNAP_PX = 8;
 const rectOf = (t) => ({ x: t.x, y: t.y, w: W(t), h: H(t) });
@@ -1028,7 +1223,7 @@ function renderOverlay() {
 }
 
 /* ---------- view ---------- */
-function applyView() { world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); placeCollab(); $("zv").textContent = Math.round(view.k * 100) + "%"; if (S.frames.size) requestRender(); }
+function applyView() { world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); const gs = 24 * view.k; stage.style.backgroundSize = `${gs}px ${gs}px`; stage.style.backgroundPosition = `${view.x % gs}px ${view.y % gs}px`; placeCollab(); placeNoteEdit(); $("zv").textContent = Math.round(view.k * 100) + "%"; if (S.frames.size) requestRender(); }
 function fitTo(b, pad = 40, maxK = 1.2) {
   const r = stage.getBoundingClientRect();
   if (!b || b.w <= 0 || b.h <= 0) return;
@@ -1040,6 +1235,7 @@ function contentBounds() {
   const xs = [], ys = [], xe = [], ye = [];
   for (const [id] of S.frames) { const f = F(id); xs.push(f.x); ys.push(f.y); xe.push(f.x + f.w); ye.push(f.y + f.h); }
   for (const [id] of S.tables) { const t = T(id); xs.push(t.x); ys.push(t.y); xe.push(t.x + W(t)); ye.push(t.y + H(t)); }
+  for (const [, n] of S.notes) { xs.push(n.x); ys.push(n.y); xe.push(n.x + n.w); ye.push(n.y + n.h); }
   if (!xs.length) return null;
   const x = Math.min(...xs), y = Math.min(...ys);
   return { x, y, w: Math.max(...xe) - x, h: Math.max(...ye) - y };
@@ -1178,6 +1374,7 @@ function deleteSelection() {
   if (sel.type === "table") apply([putTable(sel.id, null), ...edgesOfTable(sel.id).map((id) => putEdge(id, null))]);
   else if (sel.type === "edge") apply([putEdge(sel.id, null)]);
   else if (sel.type === "frame") apply([putFrame(sel.id, null)]);
+  else if (sel.type === "note") apply([putNote(sel.id, null)]);
   select(null);
 }
 function frameContents(fid) {
@@ -1224,6 +1421,13 @@ $("add-table").onclick = () => {
   apply([putTable(id, data)]);
   noteLocalAdd(id); select({ type: "table", id }); goTable(id); setTimeout(() => { const i = $("p-name"); if (i) { i.focus(); i.select(); } }, 30);
 };
+// 付箋：見ている所のまん中に置いて、すぐ文字を書く
+$("add-note").onclick = () => {
+  if (!canWrite) return;
+  const id = uid("n_"), [cx, cy] = viewCenter();
+  apply([putNote(id, { x: Math.round(cx - 100), y: Math.round(cy - 75), w: 200, h: 150, text: "", color: "yellow", ...(me && me.id ? { by: me.id } : {}) })]);
+  select({ type: "note", id }); setTimeout(() => startNoteEdit(id), 30);
+};
 $("add-group").onclick = () => {
   if (!canWrite) return;
   const id = uid("g_"), [px, py] = freeSpot(480, 300, true);
@@ -1263,16 +1467,23 @@ function frameAct(fid, pt) {
   const f = F(fid), mem = framesMembers(f), ms = new Set(mem);
   const inner = [...S.edges].filter(([, e]) => ms.has(e.a.t) && ms.has(e.b.t) && manualC(e) && e.c.length).map(([id, e]) => [id, e.c.slice()]);
   const subs = [...S.frames.keys()].filter((k) => k !== fid).map((k) => [k, F(k)]).filter(([, g]) => g.x >= f.x - 0.5 && g.y >= f.y - 0.5 && g.x + g.w <= f.x + f.w + 0.5 && g.y + g.h <= f.y + f.h + 0.5).map(([k, g]) => [k, g.x, g.y]);
-  return { type: "frame", id: fid, start: pt, orig: { x: f.x, y: f.y }, members: mem.map((id) => [id, S.tables.get(id).x, S.tables.get(id).y]), inner, subs, moved: false };
+  const notes = [...S.notes].filter(([, n]) => { const cx = n.x + n.w / 2, cy = n.y + n.h / 2; return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h; }).map(([id, n]) => [id, n.x, n.y]); // 中の付箋も一緒に動かす
+  return { type: "frame", id: fid, start: pt, orig: { x: f.x, y: f.y }, members: mem.map((id) => [id, S.tables.get(id).x, S.tables.get(id).y]), inner, subs, notes, moved: false };
 }
 svg.addEventListener("pointerdown", (ev) => {
   if (ev.button !== 0) return;
+  const rgo = ev.target.closest && ev.target.closest("[data-refgo]");
+  if (rgo && window.ErLinks) { const refs = ErLinks.clean((S.tables.get(rgo.dataset.refgo) || {}).refs); if (refs.length === 1) ErLinks.go(refs[0].b, refs[0].t); else { tabState.tb = "links"; select({ type: "table", id: rgo.dataset.refgo }); } return; }
   const t = ev.target, pt = toWorld(ev);
   const q = (s) => t.closest(s);
   const tb = q("[data-tid]"), hdl = q("[data-hdl]"), sg = q("[data-seg]"), fres = q("[data-fresize]"), flab = q("[data-flabel]"), eg = q("[data-eid]"), fbody = q("[data-fbody]");
   const fmove = flab ? flab.dataset.flabel : fbody && sel?.type === "frame" && sel.id === fbody.dataset.fbody ? fbody.dataset.fbody : null;
   tip.style.display = "none";
-  if (hdl && tb && canWrite) act = { type: "connect", from: { t: tb.dataset.tid, r: hdl.closest("[data-rid]").dataset.rid, side: hdl.dataset.hdl }, cur: pt };
+  if (noteEdit) commitNoteEdit();
+  const nrs = q("[data-nresize]"), nte = q("[data-nid]");
+  if (nrs && canWrite) { const n = S.notes.get(nrs.dataset.nresize); act = { type: "nresize", id: nrs.dataset.nresize, start: pt, orig: { w: n.w, h: n.h }, moved: false }; }
+  else if (nte) { const n = S.notes.get(nte.dataset.nid); act = { type: "note", id: nte.dataset.nid, start: pt, orig: { x: n.x, y: n.y }, moved: false }; }
+  else if (hdl && tb && canWrite) act = { type: "connect", from: { t: tb.dataset.tid, r: hdl.closest("[data-rid]").dataset.rid, side: hdl.dataset.hdl }, cur: pt };
   else if (sg && canWrite) act = { type: "seg", id: sg.dataset.sid, j: +sg.dataset.seg, start: pt, moved: false };
   else if (fres && canWrite) { const f = F(fres.dataset.fresize); act = { type: "fresize", id: fres.dataset.fresize, dir: fres.dataset.dir || "se", start: pt, orig: { x: f.x, y: f.y, w: f.w, h: f.h }, moved: false }; }
   else if (flab) act = frameAct(flab.dataset.flabel, pt);
@@ -1306,7 +1517,10 @@ svg.addEventListener("pointermove", (ev) => {
       for (const [id, x, y] of act.members) overT.set(id, { x: x + ddx, y: y + ddy });
       for (const [id, c] of act.inner) overE.set(id, { c: c.map((v, i) => v + (i % 2 === 0 ? ddx : ddy)) });
       for (const [id, x, y] of act.subs || []) overF.set(id, { x: x + ddx, y: y + ddy });
+      for (const [id, x, y] of act.notes || []) overN.set(id, { x: x + ddx, y: y + ddy });
       requestRender(); } break;
+    case "note": if (!canWrite) break; if (far) act.moved = true; if (act.moved) { overN.set(act.id, { x: Math.round(act.orig.x + dx), y: Math.round(act.orig.y + dy) }); requestRender(); } break;
+    case "nresize": { if (!canWrite) break; act.moved = true; overN.set(act.id, { w: Math.max(120, Math.round(act.orig.w + dx)), h: Math.max(80, Math.round(act.orig.h + dy)) }); requestRender(); break; }
     case "fresize": {
       act.moved = true;
       const o = act.orig, d = act.dir, gr = isGroup(S.frames.get(act.id)), mw = gr ? 140 : 200, mh = gr ? 90 : 120; let x = o.x, y = o.y, w = o.w, h = o.h;
@@ -1350,7 +1564,8 @@ function endAct(ev) {
       for (const [id] of a.members) { const p = overT.get(id); if (p) ch.push(putTable(id, { ...clone(S.tables.get(id)), x: p.x, y: p.y })); }
       for (const [id] of a.inner) { const o = overE.get(id); if (o) ch.push(putEdge(id, { ...clone(S.edges.get(id)), c: o.c })); }
       for (const [id] of a.subs || []) { const o = overF.get(id); if (o) ch.push(putFrame(id, { ...clone(S.frames.get(id)), x: o.x, y: o.y })); }
-      overF.clear(); overT.clear(); overE.clear(); apply(ch);
+      for (const [id] of a.notes || []) { const o = overN.get(id); if (o && S.notes.has(id)) ch.push(putNote(id, { ...clone(S.notes.get(id)), x: o.x, y: o.y })); }
+      overF.clear(); overT.clear(); overE.clear(); overN.clear(); apply(ch);
     }
     select({ type: "frame", id: a.id });
   } else if (a.type === "fresize") {
@@ -1372,6 +1587,13 @@ function endAct(ev) {
         select({ type: "edge", id });
       }
     }
+  } else if (a.type === "note") {
+    const o = overN.get(a.id); overN.clear();
+    if (a.moved && o && S.notes.has(a.id)) apply([putNote(a.id, { ...clone(S.notes.get(a.id)), x: o.x, y: o.y })]);
+    if (!sel || sel.type !== "note" || sel.id !== a.id) select({ type: "note", id: a.id }); else requestRender();
+  } else if (a.type === "nresize") {
+    const o = overN.get(a.id); overN.clear();
+    if (o && a.moved && S.notes.has(a.id)) apply([putNote(a.id, { ...clone(S.notes.get(a.id)), ...o })]); else requestRender();
   } else if (a.type === "edge") select({ type: "edge", id: a.id });
   else if (a.type === "pan" && !a.moved) select(null);
 }
@@ -1430,6 +1652,7 @@ function fitFrame(id) {
 svg.addEventListener("dblclick", (ev) => {
   const hit = document.elementFromPoint(ev.clientX, ev.clientY) || ev.target;
   const tb = hit.closest("[data-tid]"), row = hit.closest("[data-rid]"), fl = hit.closest("[data-flabel]"), eg = hit.closest("[data-eid]"), sg = hit.closest("[data-seg]");
+  const nh = hit.closest("[data-nid]"); if (nh) { select({ type: "note", id: nh.dataset.nid }); startNoteEdit(nh.dataset.nid); return; }
   if (eg && !sg) { splitAt(eg.dataset.eid, toWorld(ev)); return; }
   if (tb) { select({ type: "table", id: tb.dataset.tid }); setTimeout(() => { const i = row ? panel.querySelector(`.rowed[data-rid="${CSS.escape(row.dataset.rid)}"] input[data-f="n"]`) : $("p-name"); if (i) { i.focus(); i.select(); } }, 30); }
   else {
@@ -1456,15 +1679,18 @@ function edgeHover(ev) {
   tip.style.top = Math.min(ev.clientY - r.top + 14, r.height - tip.offsetHeight - 8) + "px";
 }
 document.addEventListener("keydown", (ev) => {
+  if (window.__view && window.__view !== APP_VIEW) return; // 1つのページに ER図とフローチャートがあるとき、表に出ていない方は反応しない
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
   if (typing) return;
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); undo(); }
   else if ((ev.key === "Delete" || ev.key === "Backspace") && sel) { ev.preventDefault(); deleteSelection(); }
   else if (ev.key === "Escape") select(null);
+  else if (ev.key === "Enter" && sel?.type === "note") { ev.preventDefault(); startNoteEdit(sel.id); } // 付箋：Enter で書く
 });
 
 /* ---------- selection & panel ---------- */
 function select(s, pan) {
+  if (!(s && sel && s.type === sel.type && s.id === sel.id)) { stkPal = false; stkDel = false; }
   sel = s;
   if (s && pan && s.type === "table") { const t = T(s.id); if (t) fitTo({ x: t.x - 300, y: t.y - 200, w: W(t) + 600, h: H(t) + 400 }, 30, 1); }
   requestRender(); renderPanel(true);
@@ -1486,11 +1712,12 @@ function typeOpts(cur) {
 }
 const dis = () => (canWrite ? "" : " disabled");
 function renderPanel(force) {
-  if (!force && panel.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) { panelDirty = true; return; }
+  if (!force && panel.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { panelDirty = true; return; }
   panelDirty = false;
   if (sel?.type === "table" && S.tables.has(sel.id)) panelTable(sel.id);
   else if (sel?.type === "edge" && S.edges.has(sel.id)) panelEdge(sel.id);
   else if (sel?.type === "frame" && S.frames.has(sel.id)) panelFrame(sel.id);
+  else if (sel?.type === "note" && S.notes.has(sel.id)) panelNote(sel.id);
   else { sel = null; panelOverview(); }
 }
 panel.addEventListener("focusout", () => setTimeout(() => { if (panelDirty && !panel.contains(document.activeElement)) renderPanel(); }, 0));
@@ -1514,7 +1741,7 @@ function panelTable(id) {
     <label class="f">物理名（表の名前）<input type="text" class="mono" id="p-name" value="${esc(t.name)}"${dis()}></label>
     <label class="f">論理名（空なら出さない）<input type="text" id="p-label" value="${esc(t.label || "")}" placeholder="例: 顧客"${dis()}></label>
     <label class="f">種類（色）<select id="p-kind"${dis()}>${opts(Object.entries(KIND).map(([k, v]) => [k, `${v.color}・${v.label}`]), t.kind)}</select></label>
-    ${tabsHtml("tb", [["rows", "列", t.rows.length], ...(HAS_SCH ? [["schema", "schema との違い", s ? missing.length + extraN : null, true]] : []), ["edges", "この表の線", rel.length]])}
+    ${tabsHtml("tb", [["rows", "列", t.rows.length], ...(HAS_SCH ? [["schema", "schema との違い", s ? missing.length + extraN : null, true]] : []), ["edges", "この表の線", rel.length], ...(window.ErLinks ? [["links", "ほかの図", ErLinks.clean(t.refs).length || null]] : [])])}
     ${pane("tb", "rows", `
     <h3 class="hd" style="--hc:#2f6f72;margin-top:14px"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2" width="12.4" height="12" rx="1.6"/><path d="M1.8 5.8h12.4M1.8 9.5h12.4M5.5 5.8V14"/></svg>行（キー・列名・型）</h3>
     <div class="rowhead"><span>キー</span><span>列名${showLogical ? "（下は論理名）" : ""}</span><span>型</span><span></span></div>
@@ -1541,8 +1768,10 @@ function panelTable(id) {
     ${pane("tb", "edges", `
     <h3 class="hd" style="--hc:#6b4fa3;margin-top:14px"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="5.5" height="5" rx="1"/><rect x="9.5" y="9" width="5.5" height="5" rx="1"/><path d="M6.5 4.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3"/></svg>この表の線（${rel.length}）</h3>
     ${rel.length ? `<ul class="list">${rel.map(({ eid, e, other }) => `<li><span><button class="link" type="button" data-gotable="${esc(e.a.t === id ? e.b.t : e.a.t)}">${esc(other.name)}</button>${other.label ? ` <span class="sub">${esc(other.label)}</span>` : ""} <span class="sub">${END_SYM[e.ea || "none"]}―${END_SYM[e.eb || "none"]}${(!HAS_SCH || edgeInSchema(e)) ? "" : "・schema にない線"}</span></span><button class="btn small" type="button" data-goedge="${esc(eid)}">線を選ぶ</button></li>`).join("")}</ul>` : `<p class="sub">なし。行の左右の○から、別の表の行へドラッグするとつなげます</p>`}`)}
+    ${window.ErLinks ? pane("tb", "links", `<p class="sub" style="margin-top:14px">ほかの図（とその中の表・図形・カード）へのリンク。押すとその図を開きます。表の左上の印からも開けます。</p><div id="p-refs">${ErLinks.listHtml(t.refs, canWrite)}</div>`) : ""}
     <div class="bar" style="margin-top:18px"><button class="btn danger" type="button" id="p-del"${dis()}>この表を消す</button></div>`;
   const upd = (mut) => { const d = clone(S.tables.get(id)); mut(d); apply([putTable(id, d)]); };
+  if (window.ErLinks) ErLinks.wire($("p-refs"), t.refs, (refs) => { if (!canWrite) return; upd((d) => { if (refs.length) d.refs = refs; else delete d.refs; }); renderPanel(true); }, () => renderPanel());
   $("p-name").onchange = (ev) => { const v = ev.target.value.trim(); if (v) upd((d) => (d.name = v)); renderPanel(true); };
   $("p-kind").onchange = (ev) => upd((d) => (d.kind = ev.target.value));
   $("p-label").onchange = (ev) => { const v = ev.target.value.trim(); upd((d) => { if (v) d.label = v; else delete d.label; }); };
@@ -1708,12 +1937,12 @@ function closeHelp() { helpEl.classList.remove("open"); try { localStorage.setIt
 $("help-btn").onclick = openHelp;
 $("help-close").onclick = closeHelp;
 helpEl.addEventListener("click", (ev) => { if (ev.target === helpEl) closeHelp(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && helpEl.classList.contains("open")) { ev.stopImmediatePropagation(); closeHelp(); } }, true);
+document.addEventListener("keydown", (ev) => { if (window.__view && window.__view !== APP_VIEW) return; if (ev.key === "Escape" && helpEl.classList.contains("open")) { ev.stopImmediatePropagation(); closeHelp(); } }, true);
 try { if (!localStorage.getItem("er-help-seen")) setTimeout(openHelp, 600); } catch (_) {}
 function howbox(rows) { return `<div class="howbox">${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join("")}</div>`; }
 panel.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("#open-help")) openHelp(); });
 // 右の欄のタブ（選んだタブは描き直しても残る）
-const tabState = { ov: "use", tb: "rows" };
+const tabState = { ov: null, tb: "rows" }; // ov は最初に開いたとき決める（コメントがあればコメント、なければ記号の見方）
 function tabsHtml(group, items) {
   return `<div class="tabs" role="tablist">${items.map(([k, label, n, warn]) => `<button type="button" role="tab" data-tabgroup="${group}" data-tab="${k}" aria-selected="${tabState[group] === k}">${label}${n != null ? `<span class="n${warn && n ? " warn" : ""}">${n}</span>` : ""}</button>`).join("")}</div>`;
 }
@@ -1744,20 +1973,11 @@ function panelOverview() {
     ${empty && loaded.tables ? (canWrite ? `<div class="start">
       <h3>はじめ方</h3>
       <p class="sub" style="margin:0">まだ何もありません。「＋ 表」から1つずつ作るか、下から読み込んで作れます。</p>
-      <div class="bar"><button class="btn small primary" type="button" id="start-schema">schema.prisma から作る</button><button class="btn small" type="button" id="start-paste">貼り付けて作る</button><button class="btn small" type="button" id="start-json">書き出した JSON から</button></div>
+      <div class="bar"><button class="btn small primary" type="button" id="start-schema">schema.prisma から作る</button><button class="btn small" type="button" id="start-paste">貼り付けて作る</button><button class="btn small" type="button" id="start-json">バックアップ（JSON）から</button>${window.ErSamples ? `<button class="btn small" type="button" id="start-sample">${window.UIKit.icon("wand")}サンプルを入れる</button>` : ""}</div>
       <div id="start-paste-box" hidden><textarea id="start-text" aria-label="schema.prisma の中身" placeholder="model User {&#10;  id  String @id&#10;}"></textarea><div class="bar"><button class="btn small primary" type="button" id="start-paste-go">この中身で作る</button></div></div>
     </div>` : `<p class="sub" style="margin-top:12px">まだ何もありません。</p>`) : ""}
-    ${tabsHtml("ov", [["use", "使い方・記号の見方"], ["diff", HAS_SCH ? "schema との違い" : "schema を読み込む", HAS_SCH ? diffN : null, true], ["cm", "コメント", openCount() || null]])}
+    ${(tabState.ov = tabState.ov || (openCount() ? "cm" : "use"), "")}${tabsHtml("ov", [["cm", "コメント", openCount() || null], ["diff", HAS_SCH ? "schema との違い" : "schema", HAS_SCH ? diffN : null, true], ["use", "記号の見方"], ["ex", "書き出す"]])}
     ${pane("ov", "use", `
-    <h3 class="hd" style="--hc:#2556c4;margin-top:14px"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.5"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/></svg>使い方<button class="btn small primary hd-btn" type="button" id="open-help">？ 使い方を絵で見る</button></h3>
-    <ul class="quick">
-      <li><span>表を足す</span><span>上の <span class="ui">＋ 表</span></span></li>
-      <li><span>表をつなぐ</span><span>行の横の ○ を、相手の表へドラッグ</span></li>
-      <li><span>直す</span><span>表・線・枠をクリック → 右の欄</span></li>
-      <li><span>消す</span><span>クリック → <kbd>Delete</kbd></span></li>
-      <li><span>線をきれいに</span><span>上の <span class="ui">線を整える</span></span></li>
-      <li><span>元に戻す</span><span><kbd>⌘</kbd>＋<kbd>Z</kbd></span></li>
-    </ul>
     <h3 class="hd" style="--hc:#2f6f72"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="2" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg>表の色（種類）</h3>
     <div class="legend two">${Object.values(KIND).map((k) => `<div class="row"><div class="swatch" style="background:${k.head}">${k.color}</div><div>${k.label}</div></div>`).join("")}</div>
     <h3 class="hd" style="--hc:#8a6a12"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="3"/><path d="M8 8h6.5M12 8v2.5M14.5 8v2"/></svg>キー</h3>
@@ -1774,9 +1994,12 @@ function panelOverview() {
       <div class="row">${symSvg("oneOrMany")}<div>1件以上</div></div>
       ${HAS_SCH ? `<div class="row">${symSvg("dash")}<div>schema にない線（オレンジの点線）</div></div>` : ""}
     </div>
-    <h3 class="hd" style="--hc:#4b5563">図の中身を書き出す</h3>
-    <p class="sub">表・線・枠・題名と schema を JSON にします。ほかの図に「書き出した JSON から」で読み込めます。</p>
-    <div class="bar">${canDownload ? `<button class="btn small" type="button" id="exp-save">JSON を保存</button>` : ""}<button class="btn small" type="button" id="exp-copy">JSON をコピー</button></div>
+    <p class="sub" style="margin-top:16px"><button class="btn small" type="button" id="open-help">${window.UIKit.icon("help")}使い方を絵で見る</button></p>
+`)}
+    ${pane("ov", "ex", `
+    <h3 class="hd" style="--hc:#4b5563;margin-top:14px">${window.UIKit.icon("download")}図の中身を書き出す</h3>
+    <p class="sub">表・線・枠・付箋・題名と schema を JSON のバックアップにします。新しい図の「バックアップ（JSON）から」で読み込めます。</p>
+    <div class="bar">${canDownload ? `<button class="btn small" type="button" id="exp-save">${window.UIKit.icon("download")}JSON を保存</button>` : ""}<button class="btn small" type="button" id="exp-copy">${window.UIKit.icon("copy")}JSON をコピー</button></div>
 `)}
     ${pane("ov", "diff", HAS_SCH ? `
     <p class="sub" style="margin-top:14px">読み込んだ schema.prisma と図を比べています。schema にないものには印が付きます。</p>
@@ -1803,6 +2026,14 @@ function panelOverview() {
   const sp = $("start-paste"); if (sp) sp.onclick = () => { $("start-paste-box").hidden = false; $("start-text").focus(); };
   const spg = $("start-paste-go"); if (spg) spg.onclick = () => buildFromSchema($("start-text").value, "schema.prisma（貼り付け）");
   const sj = $("start-json"); if (sj) sj.onclick = () => $("json-file").click();
+  // サンプル（会員・商品・注文）を入れる。図が空のときだけ
+  const ss = $("start-sample"); if (ss) ss.onclick = () => {
+    if (!canWrite || S.tables.size || S.frames.size) return;
+    const c = window.ErSamples.build("er"), ch = [];
+    for (const [id, d] of Object.entries(c.tables)) ch.push(putTable(id, d));
+    for (const [id, d] of Object.entries(c.edges)) ch.push(putEdge(id, d));
+    apply(ch); setTimeout(fitAll, 60); setStatus("idle", "サンプルを入れました（表 " + Object.keys(c.tables).length + "）");
+  };
   const es = $("exp-save"); if (es) es.onclick = async () => { try { const dl = await window.claude.use("downloads"); await dl.save({ filename: "er-board.json", data: boardJson() }); } catch (e) { setStatus("err", "保存できませんでした。「JSON をコピー」を使ってください"); } };
   const ec = $("exp-copy"); if (ec) ec.onclick = async () => { try { await navigator.clipboard.writeText(boardJson()); setStatus("idle", "JSON をコピーしました"); } catch (e) { setStatus("err", "コピーできませんでした"); } };
   wireGo();
@@ -1842,12 +2073,13 @@ function renderHead() {
   if (document.activeElement !== hTitle) hTitle.value = typeof m.title === "string" && m.title ? m.title : HEAD0.title;
   if (document.activeElement !== hSub) hSub.value = typeof m.sub === "string" ? m.sub : HEAD0.sub;
   hTitle.readOnly = hSub.readOnly = !canWrite;
-  document.title = hTitle.value || "ER図";
+  if (!window.__view || window.__view === APP_VIEW) document.title = hTitle.value || "ER図";
 }
 function saveHead() {
   if (!canWrite || !db) return;
   const d = { ...(S.meta.get("page") || {}), title: hTitle.value.trim() || HEAD0.title, sub: hSub.value.trim() };
   apply([{ coll: "meta", id: "page", data: d }]); renderHead();
+  if (window.__onErTitle) window.__onErTitle(d.title); // アーティファクト：あとから作った ER図なら、一覧の名前も合わせる
 }
 for (const inp of [hTitle, hSub]) {
   inp.addEventListener("change", saveHead);
@@ -1860,9 +2092,9 @@ for (const inp of [hTitle, hSub]) {
 const NEWT = new Map();
 let gripFocus = null; // ↑↓キーで動かした行の ⠿ に、描き直したあともカーソルを戻す
 let seenIds = null, newQueue = [], newIdx = 0;
-const SEEN_KEY = "er-seen-tables:" + location.pathname;
-function loadSeen() { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); return Array.isArray(v) ? new Set(v) : null; } catch (_) { return null; } }
-function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...S.tables.keys()])); } catch (_) {} }
+const SEEN_KEY = () => "er-seen-tables:" + location.pathname + (window.__erDb ? window.__erDb.base() : ""); // ER図ごと（アーティファクトでは ER図をいくつも持てる）
+function loadSeen() { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY()) || "null"); return Array.isArray(v) ? new Set(v) : null; } catch (_) { return null; } }
+function saveSeen() { try { localStorage.setItem(SEEN_KEY(), JSON.stringify([...S.tables.keys()])); } catch (_) {} }
 function goTable(id) { const t = T(id); if (!t) return; fitTo({ x: t.x - 160, y: t.y - 120, w: W(t) + 320, h: Math.min(H(t), 900) + 240 }, 30, 1); }
 function flagNew(id, ms) { const at = Date.now(); NEWT.set(id, at); setTimeout(() => { if (NEWT.get(id) === at) { NEWT.delete(id); requestRender(); } }, ms); }
 function noteLocalAdd(id) { if (seenIds) seenIds.add(id); flagNew(id, 6000); requestRender(); saveSeen(); }
@@ -1943,7 +2175,9 @@ async function resolveProfiles(ids) {
 }
 const validCm = (v) => v && typeof v.author === "string" && typeof v.text === "string" && v.text.length <= 5000 && typeof v.at === "string" && (v.thread ? typeof v.thread === "string" : !!(v.anchor && typeof v.anchor === "object" && num(v.anchor.x) && num(v.anchor.y)));
 const validRx = (v) => v && typeof v.comment === "string" && Number.isInteger(v.e) && v.e >= 0 && v.e < EMOJI.length && typeof v.by === "string";
-const rootsAll = () => [...CM.list].filter(([, c]) => !c.thread).sort((a, b) => (a[1].at < b[1].at ? 1 : -1));
+// 最初の書き込みだけ消したやりとり（返信が残っている）は「消されました」と出す。返信もなくなったら、やりとりごと出さない
+const hasReplies = (rid) => { for (const c of CM.list.values()) if (c.thread === rid) return true; return false; };
+const rootsAll = () => [...CM.list].filter(([id, c]) => !c.thread && !(c.removed && !hasReplies(id))).sort((a, b) => (a[1].at < b[1].at ? 1 : -1));
 const repliesOf = (rid) => [...CM.list].filter(([, c]) => c.thread === rid).sort((a, b) => (a[1].at < b[1].at ? -1 : 1));
 const reactsOf = (cid) => { const m = EMOJI.map(() => []); for (const [, r] of CM.reacts) if (r.comment === cid) m[r.e].push(r.by); return m; };
 function edgeName(eid) { const e = S.edges.get(eid); if (!e) return ""; const A = S.tables.get(e.a.t), B = S.tables.get(e.b.t); return `${A ? A.name : "?"} ― ${B ? B.name : "?"}`; }
@@ -1999,7 +2233,7 @@ function renderPins() {
   const show = rootsAll().filter(([id, c]) => !c.resolved || (openTh && openTh.id === id));
   box.innerHTML = show.map(([id, c]) => {
     const n = repliesOf(id).length, [, , ok] = anchorPoint(c.anchor);
-    return `<button type="button" class="cm-pin${c.resolved ? " resolved" : ""}${ok ? "" : " lost"}${openTh && openTh.id === id ? " on" : ""}" data-pin="${esc(id)}" aria-label="${esc(nameOf(c.author))} のコメント：${esc(c.text.slice(0, 40))}"><img alt="" draggable="false" src="${esc(faceOf(c.author))}">${n ? `<span class="n">${n + 1}</span>` : ""}</button>`;
+    return `<button type="button" class="cm-pin${c.resolved ? " resolved" : ""}${ok ? "" : " lost"}${openTh && openTh.id === id ? " on" : ""}" data-pin="${esc(id)}" aria-label="${esc(c.removed ? "消されたコメントへの返信" : nameOf(c.author) + " のコメント：" + c.text.slice(0, 40))}"><img alt="" draggable="false" src="${esc(faceOf(c.removed && n ? repliesOf(id)[0][1].author : c.author))}">${n ? `<span class="n">${n + (c.removed ? 0 : 1)}</span>` : ""}</button>`;
   }).join("") + (openTh && openTh.draft ? `<span class="cm-pin draft" data-pin="__draft" aria-hidden="true"><img alt="" draggable="false" src="${esc(me ? faceOf(me.id) : NOFACE)}"></span>` : "");
   placeCollab();
   resolveProfiles(show.map(([, c]) => c.author));
@@ -2024,31 +2258,46 @@ function goComment(id) {
   requestAnimationFrame(() => { const m = $("thread").querySelector(`[data-mid="${CSS.escape(id)}"]`); if (m) m.scrollIntoView({ block: "nearest" }); });
   markListCurrent();
 }
+const CM_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（public/lib/ui-kit.js）
 function msgHtml(id, c, isRoot) {
+  if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
   const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" title="${esc(by.map(nameOf).join("、"))}">${EMOJI[e]} ${by.length}</button>` : "")).join("");
-  return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}" data-mid="${esc(id)}">
-    <div class="who"><img alt="" src="${esc(faceOf(c.author))}"><b title="${esc(mailOf(c.author))}">${esc(nameOf(c.author))}</b><time datetime="${esc(c.at)}">${esc(when(c.at))}${c.edited ? "・編集済み" : ""}</time></div>
-    ${openTh.edit === id ? `<div class="cm-edit"><textarea id="th-edit" aria-label="コメントを直す">${esc(c.text)}</textarea><div class="bar"><button class="btn small primary" type="button" data-act="save-edit" data-cid="${esc(id)}">直す</button><button class="btn small" type="button" data-act="cancel-edit">やめる</button></div></div>` : `<div class="txt">${esc(c.text)}</div>`}
-    <div class="acts">${chips}${canComment ? `<button type="button" class="cm-lnk" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">☺＋</button>` : ""}${mine ? `<button type="button" class="cm-lnk" data-act="edit" data-cid="${esc(id)}">直す</button><button type="button" class="cm-lnk${delArm === id ? " armed" : ""}" data-act="del" data-cid="${esc(id)}">${delArm === id ? (isRoot ? "もう一度押すと、やりとりごと消えます" : "もう一度押すと消えます") : "消す"}</button>` : ""}</div>
-    ${emoOpen === id ? `<div class="cm-emo" role="group" aria-label="絵文字">${EMOJI.map((em, e) => `<button type="button" data-rx="${e}" data-cid="${esc(id)}" aria-label="${em}">${em}</button>`).join("")}</div>` : ""}
+  const tools = (canComment ? `<button type="button" class="cm-ib" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">${IC("smile")}</button>` : "")
+    + (mine ? `<button type="button" class="cm-ib" data-act="edit" data-cid="${esc(id)}" aria-label="直す" title="直す">${IC("edit")}</button><button type="button" class="cm-ib danger" data-act="del" data-cid="${esc(id)}" aria-label="消す" title="消す">${IC("trash")}</button>` : "");
+  return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}${delArm === id ? " arming" : ""}" data-mid="${esc(id)}">
+    <img class="cm-av" alt="" src="${esc(faceOf(c.author))}">
+    <div class="cm-main">
+      <div class="who"><b title="${esc(mailOf(c.author))}">${esc(nameOf(c.author))}</b><time datetime="${esc(c.at)}">${esc(when(c.at))}</time>${c.edited ? `<span class="ed">編集済み</span>` : ""}${tools ? `<span class="cm-tools-r">${tools}</span>` : ""}</div>
+      ${openTh.edit === id ? `<div class="cm-edit"><textarea id="th-edit" aria-label="コメントを直す">${esc(c.text)}</textarea><div class="bar"><span class="sub">${CM_MAC ? "⌘" : "Ctrl"}＋Enter で保存</span><span class="btns"><button class="btn small" type="button" data-act="cancel-edit">やめる</button><button class="btn small primary" type="button" data-act="save-edit" data-cid="${esc(id)}">${IC("check")}保存</button></span></div></div>` : `<div class="txt">${esc(c.text)}</div>`}
+      ${chips ? `<div class="acts">${chips}</div>` : ""}
+      ${emoOpen === id ? `<div class="cm-emo" role="group" aria-label="絵文字">${EMOJI.map((em, e) => `<button type="button" data-rx="${e}" data-cid="${esc(id)}" aria-label="${em}">${em}</button>`).join("")}</div>` : ""}
+      ${delArm === id ? `<div class="cm-confirm" role="alert"><span>${isRoot && hasReplies(id) ? "このコメントを消しますか？（返信は残ります）" : "このコメントを消しますか？"}</span><span class="btns"><button type="button" class="btn small" data-act="del-cancel">やめる</button><button type="button" class="btn small danger-fill" data-act="del-ok" data-cid="${esc(id)}">${IC("trash")}消す</button></span></div>` : ""}
+    </div>
   </div>`;
 }
 function renderThread() {
   const box = $("thread"); if (!box) return;
   if (!openTh) { box.hidden = true; box.innerHTML = ""; return; }
   const keep = document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? { id: document.activeElement.id, v: document.activeElement.value, s: document.activeElement.selectionStart } : null;
+  const mod = CM_MAC ? "⌘" : "Ctrl";
+  const composer = (ph, act, ok) => `<div class="th-new"><img class="cm-av me" alt="" src="${esc(me && me.id ? faceOf(me.id) : NOFACE)}"><div class="th-in"><textarea id="th-text" placeholder="${ph}" aria-label="${ph}"${ok ? "" : " disabled"}></textarea><div class="bar"><span class="sub">${ok ? `${mod}＋Enter で送信` : "コメントを書く権限がありません（見るだけの権限か、サインインしていません）"}</span><button class="btn small primary" type="button" data-act="${act}"${ok ? "" : " disabled"}>${IC("send")}送信</button></div></div></div>`;
   if (openTh.draft) {
-    box.innerHTML = `<div class="th-top"><span class="ttl">${esc(targetText(openTh.draft))} に新しいコメント</span><button type="button" class="cm-lnk" data-act="close" aria-label="閉じる">✕</button></div>
-      <div class="th-new"><textarea id="th-text" placeholder="コメントを書く（⌘＋Enter で送る）" aria-label="コメント"></textarea><div class="bar"><span class="sub">${canComment ? "" : "コメントを書く権限がありません（見るだけの権限か、サインインしていません）"}</span><button class="btn small primary" type="button" data-act="post"${canComment ? "" : " disabled"}>送る</button></div></div>`;
+    box.innerHTML = `<div class="th-top"><span class="ttl">${IC("chat")}<span>${esc(targetText(openTh.draft))}</span></span><button type="button" class="cm-ib" data-act="close" aria-label="閉じる" title="閉じる（Esc）">${IC("close")}</button></div>
+      <div class="th-hint">新しいコメント</div>${composer("コメントを書く", "post", canComment)}`;
   } else {
     const rid = openTh.id, r = CM.list.get(rid);
     if (!r) { openTh = null; box.hidden = true; return; }
-    const reps = repliesOf(rid);
-    box.innerHTML = `<div class="th-top"><span class="ttl">${esc(targetText(r.anchor))}</span>${canComment ? `<button type="button" class="cm-lnk" data-act="resolve" title="${r.resolved ? "未解決に戻す" : "解決済みにする"}">${r.resolved ? "↺ 未解決に戻す" : "✓ 解決"}</button>` : ""}<button type="button" class="cm-lnk" data-act="close" aria-label="閉じる">✕</button></div>
-      ${r.resolved ? `<div class="th-res">${esc(nameOf(r.resolvedBy || ""))} が解決済みにしました</div>` : ""}
+    const reps = repliesOf(rid), armT = delArm === "thread:" + rid, owner = canComment && me && r.author === me.id;
+    box.innerHTML = `<div class="th-top"><span class="ttl">${IC("chat")}<span>${esc(targetText(r.anchor))}</span></span>
+        ${canComment ? `<button type="button" class="cm-pill${r.resolved ? "" : " ok"}" data-act="resolve" title="${r.resolved ? "未解決に戻す" : "解決済みにする"}">${r.resolved ? IC("reopen") + "未解決に戻す" : IC("resolve") + "解決"}</button>` : ""}
+        ${owner ? `<button type="button" class="cm-ib danger" data-act="delthread" aria-label="やりとりを消す" title="やりとりを消す（返信もふくめて全部）">${IC("trash")}</button>` : ""}
+        <button type="button" class="cm-ib" data-act="close" aria-label="閉じる" title="閉じる（Esc）">${IC("close")}</button></div>
+      ${armT ? `<div class="cm-confirm top" role="alert"><span>${reps.length ? `返信 ${reps.length} 件もふくめて、` : ""}このやりとりを全部消しますか？</span><span class="btns"><button type="button" class="btn small" data-act="delthread-cancel">やめる</button><button type="button" class="btn small danger-fill" data-act="delthread-ok">${IC("trash")}全部消す</button></span></div>` : ""}
+      ${r.resolved ? `<div class="th-res">${IC("resolve")}${esc(nameOf(r.resolvedBy || ""))} が解決済みにしました</div>` : ""}
       <div class="th-body">${msgHtml(rid, r, true)}${reps.map(([id, c]) => msgHtml(id, c, false)).join("")}</div>
-      <div class="th-new"><textarea id="th-text" placeholder="返信する（⌘＋Enter で送る）" aria-label="返信"${canComment ? "" : " disabled"}></textarea><div class="bar"><span class="sub"></span><button class="btn small primary" type="button" data-act="reply"${canComment ? "" : " disabled"}>返信</button></div></div>`;
+      ${composer("返信する", "reply", canComment)}`;
     resolveProfiles([r.author, r.resolvedBy, ...reps.map(([, c]) => c.author), ...[...CM.reacts.values()].filter((x) => x.comment === rid || reps.some(([id]) => id === x.comment)).map((x) => x.by)]);
   }
   box.hidden = false;
@@ -2118,15 +2367,34 @@ $("thread").addEventListener("click", async (ev) => {
   if (act === "edit") { openTh.edit = cid; renderThread(); setTimeout(() => { const t = $("th-edit"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 10); return; }
   if (act === "cancel-edit") { delete openTh.edit; return renderThread(); }
   if (act === "save-edit") { const c = CM.list.get(cid), t = $("th-edit").value.trim(); delete openTh.edit; if (!c || !t) return renderThread(); return putCm(cid, { ...c, text: t.slice(0, 5000), edited: new Date().toISOString() }); }
-  if (act === "del") {
-    if (delArm !== cid) { delArm = cid; return renderThread(); }
+  // 絵文字も消す（Cloudflare 版は自分の絵文字しか消せないので、自分の分だけ）
+  const dropRx = (ids) => { for (const [x, r] of [...CM.reacts]) if (ids.includes(r.comment) && (!window.erProfile || (me && r.by === me.id))) putRx(x, null); };
+  if (act === "del") { delArm = cid; emoOpen = null; return renderThread(); } // 消すかを確かめる欄を出す
+  if (act === "del-cancel" || act === "delthread-cancel") { delArm = null; return renderThread(); }
+  if (act === "del-ok") {
+    // 1件だけ消す。最初の書き込みに返信があれば、「消されました」にして返信は残す
     delArm = null;
     const c = CM.list.get(cid); if (!c) return;
-    const ids = c.thread ? [cid] : [cid, ...repliesOf(cid).map(([id]) => id)];
-    if (!c.thread) openTh = null;
-    for (const [rid, r] of [...CM.reacts]) if (ids.includes(r.comment)) putRx(rid, null);
-    for (const id of ids.slice(1)) putCm(id, null);
+    dropRx([cid]);
+    if (c.thread) {
+      await putCm(cid, null);
+      const root = CM.list.get(c.thread);
+      if (root && root.removed && !hasReplies(c.thread)) { openTh = null; if (me && root.author === me.id) return putCm(c.thread, null); redrawCollab(); } // 返信がなくなったら片付ける
+      return;
+    }
+    if (hasReplies(cid)) { const d = { ...c, text: "", removed: true, removedAt: new Date().toISOString() }; delete d.edited; return putCm(cid, d); }
+    openTh = null;
     return putCm(cid, null);
+  }
+  if (act === "delthread") { if (openTh && openTh.id) { delArm = "thread:" + openTh.id; renderThread(); } return; }
+  if (act === "delthread-ok") {
+    // やりとりごと消す（最初に書いた人だけ）
+    const rid = openTh && openTh.id, r = rid && CM.list.get(rid); if (!r || !me || r.author !== me.id) return;
+    delArm = null;
+    const ids = [rid, ...repliesOf(rid).map(([id]) => id)];
+    openTh = null; dropRx(ids);
+    for (const id of ids.slice(1)) putCm(id, null);
+    return putCm(rid, null);
   }
 });
 $("pins").addEventListener("click", (ev) => {
@@ -2205,6 +2473,7 @@ svg.addEventListener("pointerdown", (ev) => {
   setTimeout(() => { const t = $("th-text"); if (t) t.focus(); }, 20);
 }, true);
 document.addEventListener("keydown", (ev) => {
+  if (window.__view && typeof APP_VIEW !== "undefined" && window.__view !== APP_VIEW) return; // 1つのページに ER図とフローチャートがあるとき、表に出ていない方は反応しない
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
   if (ev.key === "Escape" && (openTh || cmMode)) {
     if (typing && !$("thread").contains(document.activeElement)) return;
@@ -2220,7 +2489,7 @@ const openCount = () => rootsAll().filter(([, c]) => !c.resolved).length;
 // 一覧の1行＝1つの書き込み（最初の書き込みも返信も）。解決済みかどうかは、そのやりとりで決まる
 function cmRows() {
   const rows = [];
-  for (const [id, c] of CM.list) { const rid = c.thread || id, root = CM.list.get(rid); if (root && root.anchor) rows.push({ id, c, rid, root }); }
+  for (const [id, c] of CM.list) { if (c.removed) continue; const rid = c.thread || id, root = CM.list.get(rid); if (root && root.anchor) rows.push({ id, c, rid, root }); }
   return rows;
 }
 const cmStatusOk = (row) => (cmFilter === "open" ? !row.root.resolved : cmFilter === "done" ? !!row.root.resolved : true);
@@ -2245,7 +2514,7 @@ function commentItemsHtml() {
     const rx = reactsOf(id).reduce((n, by) => n + by.length, 0);
     return `<li><button type="button" class="cm-item${root.resolved ? " resolved" : ""}${openTh && openTh.hl === id ? " cur" : ""}" data-gocm="${esc(id)}"><img alt="" src="${esc(faceOf(c.author))}"><span class="b">
       <span class="h"><b>${markText(nameOf(c.author), q)}</b>・${esc(when(c.at))}${c.edited ? "・編集済み" : ""}${rx ? `・絵文字 ${rx}` : ""}</span>
-      ${c.thread ? `<span class="re">↳ ${esc(nameOf(root.author))}「${esc(root.text.slice(0, 24))}${root.text.length > 24 ? "…" : ""}」への返信</span>` : ""}
+      ${c.thread ? `<span class="re">↳ ${root.removed ? "消されたコメントへの返信" : `${esc(nameOf(root.author))}「${esc(root.text.slice(0, 24))}${root.text.length > 24 ? "…" : ""}」への返信`}</span>` : ""}
       <span class="t">${markText(c.text, q)}</span>
       <span class="tg">${markText(targetText(root.anchor), q)}${root.resolved ? "・解決済み" : ""}</span>
     </span></button></li>`;
@@ -2274,7 +2543,7 @@ function peersNow() { try { return roomNs ? roomNs.peers() : []; } catch (_) { r
 const peerId = (p) => p.by || (p.presence && typeof p.presence.u === "string" ? p.presence.u : null);
 function renderCursors() {
   const box = $("cursors"); if (!box) return;
-  const ps = peersNow().filter((p) => p.kind === "viewer" && !p.isMe && p.presence && Array.isArray(p.presence.c) && num(p.presence.c[0]) && num(p.presence.c[1]));
+  const ps = peersNow().filter((p) => p.kind === "viewer" && !p.isMe && p.presence && Array.isArray(p.presence.c) && num(p.presence.c[0]) && num(p.presence.c[1]) && (p.presence.v || "") === (window.__viewKey || "") && (!window.__view || typeof APP_VIEW === "undefined" || window.__view === APP_VIEW));
   const have = new Set();
   for (const p of ps) {
     have.add(p.peer);
@@ -2313,7 +2582,7 @@ let lastSent = 0;
 stage.addEventListener("pointermove", (ev) => {
   if (!roomNs) return;
   const [x, y] = toWorld(ev);
-  roomNs.presence({ c: [Math.round(x), Math.round(y)], u: me && me.id ? me.id : null }).catch(() => {});
+  roomNs.presence({ c: [Math.round(x), Math.round(y)], u: me && me.id ? me.id : null, ...(window.__viewKey ? { v: window.__viewKey } : {}) }).catch(() => {});
 });
 stage.addEventListener("pointerleave", () => { if (roomNs) roomNs.presence({ c: null }).catch(() => {}); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && roomNs) roomNs.presence({ c: null }).catch(() => {}); });
@@ -2337,6 +2606,7 @@ async function initCollab() {
   renderPeople();
   if (window.erProfile) window.erProfile.ensure(); // 名前をまだ登録していなければ聞く（Cloudflare 版）
 }
+
 /* ---------- schema（比べる元）: 保存先の meta/schema ---------- */
 function applySchema() {
   let sc = S.meta.get("schema");
@@ -2375,7 +2645,7 @@ function loadBoardJson(obj) {
   setStatus("idle", `読み込みました（${ch.length} 件）`);
 }
 function boardJson() {
-  const o = { tables: {}, edges: {}, frames: {}, meta: {} };
+  const o = { tables: {}, edges: {}, frames: {}, meta: {}, notes: {} }; // 付箋（notes）も入れる
   for (const c of Object.keys(o)) for (const [id, d] of S[c]) o[c][id] = d;
   return JSON.stringify(o, null, 2);
 }
@@ -2392,17 +2662,54 @@ $("json-file").onchange = async (ev) => {
 
 /* ---------- data ---------- */
 function showMsg(html) { $("msg").style.display = html ? "grid" : "none"; $("msgtext").innerHTML = html || ""; }
-function toolsState() { for (const k of ["add-table", "add-frame", "add-group", "tidy", "undo"]) $(k).disabled = !canWrite; }
+function toolsState() { for (const k of ["add-table", "add-frame", "add-group", "add-note", "tidy", "undo"]) $(k).disabled = !canWrite; }
+// 図どうしのリンク：その表を選んで、まん中に（まだ読み込めていなければ、届いたら）
+let pendingFocus = window.ErLinks && !window.__boards ? ErLinks.takeGo() : null; // アプリ：/b/<id>#go-<表の id> で開いたとき
+window.__erApp = {
+  focus(id) { if (loaded.tables && S.tables.has(id)) select({ type: "table", id }, true); else pendingFocus = id; },
+  busy: () => pendingWrites > 0,
+  // 別の ER図に切りかえる前に、表示と元に戻すの記録を空にする（中身は保存先から届き直す）
+  reset() {
+    if (noteEdit) { noteEdit = null; $("nted").hidden = true; }
+    sel = null; act = null; fitted = false; stkPal = false; stkDel = false; pendingFocus = null; seenIds = null;
+    undoStack.length = 0;
+    loaded.tables = loaded.edges = loaded.frames = false;
+    for (const c of ["tables", "edges", "frames", "meta", "notes"]) S[c] = new Map();
+    CM.list = new Map(); CM.reacts = new Map();
+    if (typeof closeThread === "function") closeThread();
+    renderHead(); applySchema(); requestRender(); renderPanel(true);
+  },
+};
+if (!window.__boards) window.__focusHere = (id) => window.__erApp.focus(id);
+if (window.ErLinks) ErLinks.styleInto(document);
+if (window.UIKit) { window.UIKit.styleInto(document); window.UIKit.decorate(document); }
+if (window.UIKit) window.UIKit.panelToggle({ panel, btn: $("pn-tog"), key: "er", onChange: () => { if (typeof placeStk === "function") placeStk(); } }); // 右の欄を開け閉めする（人ごとに覚える）
+/* ---------- 変更の履歴（public/lib/history.js） ---------- */
+const CONTENT = ["tables", "edges", "frames", "meta", "notes"];
+const snapshotNow = () => Object.fromEntries(CONTENT.map((c) => [c, Object.fromEntries([...S[c]].map(([id, v]) => [id, clone(v)]))]));
+let histStore = null;
+async function getHist() {
+  if (histStore) return histStore;
+  let s = null; try { s = await window.claude.use("history"); } catch (_) {} // アプリ：/api/b/<id>/history
+  histStore = s || (window.ErHistory && db ? window.ErHistory.dbStore(db) : null); // アーティファクト：保存先の history
+  return histStore;
+}
+const histOpts = (store) => ({
+  store, snapshot: snapshotNow, kind: "er", title: ($("h-title") && $("h-title").value) || "ER図", me, nameOf, canWrite, save: window.__flowSave,
+  restore: async (snap) => { const ch = window.ErHistory.changesTo(snapshotNow(), snap, CONTENT).filter((c) => !c.data || (VALID[c.coll] ? VALID[c.coll](c.data) : true)).map((c) => (c.coll === "tables" && c.data ? { ...c, data: normTable(c.data) } : c)); select(null); apply(ch); return ch.length; },
+});
+$("hist").onclick = async () => { const st = await getHist(); if (!st || !window.ErHistory) { setStatus("err", "履歴が使えません"); return; } window.ErHistory.open(histOpts(st)); };
 function onData() {
   const all = loaded.tables && loaded.edges && loaded.frames;
-  if (all && !fitted) { fitted = true; fitAll(); }
+  if (all && !fitted) { fitted = true; fitAll(); setTimeout(async () => { const st = await getHist(); if (st && window.ErHistory) window.ErHistory.auto(histOpts(st)); }, 1500); }
+  if (all && pendingFocus && S.tables.has(pendingFocus)) { const f = pendingFocus; pendingFocus = null; select({ type: "table", id: f }, true); }
   if (all) showMsg(!S.tables.size && !S.frames.size ? "" : "");
   requestRender(); renderPanel();
 }
 async function start() {
   toolsState(); renderPanel(true);
   if (!window.claude || typeof window.claude.use !== "function") { showMsg("保存先につながりません。図の一覧から開き直してください。"); setStatus("err", "保存先が使えません"); return; }
-  db = await window.claude.use("db");
+  db = await (window.__erUse ? window.__erUse("db") : window.claude.use("db")); // アーティファクトでは、ER図を切りかえられる入れ物（tools/artifact_erdb.js）
   if (!db) { showMsg("保存先が使えません。サインインしているか確かめてください。"); setStatus("err", "保存先が使えません"); return; }
   try { const user = await window.claude.use("user"); const c = user ? await user.can("data.write") : null; canWrite = c !== false; } catch (_) { canWrite = true; }
   toolsState(); setStatus(canWrite ? "idle" : "ro");
@@ -2420,7 +2727,15 @@ async function start() {
       onData(); checkNewTables();
     }, (err) => { clearTimeout(timer); loaded[coll] = true; showMsg("保存先から読み込めませんでした（" + esc(err && err.code) + "）。"); setStatus("err", "読み込めませんでした"); });
   }
+  // 付箋（なくても読み込みは終わる）
+  db.collection("notes").onSnapshot((snap) => { const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (VALID.notes(v)) m.set(d.id, v); } overlayPending("notes", m); S.notes = m; if (sel?.type === "note" && !m.has(sel.id)) sel = null; requestRender(); if (sel?.type === "note") renderPanel(); }, () => {});
   initCollab();
+}
+{ // 付箋の文字の欄
+  const ta = $("nted");
+  ta.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Escape" || ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter")) { ev.preventDefault(); commitNoteEdit(); } });
+  ta.addEventListener("blur", () => setTimeout(() => { if (noteEdit && document.activeElement !== ta && !$("stk").contains(document.activeElement)) commitNoteEdit(); }, 0));
+  ta.addEventListener("pointerdown", (ev) => ev.stopPropagation());
 }
 window.addEventListener("resize", () => { if (!sel) requestRender(); });
 applyView();

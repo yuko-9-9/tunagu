@@ -1,0 +1,127 @@
+"""public/editor.html → claude.ai のアーティファクト用の1枚の HTML（保存先はアーティファクトの db。prisma-er.js を中に入れる）
+   python3 make_artifact.py <er-app> <出力> [--ats <ats_extra.json か、ATS の旧ページ index.html>]   … --ats は ATS 用（題名・説明・埋め込みの schema・Figma の色の注記）
+   ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html（ATS の schema が入っているので、リポジトリには入れない）
+   フローチャート・付箋ボード・画面遷移図（public/flow.html と同じ画面）、カンバン（public/kanban.html と同じ画面）も同じページに入る。
+   先に python3 tools/make_flow.py <er-app> と python3 tools/make_kanban.py <er-app> で public/flow.html・public/kanban.html を作っておく"""
+import sys, re, json
+root, dst = sys.argv[1], sys.argv[2]
+ats_src = sys.argv[4] if len(sys.argv) > 4 and sys.argv[3] == "--ats" else None
+s = open(f"{root}/public/editor.html", encoding="utf-8").read()
+lib = open(f"{root}/public/lib/prisma-er.js", encoding="utf-8").read()
+def rep(a, b):
+    global s
+    assert s.count(a) == 1, (a[:60], s.count(a)); s = s.replace(a, b)
+rep('<script src="/claude-shim.js"></script>\n', "")
+rep('<script src="/lib/profile.js"></script>\n', "")
+rep('<script src="/lib/prisma-er.js"></script>', "<script>\n" + lib + "\n</script>")
+links = open(f"{root}/public/lib/links.js", encoding="utf-8").read()  # 図どうしのリンク（ER図・フローチャート系・カンバンで使う）
+assert "</script" not in links.lower()
+rep('<script src="/lib/links.js"></script>', "<script>\n" + links + "\n</script>")
+hist = open(f"{root}/public/lib/history.js", encoding="utf-8").read()  # 変更の履歴（ER図・フローチャート系・カンバンで使う）
+assert "</script" not in hist.lower()
+rep('<script src="/lib/history.js"></script>', "<script>\n" + hist + "\n</script>")
+uikit = open(f"{root}/public/lib/ui-kit.js", encoding="utf-8").read()  # アイコン・付箋の色・付箋のバー（ER図・フローチャート系・カンバンで使う）
+assert "</script" not in uikit.lower()
+rep('<script src="/lib/ui-kit.js"></script>', "<script>\n" + uikit + "\n</script>")
+rep('showMsg("保存先につながりません。図の一覧から開き直してください。")', 'showMsg("この表示では保存先が使えません。claude.ai で開いてください。")')
+if not ats_src:
+    WS = "ボードエディタ（汎用版）"  # ER図だけでなく、いろいろな図をまとめて扱うので（アプリの名前は「つなぐ」）
+    rep('<title>ER図</title>', f'<title>{WS}</title>')  # ER図の題名は「ER図」のまま
+else:
+    if ats_src.endswith(".json"):
+        ex = json.load(open(ats_src, encoding="utf-8"))
+        sub, sch, meta, fc_old = ex["sub"], ex["sch"], ex["meta"], ex["frame_colors_js"]
+    else:
+        old = open(ats_src, encoding="utf-8").read()
+        sub = re.search(r'<input id="h-sub" class="s-in" aria-label="題名の下の説明" value="([^"]*)"', old).group(1)
+        sch = json.loads(re.search(r"^const SCH = (.*);$", old, re.M).group(1))
+        meta = json.loads(re.search(r"^const META = (.*);$", old, re.M).group(1))
+        fc_old = re.search(r"^const FRAME_COLORS = \[.*?^\];", old, re.M | re.S).group(0)
+    rep('<title>ER図</title>', '<title>ATS Console ER図</title>')
+    rep('value="ER図"', 'value="ATS Console ER図"')
+    rep('value="" placeholder="説明（クリックで書けます）"', f'value="{sub}" placeholder="説明（クリックで書けます）"')
+    sch["file"] = f"shirushi-inc/ats-console の packages/database/prisma/schema.prisma（dev・{meta['head']}、schema の最終変更 {meta['schemaCommit']}）"
+    sch["importedAt"] = ""
+    rep("const SCH_EMBED = null;", "const SCH_EMBED = " + json.dumps(sch, ensure_ascii=False, separators=(",", ":")) + ";")
+    # 枠の色の Figma の注記（ATS だけ）
+    fc_new = re.search(r"^const FRAME_COLORS = \[.*?^\];", s, re.M | re.S).group(0)
+    s = s.replace(fc_new, fc_old)
+# ---- フローチャート：同じページの上にタブを出し、フローチャートの画面（public/flow.html と同じもの）を Shadow DOM の中に入れる ----
+import pathlib
+tools = pathlib.Path(__file__).resolve().parent
+flow = open(f"{root}/public/flow.html", encoding="utf-8").read()
+kit = open(f"{root}/public/lib/flow-kit.js", encoding="utf-8").read()
+fcss = re.search(r"<style>\n(.*?)</style>", flow, re.S).group(1)
+fmarkup = re.search(r"<body>\n(.*?)<script>\n", flow, re.S).group(1)
+fjs = re.search(r"<script>\n(.*?)</script>\n</body>", flow, re.S).group(1)
+assert "</script" not in fjs.lower() and "</script" not in kit.lower()
+def shadow_css(css):  # :root → :host、body → .app（Shadow DOM の中で同じ見た目に）
+    css = css.replace(":root {", ":host {", 1)
+    assert "html, body { height: 100%; margin: 0; }\n" in css
+    css = css.replace("html, body { height: 100%; margin: 0; }\n", "")
+    css, n = re.subn(r"^body \{", ".app { height: 100%;", css, count=1, flags=re.M); assert n == 1
+    return css
+fcss = shadow_css(fcss)
+kb = open(f"{root}/public/kanban.html", encoding="utf-8").read()
+kkit = open(f"{root}/public/lib/kanban-kit.js", encoding="utf-8").read()
+kcss = shadow_css(re.search(r"<style>\n(.*?)</style>", kb, re.S).group(1))
+kmarkup = re.search(r"<body>\n(.*?)<script>\n", kb, re.S).group(1)
+kjs = re.search(r"<script>\n(.*?)</script>\n</body>", kb, re.S).group(1)
+assert "</script" not in kjs.lower() and "</script" not in kkit.lower()
+host_js = (tools / "artifact_host.js").read_text(encoding="utf-8")
+flows_js = (tools / "artifact_flows.js").read_text(encoding="utf-8")
+js_str = lambda t: json.dumps(t, ensure_ascii=False).replace("</", "<\\/")
+VIEWS_CSS = """
+/* ---- 上の帯：左はしに固定の「一覧」、その右に図のタブ ---- */
+#views { display: flex; align-items: center; gap: 0; padding: 0; background: #fff; border-bottom: 1px solid var(--rule); flex: none; min-height: 46px; position: relative; z-index: 30; }
+#views .vt-pin { flex: none; display: flex; align-items: center; padding: 0 10px 0 10px; height: 46px; border-right: 1px solid var(--rule); background: #fff; }
+#views .vt-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 10px; overflow-x: auto; scrollbar-width: thin; height: 46px; }
+#views .vt { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 6px 10px; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 600; color: #5c6270; cursor: pointer; white-space: nowrap; max-width: 240px; }
+#views .vt:hover:not([aria-current="page"]) { background: #f4f5f7; color: var(--ink); }
+#views .vt .ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--kc, #5c6270); background: var(--kb, transparent); flex: none; }
+#views .vt .ic .ui-ic { width: 14px; height: 14px; }
+#views .vt .nm { overflow: hidden; text-overflow: ellipsis; }
+#views .vt-grp { display: inline-flex; align-items: center; border-radius: 10px; flex: none; }
+#views .vt-grp.on { background: #fff; box-shadow: 0 1px 2px rgba(16,18,27,.1), 0 0 0 1px #e1e4ea; }
+#views .vt-grp.on .vt { color: var(--ink); font-weight: 700; }
+#views .vt input { font: inherit; font-size: 12.5px; font-weight: 700; border: 1px solid var(--focus); border-radius: 6px; padding: 2px 6px; width: 180px; }
+#views .vt-more { border: 0; background: none; border-radius: 7px; margin: 0 4px 0 -4px; padding: 4px 5px; cursor: pointer; color: #7a7f8a; display: grid; place-items: center; }
+#views .vt-more:hover { color: var(--ink); background: #f1f2f5; }
+#views .vt.home { background: #f1f2f5; color: var(--ink); font-weight: 700; padding: 6px 12px 6px 9px; }
+#views .vt.home .ic { width: 18px; height: 18px; background: none; color: inherit; }
+#views .vt.home .ic .ui-ic { width: 16px; height: 16px; }
+#views .vt.home:hover:not([aria-current="page"]) { background: #e8eaee; }
+#views .vt.home[aria-current="page"] { background: #15171c; color: #fff; }
+#views .vt.add { color: var(--focus); font-weight: 700; margin-left: 2px; flex: none; }
+#views .vt.add .ui-ic { width: 15px; height: 15px; }
+#flow-host, #kanban-host { flex: 1; min-height: 0; }
+#flow-host[hidden], #kanban-host[hidden] { display: none; }
+.views-pop { position: fixed; z-index: 60; background: #fff; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 14px 36px rgba(16,18,27,.16); padding: 6px; display: grid; min-width: 220px; }
+.views-pop[hidden] { display: none; }
+.views-pop button { border: 0; background: none; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; color: var(--ink); }
+.views-pop button:hover { background: #f4f5f7; }
+.views-pop .danger { color: var(--danger); }
+.views-pop .armed { background: var(--danger); color: #fff; }
+.views-pop .armed:hover { background: #a93226; }
+"""
+rep("</style>", VIEWS_CSS + "</style>") if s.count("</style>") == 1 else None
+assert VIEWS_CSS in s, "</style> が1つではない"
+erdb = (tools / "artifact_erdb.js").read_text(encoding="utf-8")  # ER図の保存先を切りかえる入れ物（ER図の画面より先に読む）
+rep('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>window.__view = "er"; window.__viewKey = "er"; // 今出ている図（er・home・flow・kanban）\n' + ('window.__hasEmbedSchema = true; // ATS の schema が入っている\n' if ats_src else 'window.__homeFirst = true; window.__wsName = "ボードエディタ（汎用版）"; // 汎用版は図の一覧から。ページの名前\n') + '</script>\n<script>\n' + erdb + '\n</script>')
+# 図の部品（フローチャート・カンバン）とサンプルは、ER図の画面の頭で読み込む（サンプル入りで作る・ER図のサンプルで使う）
+samples = open(f"{root}/public/lib/samples.js", encoding="utf-8").read()
+assert "</script" not in samples.lower()
+rep('<script src="/lib/flow-kit.js"></script>', "<script>\n" + kit + "\n</script>")
+rep('<script src="/lib/kanban-kit.js"></script>', "<script>\n" + kkit + "\n</script>")
+rep('<script src="/lib/samples.js"></script>', "<script>\n" + samples + "\n</script>")
+tail = ('<div id="flow-host" hidden></div>\n<div id="kanban-host" hidden></div>\n'
+        "<script>\n" + host_js + "\n</script>\n"
+        "<script>window.__mkHost({ host: \"flow-host\", css: " + js_str(fcss) + ", markup: " + js_str(fmarkup) + ", root: \"__flowRoot\", use: \"__flowUse\", db: \"__flowDb\", save: \"__flowSave\" });</script>\n"
+        "<script>\n" + fjs + "</script>\n"
+        "<script>window.__mkHost({ host: \"kanban-host\", css: " + js_str(kcss) + ", markup: " + js_str(kmarkup) + ", root: \"__kanbanRoot\", use: \"__kanbanUse\", db: \"__kanbanDb\", save: \"__kanbanSave\" });</script>\n"
+        "<script>\n" + kjs + "</script>\n"
+        "<script>\n" + flows_js + "\n</script>\n</body>")
+rep("</body>", tail)
+assert s.startswith("<!DOCTYPE html>")
+open(dst, "w", encoding="utf-8").write(s)
+print("ok", len(s))

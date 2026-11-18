@@ -3,7 +3,7 @@
   const AS = new URLSearchParams(location.search).get("as");
   const withAs = (u) => (AS ? u + (u.includes("?") ? "&" : "?") + "as=" + encodeURIComponent(AS) : u);
   const css = `
-#erp { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(30,32,36,.38); padding: 20px; font-family: "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif; }
+#erp { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(30,32,36,.38); padding: 20px; font-family: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; }
 #erp.open { display: grid; }
 #erp .box { background: #fff; border-radius: 14px; width: min(420px, 100%); padding: 20px 22px; box-shadow: 0 18px 60px rgba(0,0,0,.25); color: #1a1a1a; }
 #erp h2 { font-size: 17px; margin: 0 0 4px; }

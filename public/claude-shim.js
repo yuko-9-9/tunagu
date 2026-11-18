@@ -9,7 +9,7 @@
   const AS = new URLSearchParams(location.search).get("as");
   const withAs = (u) => (AS ? u + (u.includes("?") ? "&" : "?") + "as=" + encodeURIComponent(AS) : u);
 
-  const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions", "nodes", "links"]; // src/index.js の COLLS と同じ（nodes・links はフローチャート）
+  const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions", "nodes", "links", "votes", "members", "cols", "cards", "notes"]; // src/index.js の COLLS と同じ
   const store = new Map(COLLS.map((c) => [c, new Map()])); // 手元に持つ図の中身
   const subs = new Map(COLLS.map((c) => [c, new Set()])); // 変更を知らせる相手
   const pending = new Map(); // 返事待ちの保存
@@ -147,7 +147,16 @@
     connected: () => !!(ws && ws.readyState === 1),
   };
 
-  window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? user : name === "room" ? room : null) };
+  // ---- 変更の履歴（/api/b/<id>/history。public/lib/history.js が使う） ----
+  const hjson = (r) => (r.ok ? r.json() : r.text().then((t) => Promise.reject(new Error(t || r.status))));
+  const history = {
+    list: () => fetch(withAs("/api/b/" + BOARD + "/history")).then(hjson),
+    get: (id) => fetch(withAs("/api/b/" + BOARD + "/history/" + encodeURIComponent(id))).then(hjson),
+    save: (v) => fetch(withAs("/api/b/" + BOARD + "/history"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v) }).then(hjson),
+    remove: (id) => fetch(withAs("/api/b/" + BOARD + "/history/" + encodeURIComponent(id)), { method: "DELETE" }).then(hjson),
+  };
+
+  window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? user : name === "room" ? room : name === "history" ? history : null) };
   getMe().then((r) => { if (r) { myId = r.id; rebuildPeers(); } });
   connect();
 })();

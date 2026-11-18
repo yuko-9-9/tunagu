@@ -29,6 +29,10 @@ b = rep(b, 'const word = a.kind === "table" ? "表" : a.kind === "frame" ? (isGr
         'const word = a.kind === "table" ? "図形" : a.kind === "frame" ? (isGroup(S.frames.get(a.id)) ? "グループ" : "レーン") : "矢印";')
 b = rep(b, 'label: t.name };', 'label: nodeLabel(t.id) };')
 b = rep(b, '"コメント：付けたい表・線・枠、または図の上をクリック／Esc でやめる"', '"コメント：付けたい図形・矢印・レーン、または図の上をクリック／Esc でやめる"')
+# アーティファクトでは Shadow DOM の中に入るので、document ではなく ROOT から探す。保存先・人・ルームは FLOW_USE から
+for a, z in [("document.getElementById(", "ROOT.getElementById("), ("document.activeElement", "ROOT.activeElement"), ("document.elementsFromPoint(", "ROOT.elementsFromPoint("), ("window.claude.use(", "FLOW_USE(")]:
+    assert a in b, a
+    b = b.replace(a, z)
 n_table = b.count('"table"')
 b = b.replace('"table"', '"node"')  # 吹き出しを付けた先の種類（図形）
 assert n_table == 4, n_table
