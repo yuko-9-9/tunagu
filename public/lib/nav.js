@@ -1,78 +1,266 @@
-/* 図の画面（/b/<id>）の左上：「⌂ 一覧」と「ほかの図へ移る」。アプリだけ（src/index.js が /b/ の画面に入れる）
-   今までの「← 図の一覧」（a.back）の場所に出す。一覧は開いたときに /api/boards から読む */
+/* アプリ「つなぐ」の上の帯。アーティファクト（ボードエディタ）の上のタブと同じ形にする（アプリだけ）
+   1段目：⌂ つなぐ（一覧へ）。図の画面だけ（一覧の画面は public/index.html の .topbar が1段目）
+   2段目：左はしに固定の「一覧」、その右に図のタブ（作った順）、いちばん右に「＋ 新しい図」
+   いま開いている図のタブには ⋯（名前を変える・複製する・公開範囲を変える・バックアップを保存・この図を消す）
+   図の一覧は /api/boards から読む（開いたとき・画面に戻ったとき・30秒ごと。一覧の画面では public/index.html が読んだものを tg:boards で受け取る） */
 (() => {
   "use strict";
-  const m = location.pathname.match(/^\/b\/([^/]+)/); if (!m) return;
-  const here = m[1];
+  const BRAND = "つなぐ";
+  const m = location.pathname.match(/^\/b\/([^/]+)/);
+  const here = m ? decodeURIComponent(m[1]) : null; // null＝一覧の画面
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const withAs = (u) => (window.erProfile ? window.erProfile.withAs(u) : u);
   const CSS = `
-.ernav { display: inline-flex; align-items: center; gap: 2px; background: #f1f1ed; border-radius: 10px; padding: 2px; position: relative; flex: none; font-family: inherit; }
-.ernav a, .ernav > button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; border-radius: 8px; padding: 4px 9px; font: inherit; font-size: 12.5px; font-weight: 700; color: #3b3b37; text-decoration: none; cursor: pointer; white-space: nowrap; line-height: 1.5; }
-.ernav a:hover, .ernav > button:hover, .ernav > button[aria-expanded="true"] { background: #fff; color: #1a1a1a; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.ernav .ui-ic { width: 16px; height: 16px; }
-.ernav .sep { width: 1px; height: 16px; background: #d6d6d0; }
-.ernav-pop { position: fixed; z-index: 90; width: 320px; max-height: min(70vh, 520px); display: flex; flex-direction: column; background: #fff; border: 1px solid #e2e2de; border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,.18); font-family: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; font-size: 13px; color: #1a1a1a; }
-.ernav-pop[hidden] { display: none; }
-.ernav-pop .s { display: flex; align-items: center; gap: 6px; margin: 8px; padding: 0 9px; border: 1px solid #d6d6d0; border-radius: 9px; color: #8a8a83; }
-.ernav-pop .s:focus-within { border-color: #305bab; }
-.ernav-pop .s input { border: 0; outline: none; font: inherit; font-size: 13px; padding: 7px 0; flex: 1; background: none; color: #1a1a1a; }
-.ernav-pop ul { list-style: none; margin: 0; padding: 0 6px 6px; overflow: auto; flex: 1; }
-.ernav-pop li a { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
-.ernav-pop li a:hover, .ernav-pop li a:focus-visible, .ernav-pop li a.act { background: #f1f1ed; outline: none; }
-.ernav-pop li a[aria-current="page"] { background: #eef3ff; }
-.ernav-pop .k { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; flex: none; }
-.ernav-pop .k .ui-ic { width: 16px; height: 16px; }
-.ernav-pop .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.ernav-pop .t { font-size: 11px; color: #6b6b66; white-space: nowrap; }
-.ernav-pop .lk { display: inline-grid; color: #8a8f99; } .ernav-pop .lk .ui-ic { width: 13px; height: 13px; }
-.ernav-pop .f { border-top: 1px solid #e2e2de; padding: 6px; display: grid; gap: 2px; }
-.ernav-pop .f a { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; color: inherit; text-decoration: none; font-weight: 700; }
-.ernav-pop .f a:hover, .ernav-pop .f a:focus-visible { background: #f1f1ed; outline: none; }
-.ernav-pop .f .ui-ic { width: 16px; height: 16px; }
-.ernav-pop .none { padding: 10px 12px; color: #6b6b66; }`;
+.tg { flex: none; position: relative; z-index: 45; background: #fff; font-family: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; color: #15171c; line-height: 1.5; }
+.tg .ui-ic { width: 16px; height: 16px; flex: none; }
+.tg-top { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 16px; border-bottom: 1px solid #e4e6eb; }
+.tg-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: .04em; color: #15171c; text-decoration: none; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
+.tg-brand:hover { background: #f4f5f7; }
+.tg-brand .ui-ic { width: 18px; height: 18px; color: #3b3f48; }
+.tg-row { display: flex; align-items: center; min-height: 46px; background: #fff; border-bottom: 1px solid #e4e6eb; }
+.tg-row .vt-pin { flex: none; display: flex; align-items: center; padding: 0 10px; height: 46px; border-right: 1px solid #e4e6eb; }
+.tg-row .vt-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 10px; overflow-x: auto; scrollbar-width: thin; height: 46px; }
+.tg-row .vt { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 6px 10px; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 600; color: #5c6270; cursor: pointer; white-space: nowrap; max-width: 240px; text-decoration: none; }
+.tg-row .vt:hover:not([aria-current="page"]) { background: #f4f5f7; color: #15171c; }
+.tg-row .vt .ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--kc, #5c6270); background: var(--kb, transparent); flex: none; }
+.tg-row .vt .ic .ui-ic { width: 14px; height: 14px; }
+.tg-row .vt .nm { overflow: hidden; text-overflow: ellipsis; }
+.tg-row .vt .lk { display: inline-grid; color: #8a8f99; } .tg-row .vt .lk .ui-ic { width: 12px; height: 12px; }
+.tg-row .vt-grp { display: inline-flex; align-items: center; border-radius: 10px; flex: none; }
+.tg-row .vt-grp.on { background: #fff; box-shadow: 0 1px 2px rgba(16,18,27,.1), 0 0 0 1px #e1e4ea; }
+.tg-row .vt-grp.on .vt { color: #15171c; font-weight: 700; }
+.tg-row .vt-more { border: 0; background: none; border-radius: 7px; margin: 0 4px 0 -4px; padding: 4px 5px; cursor: pointer; color: #7a7f8a; display: grid; place-items: center; }
+.tg-row .vt-more:hover, .tg-row .vt-more[aria-expanded="true"] { color: #15171c; background: #f1f2f5; }
+.tg-row .vt.home { background: #f1f2f5; color: #15171c; font-weight: 700; padding: 6px 12px 6px 9px; }
+.tg-row .vt.home .ic { width: 18px; height: 18px; background: none; color: inherit; }
+.tg-row .vt.home .ic .ui-ic { width: 16px; height: 16px; }
+.tg-row .vt.home:hover:not([aria-current="page"]) { background: #e8eaee; }
+.tg-row .vt.home[aria-current="page"] { background: #15171c; color: #fff; }
+.tg-row .vt.add { color: #3b4fd8; font-weight: 700; margin-left: 2px; flex: none; }
+.tg-row .vt.add .ui-ic { width: 15px; height: 15px; }
+.tg-row .none { font-size: 12px; color: #8a8f99; padding: 0 6px; white-space: nowrap; }
+.tg-menu { position: fixed; z-index: 95; background: #fff; border: 1px solid #e4e6eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,.16); padding: 6px; display: grid; min-width: 240px; font-family: "Geist", "LINE Seed JP", "Hiragino Sans", system-ui, sans-serif; line-height: 1.5; }
+.tg-menu[hidden] { display: none; }
+.tg-menu button, .tg-menu a { display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; font-size: 13.5px; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; color: #15171c; text-decoration: none; }
+.tg-menu button:hover, .tg-menu a:hover, .tg-menu button:focus-visible, .tg-menu a:focus-visible { background: #f1f1ed; outline: none; }
+.tg-menu .ui-ic { width: 17px; height: 17px; color: #55554f; flex: none; }
+.tg-menu small { display: block; font-size: 11px; color: #5c6270; line-height: 1.4; }
+.tg-menu .danger, .tg-menu .danger .ui-ic { color: #c0392b; }
+.tg-menu hr { border: 0; border-top: 1px solid #e4e6eb; margin: 4px 2px; }
+.tg-modal { position: fixed; inset: 0; z-index: 100; background: rgba(30,32,36,.4); display: grid; place-items: center; padding: 20px; font-family: "Geist", "LINE Seed JP", "Hiragino Sans", system-ui, sans-serif; color: #15171c; line-height: 1.7; font-size: 14px; }
+.tg-modal[hidden] { display: none; }
+.tg-modal .box { background: #fff; border-radius: 16px; width: min(460px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.25); padding: 20px 22px 18px; }
+.tg-modal .box-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.tg-modal h2 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.tg-modal h2 .ui-ic { width: 18px; height: 18px; }
+.tg-modal .x { border: 0; background: none; width: 34px; height: 34px; border-radius: 8px; cursor: pointer; color: #6b6b66; display: grid; place-items: center; }
+.tg-modal .x:hover { background: #f0f0ec; color: #15171c; }
+.tg-modal .lead { margin: 0 0 14px; color: #5c6270; font-size: 12.5px; }
+.tg-modal label.f { display: grid; gap: 4px; font-size: 12px; color: #5c6270; margin-bottom: 12px; }
+.tg-modal label.f input { font: inherit; font-size: 14px; color: #15171c; border: 1px solid #d6d9e0; border-radius: 10px; padding: 8px 11px; }
+.tg-modal label.f input:focus { outline: none; border-color: #3b4fd8; box-shadow: 0 0 0 3px rgba(59,79,216,.15); }
+.tg-modal .check { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e4e6eb; border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; cursor: pointer; font-size: 13px; }
+.tg-modal .check input { margin-top: 3px; width: 16px; height: 16px; accent-color: #3b4fd8; }
+.tg-modal .check small, .tg-modal .scope small { display: block; font-size: 11.5px; color: #5c6270; line-height: 1.5; }
+.tg-modal .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 14px; }
+.tg-modal .scope button { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 1.5px solid #e4e6eb; background: #fff; border-radius: 12px; padding: 10px 12px; font: inherit; color: #15171c; cursor: pointer; }
+.tg-modal .scope button:hover { border-color: #b9c9ee; background: #f8faff; }
+.tg-modal .scope button[aria-checked="true"] { border-color: #3b4fd8; background: #eef3ff; box-shadow: inset 0 0 0 1px #3b4fd8; }
+.tg-modal .scope .ui-ic { width: 18px; height: 18px; margin-top: 1px; color: #4a5060; flex: none; }
+.tg-modal .scope b { display: block; font-size: 13.5px; }
+.tg-modal .note { display: flex; gap: 8px; align-items: flex-start; background: #f5f7fb; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; margin: 0 0 14px; line-height: 1.6; }
+.tg-modal .note .ui-ic { width: 17px; height: 17px; color: #3b4fd8; margin-top: 2px; flex: none; }
+.tg-modal .note.warn { background: #fdf0ee; } .tg-modal .note.warn .ui-ic { color: #c0392b; }
+.tg-modal .bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.tg-modal .msg { margin-right: auto; font-size: 12.5px; min-height: 1.4em; } .tg-modal .msg.err { color: #c0392b; }
+.tg-modal .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #dfe2e8; background: #fff; border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; color: #15171c; white-space: nowrap; }
+.tg-modal .btn:hover:not(:disabled) { background: #f1f1ed; }
+.tg-modal .btn.primary { background: #15171c; color: #fff; border-color: #15171c; } .tg-modal .btn.primary:hover:not(:disabled) { background: #333; }
+.tg-modal .btn.danger { background: #c0392b; color: #fff; border-color: #c0392b; } .tg-modal .btn.danger:hover:not(:disabled) { background: #a93226; }
+.tg-modal .btn:disabled { opacity: .45; cursor: default; }
+.tg-modal .btn .ui-ic { width: 17px; height: 17px; }
+.tg-modal a { color: #3b4fd8; }
+.tg-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1a1a1a; color: #fff; border-radius: 10px; padding: 9px 16px; font: 13px "Geist", "LINE Seed JP", system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 110; display: flex; align-items: center; gap: 8px; }
+.tg-toast[hidden] { display: none; }
+.tg-toast .ui-ic { width: 17px; height: 17px; }`;
+
   function start() {
     const UI = window.UIKit; if (!UI) return;
-    const IC = (n) => UI.icon(n);
-    const back = document.querySelector("a.back"); if (!back) return;
+    const IC = (n) => UI.icon(n), K = UI.KINDS;
+    const kindOf = (t) => (K[t] ? t : "er");
     const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
-    const nav = document.createElement("nav");
-    nav.className = "ernav"; nav.setAttribute("aria-label", "図の移動");
-    nav.innerHTML = `<a href="${esc(withAs("/"))}" title="図の一覧へ">${IC("grid")}一覧</a><span class="sep" aria-hidden="true"></span><button type="button" aria-haspopup="dialog" aria-expanded="false" title="ほかの図へ移る">${IC("swap")}ほかの図${IC("chevron")}</button>`;
-    back.hidden = true; back.style.display = "none";
-    back.after(nav);
-    // ER図の画面では、題名の上の行に置く
-    if (getComputedStyle(back.parentElement).display === "block") nav.style.marginBottom = "4px";
-    const pop = document.createElement("div"); pop.className = "ernav-pop"; pop.hidden = true; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "ほかの図へ移る");
-    pop.innerHTML = `<label class="s">${IC("search")}<input type="search" placeholder="図の名前で探す" aria-label="図の名前で探す"></label><ul></ul><div class="f"><a href="${esc(withAs("/#new"))}">${IC("plus")}新しい図を作る</a><a href="${esc(withAs("/"))}">${IC("grid")}図の一覧を開く</a></div>`;
-    document.body.appendChild(pop);
-    const btn = nav.querySelector("button"), inp = pop.querySelector("input"), ul = pop.querySelector("ul");
-    let list = null, act = -1;
-    const draw = () => {
-      if (!list) { ul.innerHTML = `<li class="none">読み込み中…</li>`; return; }
-      const q = inp.value.trim().toLowerCase();
-      const shown = list.filter((b) => !q || String(b.name).toLowerCase().includes(q));
-      act = Math.min(act, shown.length - 1);
-      ul.innerHTML = shown.length ? shown.map((b, i) => { const k = UI.kind(b.type); return `<li><a href="${esc(withAs("/b/" + b.id))}"${b.id === here ? ' aria-current="page"' : ""}${i === act ? ' class="act"' : ""}><span class="k" style="background:${k.bg};color:${k.fg}">${IC(k.ic)}</span><span class="n">${esc(b.name)}</span>${b.private ? `<span class="lk" title="自分だけ（非公開）">${IC("lock")}</span>` : ""}<span class="t">${b.id === here ? "今の図" : k.name}</span></a></li>`; }).join("") : `<li class="none">当てはまる図がありません</li>`;
-    };
-    const place = () => { const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 328)) + "px"; pop.style.top = r.bottom + 6 + "px"; };
-    const open = async () => {
-      pop.hidden = false; btn.setAttribute("aria-expanded", "true"); inp.value = ""; act = -1; place(); draw(); inp.focus();
-      try { const res = await fetch(withAs("/api/boards")); list = res.ok ? (await res.json()).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) : []; } catch (_) { list = []; }
-      draw();
-    };
-    const close = (focus) => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); if (focus) btn.focus(); };
-    btn.addEventListener("click", () => (pop.hidden ? open() : close()));
-    inp.addEventListener("input", () => { act = 0; draw(); });
-    pop.addEventListener("keydown", (ev) => {
-      ev.stopPropagation(); // 図の画面のショートカットに渡さない
-      const items = [...ul.querySelectorAll("a")];
-      if (ev.key === "Escape") { ev.preventDefault(); close(true); }
-      else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); if (!items.length) return; act = (act + (ev.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; draw(); const a = ul.querySelectorAll("a")[act]; if (a) a.scrollIntoView({ block: "nearest" }); }
-      else if (ev.key === "Enter" && ev.target === inp && !ev.isComposing) { const a = items[act >= 0 ? act : 0]; if (a) { ev.preventDefault(); location.href = a.href; } }
+
+    // ---- 帯を置く ----
+    const row = document.createElement("nav");
+    row.className = "tg-row"; row.setAttribute("aria-label", "図の切りかえ");
+    let wrap;
+    const topbar = !here && document.querySelector(".topbar");
+    if (topbar) { topbar.appendChild(row); wrap = topbar; } // 一覧の画面：.topbar（⌂ つなぐ・自分のアイコン）の下にくっつける
+    else {
+      wrap = document.createElement("div"); wrap.className = "tg";
+      wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ">${IC("home")}${esc(BRAND)}</a></div>`;
+      wrap.appendChild(row);
+      document.body.prepend(wrap);
+      document.querySelectorAll("a.back").forEach((a) => { a.hidden = true; a.style.display = "none"; });
+    }
+    if (!here) document.querySelectorAll(".topbar a.brand").forEach((a) => a.setAttribute("href", withAs("/")));
+
+    // ---- タブ ----
+    let list = null, sig = "", centered = false;
+    const titleIn = here ? document.querySelector("#h-title, header #title") : null; // 図の画面の題名の欄（ER図は #h-title）
+    const nameOf = (b) => (b.id === here && titleIn && titleIn.value.trim()) || b.name || K[kindOf(b.type)].name;
+    function render() {
+      const keep = centered && row.querySelector(".vt-tabs") ? row.querySelector(".vt-tabs").scrollLeft : null;
+      const tab = (b) => {
+        const on = b.id === here, k = K[kindOf(b.type)], name = nameOf(b);
+        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span><span class="nm">${esc(name)}</span>${b.private ? `<span class="lk" title="公開範囲：自分だけ">${IC("lock")}</span>` : ""}</a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
+      };
+      const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map(tab).join("");
+      row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
+        + `<div class="vt-tabs">${tabs}<a class="vt add" href="${esc(withAs("/#new"))}" data-add="1">${IC("plus")}新しい図</a></div>`;
+      const strip = row.querySelector(".vt-tabs");
+      if (keep !== null) strip.scrollLeft = keep;
+      else if (list !== null) { centered = true; const on = row.querySelector(".vt-grp.on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2); }
+    }
+    function setList(arr) {
+      const next = (arr || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
+      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.mine, b.claim]));
+      if (s === sig && list) return; sig = s; list = next; render();
+    }
+    async function load() {
+      try { const res = await fetch(withAs("/api/boards")); if (res.ok) setList(await res.json()); else if (list === null) setList([]); }
+      catch (_) { if (list === null) setList([]); }
+    }
+    render(); load();
+    window.addEventListener("tg:boards", (ev) => setList(ev.detail)); // 一覧の画面が読み直したとき
+    window.addEventListener("focus", load);
+    setInterval(() => { if (document.visibilityState === "visible") load(); }, 30000);
+    if (titleIn) titleIn.addEventListener("input", () => { const nm = row.querySelector(".vt-grp.on .nm"); if (nm) nm.textContent = nameOf(list.find((b) => b.id === here) || {}); });
+
+    row.addEventListener("click", (ev) => {
+      const add = ev.target.closest("[data-add]");
+      if (add && !here && typeof window.__tgOpenCreate === "function") { ev.preventDefault(); return window.__tgOpenCreate(); }
+      const more = ev.target.closest(".vt-more"); if (more) { ev.preventDefault(); return menu.hidden ? openMenu(more) : closeMenu(); }
     });
-    document.addEventListener("pointerdown", (ev) => { if (!pop.hidden && !pop.contains(ev.target) && !btn.contains(ev.target)) close(); }, true);
-    window.addEventListener("resize", () => { if (!pop.hidden) place(); });
+    // 今の図のタブをダブルクリック → 題名の欄で名前を直す（アーティファクトのタブと同じ）
+    row.addEventListener("dblclick", (ev) => { if (ev.target.closest(".vt-grp.on .vt")) { ev.preventDefault(); renameHere(); } });
+
+    // ---- ⋯ のメニュー（今の図だけ） ----
+    const menu = document.createElement("div"); menu.className = "tg-menu"; menu.setAttribute("role", "menu"); menu.hidden = true; document.body.appendChild(menu);
+    let menuBtn = null;
+    const cur = () => (list || []).find((b) => b.id === here);
+    function openMenu(btn) {
+      const b = cur(); if (!b) return;
+      menuBtn = btn; btn.setAttribute("aria-expanded", "true");
+      menu.innerHTML = `<button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
+        <button type="button" role="menuitem" data-op="dup">${IC("copy")}複製する</button>
+        ${b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(b.private ? "lock" : "users")}<span>公開範囲を変える<small>今：${b.private ? "自分だけ" : "みんな"}</small></span></button>` : ""}
+        <hr>
+        <a role="menuitem" href="${esc(withAs("/api/b/" + here + "/export"))}" download data-op="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></a>
+        <hr>
+        <button type="button" role="menuitem" class="danger" data-op="delete">${IC("trash")}この図を消す</button>`;
+      menu.hidden = false;
+      const r = btn.getBoundingClientRect(), w = menu.offsetWidth;
+      menu.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px"; menu.style.top = r.bottom + 6 + "px";
+      menu.querySelector("button, a").focus();
+    }
+    function closeMenu(focus) { menu.hidden = true; if (menuBtn) { menuBtn.setAttribute("aria-expanded", "false"); if (focus) menuBtn.focus(); } menuBtn = null; }
+    menu.addEventListener("click", (ev) => {
+      const it = ev.target.closest("[data-op]"); if (!it) return;
+      const op = it.dataset.op; closeMenu();
+      if (op === "dl") return toast("バックアップを保存しました", "download");
+      if (op === "rename") return renameHere();
+      if (op === "dup") return openDup();
+      if (op === "scope") return openScope();
+      if (op === "delete") return openDelete();
+    });
+    menu.addEventListener("keydown", (ev) => {
+      ev.stopPropagation(); // 図の画面のショートカットに渡さない
+      const items = [...menu.querySelectorAll("a, button")], i = items.indexOf(document.activeElement);
+      if (ev.key === "Escape") { ev.preventDefault(); closeMenu(true); }
+      if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+      if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+    document.addEventListener("pointerdown", (ev) => { if (!menu.hidden && !menu.contains(ev.target) && !ev.target.closest(".vt-more")) closeMenu(); }, true);
+
+    // ---- ダイアログ・知らせ ----
+    const modal = document.createElement("div"); modal.className = "tg-modal"; modal.hidden = true; document.body.appendChild(modal);
+    const toastEl = document.createElement("div"); toastEl.className = "tg-toast"; toastEl.setAttribute("role", "status"); toastEl.hidden = true; document.body.appendChild(toastEl);
+    let toastT = null, lastFocus = null;
+    function toast(text, ic = "check") { toastEl.innerHTML = IC(ic) + esc(text); toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (toastEl.hidden = true), 3200); }
+    const $m = (sel) => modal.querySelector(sel);
+    function openModal(title, ic, body) {
+      lastFocus = document.activeElement;
+      modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-labelledby="tg-mh"><div class="box-top"><h2 id="tg-mh">${IC(ic)}${esc(title)}</h2><button type="button" class="x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>${body}</div>`;
+      modal.hidden = false;
+    }
+    function closeModal() { modal.hidden = true; modal.innerHTML = ""; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
+    modal.addEventListener("click", (ev) => {
+      if (ev.target === modal || ev.target.closest("[data-x]")) return closeModal();
+      const sc = ev.target.closest("[data-scope]"); if (sc) sc.parentElement.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc)));
+    });
+    modal.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Escape") { ev.preventDefault(); closeModal(); } });
+    const bar = (okIc, okText, cls = "primary") => `<div class="bar"><span class="msg" id="tg-msg" role="status"></span><button type="button" class="btn" data-x="1" id="tg-cancel">やめる</button><button type="button" class="btn ${cls}" id="tg-ok">${IC(okIc)}${okText}</button></div>`;
+    const fail = (text, e) => { const msg = $m("#tg-msg"); msg.className = "msg err"; msg.textContent = text + "：" + (e && e.message ? e.message : e); $m("#tg-ok").disabled = false; };
+    async function api(path, opts = {}) {
+      const res = await fetch(withAs(path), { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+      if (!res.ok) throw new Error((await res.text()) || res.status);
+      return res.json();
+    }
+
+    // 名前を変える：図の画面の題名の欄で直す（題名を直すと一覧の名前も変わる）
+    function renameHere() {
+      if (!titleIn) return;
+      titleIn.focus(); titleIn.select();
+    }
+    // 複製する（一覧の画面の「複製する」と同じ）
+    function openDup() {
+      const b = cur(); if (!b) return; const name0 = nameOf(b);
+      openModal("複製する", "copy", `<p class="lead">「${esc(name0)}」と同じ中身の図をもう1つ作ります。変更の履歴は引き継ぎません。</p>
+        <label class="f">新しい図の名前<input type="text" id="tg-name" value="${esc(name0 + " のコピー")}" maxlength="200" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="tg-cm"><span><b>コメントも引き継ぐ</b><small>返信・リアクション・投票も一緒に写します</small></span></label>${bar("copy", "複製する")}`);
+      const go = async () => {
+        const name = $m("#tg-name").value.trim().slice(0, 200) || name0 + " のコピー", withCm = $m("#tg-cm").checked, msg = $m("#tg-msg");
+        $m("#tg-ok").disabled = true; msg.className = "msg"; msg.textContent = "複製しています…";
+        try {
+          const content = await api(`/api/b/${here}/export`); const type = content.type || b.type; delete content.type;
+          if (!withCm) for (const c of ["comments", "reactions", "votes"]) delete content[c];
+          content.meta = { ...(content.meta || {}), page: { ...((content.meta || {}).page || {}), title: name } };
+          const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, private: !!b.private }) }); // 自分だけの図の複製は、自分だけのまま
+          await api(`/api/b/${nb.id}/import`, { method: "POST", body: JSON.stringify(content) });
+          closeModal(); toast("複製しました。上のタブに足しました", "copy"); load();
+        } catch (e) { fail("複製できませんでした", e); }
+      };
+      $m("#tg-ok").onclick = go; $m("#tg-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) go(); });
+      setTimeout(() => { $m("#tg-name").focus(); $m("#tg-name").select(); }, 20);
+    }
+    // 公開範囲（みんな／自分だけ）。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人が作った人になる
+    function openScope() {
+      const b = cur(); if (!b) return;
+      const opt = (v, ic, t, d) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${(b.private ? "me" : "all") === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`;
+      openModal("公開範囲", "lock", `<p class="lead">「${esc(nameOf(b))}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
+        ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
+        <div class="scope" role="radiogroup" aria-label="公開範囲">${opt("all", "users", "みんな", "この一覧を開ける人全員が見られます")}${opt("me", "lock", "自分だけ", "ほかの人の一覧には出ず、開けません")}</div>${bar("check", "変える")}`);
+      $m("#tg-ok").onclick = async () => {
+        const on = (modal.querySelector('[data-scope][aria-checked="true"]') || {}).dataset.scope === "me";
+        if (on === !!b.private) return closeModal();
+        $m("#tg-ok").disabled = true;
+        try { await api(`/api/boards/${here}`, { method: "PATCH", body: JSON.stringify({ private: on }) }); closeModal(); toast(on ? "自分だけに見せるようにしました" : "みんなに見せるようにしました", on ? "lock" : "users"); load(); }
+        catch (e) { fail("変えられませんでした", e); }
+      };
+    }
+    // この図を消す → 一覧へ
+    function openDelete() {
+      const b = cur(); if (!b) return;
+      openModal("この図を消しますか？", "trash", `<div class="note warn">${IC("trash")}<span>「${esc(nameOf(b))}」を消すと、中身・コメント・履歴も全部消えて、元に戻せません。</span></div>
+        <p class="lead">念のため残すなら、先に <a href="${esc(withAs("/api/b/" + here + "/export"))}" download>バックアップを保存</a> してください。</p>${bar("trash", "消す", "danger")}`);
+      $m("#tg-ok").onclick = async () => {
+        $m("#tg-ok").disabled = true;
+        try { await api(`/api/boards/${here}`, { method: "DELETE" }); location.href = withAs("/"); }
+        catch (e) { fail("消せませんでした", e); }
+      };
+      setTimeout(() => $m("#tg-cancel").focus(), 20);
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

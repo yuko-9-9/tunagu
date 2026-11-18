@@ -13,6 +13,7 @@
 <script src="/lib/kanban-kit.js"></script>
 <script src="/lib/samples.js"></script>
 <script src="/lib/profile.js"></script>
+<script src="/lib/nav.js" defer></script>
 <style>
 :root { --canvas: #f3f4f6; --panel: #ffffff; --ink: #15171c; --muted: #5c6270; --rule: #e4e6eb; --focus: #3b4fd8; --danger: #c0392b; --font: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
 * { box-sizing: border-box; }
@@ -20,10 +21,12 @@ body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ui-ic { width: 18px; height: 18px; flex: none; }
 /* 上の帯 */
-.topbar { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
-.topbar .in { max-width: 1120px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 12px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
-.brand .ui-ic { color: var(--focus); }
+/* 1段目「⌂ つなぐ」と自分のアイコン。2段目の図のタブは public/lib/nav.js が下に足す */
+.topbar { position: sticky; top: 0; z-index: 20; background: #fff; }
+.topbar .in { height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule); }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--ink); text-decoration: none; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
+.brand:hover { background: #f4f5f7; }
+.brand .ui-ic { color: #3b3f48; width: 18px; height: 18px; }
 .brand { letter-spacing: .04em; }
 .brand-sub { font-weight: 500; font-size: 12px; color: var(--muted); letter-spacing: 0; margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--rule); }
 .grow { flex: 1; }
@@ -163,7 +166,7 @@ details.how summary .cur { font-weight: 400; color: var(--muted); }
 </head>
 <body>
 <div class="topbar"><div class="in">
-  <div class="brand" data-ic="link">つなぐ<span class="brand-sub">図の一覧</span></div>
+  <a class="brand" href="/" data-ic="home" title="図の一覧">つなぐ</a>
   <span class="grow"></span>
   <button type="button" id="me" title="名前とアイコンを変える" hidden><img alt=""><span></span></button>
 </div></div>
@@ -217,7 +220,7 @@ function toast(text, ic = "check") { const t = $("toast"); t.innerHTML = IC(ic) 
 
 // ---- 一覧 ----
 let boards = [], q = "", only = "", loaded = false;
-async function load() { boards = await api("/api/boards"); loaded = true; draw(); }
+async function load() { boards = await api("/api/boards"); loaded = true; draw(); window.dispatchEvent(new CustomEvent("tg:boards", { detail: boards })); } // 上の図のタブ（nav.js）にも知らせる
 function draw() {
   const list = $("list");
   $("tools").hidden = !boards.length;
@@ -310,6 +313,7 @@ const top = (title, ic) => `<div class="box-top"><h2 id="m-h">${ic ? IC(ic) : ""
 
 // 新しい図（種類 → 名前 → 作り方は「ほかの作り方」の中）
 let nk = "free";
+window.__tgOpenCreate = () => openCreate(); // 上の帯の「＋ 新しい図」から
 function openCreate() {
   openModal(`${top("新しい図を作る")}
     <p class="lead">種類を選んでください。決まっていなければ「自由ボード」で作って、あとから種類を変えられます（ER図・カンバン以外）。</p>
@@ -455,6 +459,7 @@ function openScope(id) {
   const b = boardOf(id); if (!b) return;
   openModal(`${top("公開範囲", "lock")}
     <p class="lead">「${esc(b.name)}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
+    ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
     ${scopeHtml(b.private ? "me" : "all")}
     <div class="bar" style="margin-top:14px"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok">${IC("check")}変える</button></div>`, "sm");
   $("m-ok").onclick = () => { const on = scopeOf() === "me"; closeModal(); if (on !== !!b.private) setPrivate(id, on); };

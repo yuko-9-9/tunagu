@@ -120,8 +120,10 @@ export default {
           if (!FLOW_FAMILY.includes(was) || !FLOW_FAMILY.includes(body.type)) return text("この種類には変えられません", 400);
           await registry.setType(id, body.type);
         }
-        if (body.private !== undefined) { // 自分だけ（非公開）⇔ みんな：作った人だけ
-          if ((await registry.ownerOf(id)) !== me.id) return text("この図を作った人だけが変えられます", 403);
+        if (body.private !== undefined) { // 自分だけ（非公開）⇔ みんな：作った人だけ。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人を作った人にする
+          const owner = await registry.ownerOf(id);
+          if (owner && owner !== me.id) return text("この図を作った人だけが変えられます", 403);
+          if (!owner) await registry.setOwner(id, me.id);
           await registry.setPrivate(id, !!body.private);
         }
         return Response.json({ ok: true });
@@ -195,11 +197,12 @@ export class Boards extends DurableObject {
   }
   setProfile(id, name, icon) { this.sql.exec("UPDATE people SET name = ?, icon = ?, updated_at = ? WHERE id = ?", name, icon, new Date().toISOString(), id); return this.personRow(id); }
   people(ids) { const out = {}; for (const id of ids) { const r = this.personRow(id); if (r) { delete r.needsSetup; out[id] = r; } } return out; }
-  // 一覧：みんなの図と、自分が作った非公開の図。mine は自分が作った図か（非公開にできるか）
-  list(me) { return this.sql.exec("SELECT id, name, type, owner, private, created_at AS createdAt, updated_at AS updatedAt FROM boards WHERE private = 0 OR owner = ? ORDER BY created_at DESC", me).toArray().map((r) => ({ id: r.id, name: r.name, type: r.type, createdAt: r.createdAt, updatedAt: r.updatedAt, private: !!r.private, mine: !!r.owner && r.owner === me })); }
+  // 一覧：みんなの図と、自分が作った非公開の図。mine は公開範囲を変えられるか（自分が作った図か、作った人が記録されていない図）。claim は作った人が記録されていない図（変えると自分が作った人になる）
+  list(me) { return this.sql.exec("SELECT id, name, type, owner, private, created_at AS createdAt, updated_at AS updatedAt FROM boards WHERE private = 0 OR owner = ? ORDER BY created_at DESC", me).toArray().map((r) => ({ id: r.id, name: r.name, type: r.type, createdAt: r.createdAt, updatedAt: r.updatedAt, private: !!r.private, mine: !r.owner || r.owner === me, claim: !r.owner })); }
   has(id) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ?", id).toArray().length > 0; }
   canSee(id, me) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ? AND (private = 0 OR owner = ?)", id, me).toArray().length > 0; }
   ownerOf(id) { const r = this.sql.exec("SELECT owner FROM boards WHERE id = ?", id).toArray()[0]; return r ? r.owner : null; }
+  setOwner(id, owner) { this.sql.exec("UPDATE boards SET owner = ? WHERE id = ? AND owner = ''", owner, id); }
   setPrivate(id, on) { this.sql.exec("UPDATE boards SET private = ?, updated_at = ? WHERE id = ?", on ? 1 : 0, new Date().toISOString(), id); }
   typeOf(id) { const r = this.sql.exec("SELECT type FROM boards WHERE id = ?", id).toArray()[0]; return r ? r.type : null; }
   create(name, type = "er", owner = "", priv = false) {
