@@ -151,6 +151,8 @@ function shapeExtras(g, shape, w, h, th, n) {
 const STICKY_C = UI.STICKY, STICKY = STICKY_C.yellow; // 付箋の色（こい色・蛍光も。ER図の付箋と同じ）
 const STICKY_NAME = Object.fromEntries(Object.entries(STICKY_C).map(([k, v]) => [k, v.name]));
 // 付箋の色：塗りは付箋の色、線などは同じ名前の色
+// テキスト：背景（n.bg。付箋の色の名前。なければ透明）と文字の色（n.ink。なければ背景に合う色）
+const textTheme = (n) => ({ ...themeOf("white"), ink: UI.inkOf(n.bg && STICKY_C[n.bg] ? n.bg : "none", n.ink) });
 const stickyTheme = (c, ink) => ({ ...themeOf(c || "yellow"), fill: (STICKY_C[c] || STICKY).fill, ink: UI.inkOf(c, ink) }); // ink：付箋の文字の色（なければ付箋の色に合わせる）
 
 /* ---------- 矢印の口（図形の上下左右のまん中） ---------- */
@@ -450,14 +452,15 @@ function renderLinks() {
 }
 function renderNodes() {
   gN.textContent = "";
-  for (const [id] of S.nodes) {
-    const n = curNode(id), th = n.shape === "sticky" ? stickyTheme(n.color, n.ink) : themeOf(n.color);
+  for (const id of nodeOrder()) { // 後ろから前へ（重なりの順番。flow.part2.js の nodeOrder）
+    const n = curNode(id), th = n.shape === "sticky" ? stickyTheme(n.color, n.ink) : n.shape === "text" ? textTheme(n) : themeOf(n.color);
     const on = SEL.has("n:" + id);
     const g = el("g", { class: "node" + (on ? " sel" : "") + (editing && editing.kind === "n" && editing.id === id ? " editing" : "") + (drag && drag.target === id ? " target" : ""), "data-tid": id, transform: `translate(${n.x},${n.y})` }, gN);
     if (n.shape === "image") { drawImage(g, n, on); drawDeco(g, n, th, id); drawPorts(g, n); continue; } // 画像
     const body = el("g", { class: "body", filter: n.shape === "text" ? null : n.shape === "sticky" ? "url(#sh2)" : "url(#sh)" }, g);
     const isText = n.shape === "text";
-    el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? "transparent" : th.fill, stroke: isText ? (on ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
+    const tBg = isText && n.bg && STICKY_C[n.bg]; // テキストの背景（なければ透明）
+    el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? (tBg ? tBg.fill : "transparent") : th.fill, stroke: isText ? (on && !tBg ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
     shapeExtras(g, n.shape, n.w, n.h, th, n);
     drawLabel(g, n, th);
     drawDeco(g, n, th, id);
@@ -502,7 +505,8 @@ function drawLabel(g, n, th) {
   const lines = FK.wrap(text, box.w, fs, wt), lh = fs * FK.LINE_H;
   const maxLines = Math.max(1, Math.floor((box.h + 2) / lh));
   const shown = lines.length > maxLines ? lines.slice(0, maxLines).map((s, i) => (i === maxLines - 1 ? s.replace(/.$/, "…") : s)) : lines;
-  const y0 = box.y + (box.h - shown.length * lh) / 2 + lh / 2;
+  // 縦の位置（n.valign：top・bottom。決めていなければ中央）
+  const va = n.valign === "top" || n.valign === "bottom" ? n.valign : "middle", y0 = va === "top" ? box.y + lh / 2 : va === "bottom" ? box.y + box.h - shown.length * lh + lh / 2 : box.y + (box.h - shown.length * lh) / 2 + lh / 2;
   // 文字の位置（n.align：left・center・right。決めていなければ中央）
   const al = n.align === "left" || n.align === "right" ? n.align : "center", tx = al === "left" ? box.x : al === "right" ? box.x + box.w : box.x + box.w / 2;
   const t = el("text", { class: "txt", x: tx, "text-anchor": al === "left" ? "start" : al === "right" ? "end" : "middle", "font-size": fs, "font-weight": wt, fill: th.ink }, g);

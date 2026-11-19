@@ -14,6 +14,7 @@
 <script src="/lib/samples.js"></script>
 <script src="/lib/profile.js"></script>
 <script src="/lib/share.js"></script>
+<script src="/lib/releases.js"></script>
 <script src="/lib/nav.js" defer></script>
 <style>
 :root { --canvas: #f3f4f6; --panel: #ffffff; --ink: #15171c; --muted: #5c6270; --rule: #e4e6eb; --focus: #3b4fd8; --danger: #c0392b; --font: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
@@ -115,6 +116,21 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 70px; }
 .modal[hidden] { display: none; }
 .box { background: #fff; border-radius: 16px; width: min(680px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.25); padding: 20px 22px 18px; }
 .box.sm { width: min(460px, 100%); }
+/* アップデート情報（public/lib/releases.js） */
+.upd { flex: none; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #dfe3f5; background: #fff; border-radius: 999px; padding: 6px 14px 6px 8px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(16,18,27,.05); }
+.upd:hover { border-color: #b9c4ee; background: #f8f9ff; }
+.upd .ui-ic { width: 15px; height: 15px; color: #3b4fd8; }
+.upd .nw { background: linear-gradient(135deg, #ff5a7a, #ff8a3d); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; border-radius: 999px; padding: 2px 8px; }
+.upd .dt { color: var(--muted); font-weight: 500; }
+.rel { display: grid; gap: 18px; margin-top: 6px; }
+.rel h3 { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 0 0 8px; }
+.rel h3 .nw { background: linear-gradient(135deg, #ff5a7a, #ff8a3d); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .06em; border-radius: 999px; padding: 1px 7px; }
+.rel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rel li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; background: #f8f9fb; border: 1px solid #eceef2; border-radius: 12px; padding: 10px 12px; }
+.rel li .ic { width: 34px; height: 34px; border-radius: 9px; background: #eef1ff; color: #3b4fd8; display: grid; place-items: center; }
+.rel li .ic .ui-ic { width: 18px; height: 18px; }
+.rel li b { display: block; font-size: 13px; }
+.rel li small { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 2px; }
 .box-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
 .box-top h2 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
 .x { border: 0; background: none; width: 34px; height: 34px; border-radius: 8px; cursor: pointer; color: #6b6b66; display: grid; place-items: center; }
@@ -174,6 +190,7 @@ details.how summary .cur { font-weight: 400; color: var(--muted); }
 <main>
   <div class="head">
     <div><h1>すべての図</h1><p>ER図・フローチャート・付箋ボード・画面遷移図・カンバンを、ひとつの場所でまとめて扱います。開いている人どうしで同時に直せて、変更はすぐ保存されます。</p></div>
+    <button type="button" class="upd" id="upd" hidden></button>
   </div>
   <div class="tools" id="tools" hidden>
     <label class="search" data-ic="search"><input id="q" type="search" placeholder="図の名前で探す" aria-label="図の名前で探す" autocomplete="off"></label>
@@ -242,7 +259,7 @@ function draw() {
   list.innerHTML = `<div class="grid">${newCard}${shown.map((b) => { const k = K[kindOf(b.type)]; return `<article class="cd" data-id="${esc(b.id)}">
       <a class="open" href="${esc(withAs("/b/" + b.id))}" aria-label="${esc(b.name)}（${k.name}）を開く">
         <div class="thumb" style="background:${k.bg};color:${k.fg}">${IC(k.ic)}<span class="go">${IC("open")}開く</span></div>
-        <div class="body"><div class="name">${esc(b.name)}</div><div class="meta"><span class="kd" style="background:${k.bg};color:${k.fg}">${k.name}</span>${b.private ? `<span class="priv">${IC(ShareKit.label(b).ic)}${esc(ShareKit.label(b).text)}</span>` : ""}<span>更新 ${esc(fmt(b.updatedAt))}</span></div></div>
+        <div class="body"><div class="name">${ShareKit.badge(b)}${esc(b.name)}</div><div class="meta"><span class="kd" style="background:${k.bg};color:${k.fg}">${k.name}</span>${b.private ? `<span class="priv" title="公開範囲：${esc(ShareKit.label(b).text)}">${IC(ShareKit.label(b).ic)}${ShareKit.label(b).scope === "some" ? (b.shareN || 0) + 1 + "人" : "自分だけ"}</span>` : ""}<span>更新 ${esc(fmt(b.updatedAt))}</span></div></div>
       </a>
       <button type="button" class="more" data-more="${esc(b.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(b.name)} の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button></article>`; }).join("")}</div>
     ${shown.length ? "" : `<p class="none">当てはまる図がありません。</p>`}`;
@@ -520,6 +537,27 @@ function openDelete(id) {
   setTimeout(() => $("m-cancel").focus(), 20);
 }
 
+// ---- アップデート情報（public/lib/releases.js）。まだ見ていない新しい日付があれば「NEW!」 ----
+const REL = window.TG_RELEASES || [], REL_KEY = "tg-release-seen";
+const relSeen = () => { try { return localStorage.getItem(REL_KEY) || ""; } catch (_) { return ""; } };
+const ymd = (d) => String(d || "").replace(/-/g, "/");
+function drawUpd() {
+  const b = $("upd"); if (!REL.length) { b.hidden = true; return; }
+  const last = REL[0].date, isNew = last > relSeen();
+  b.innerHTML = `${isNew ? `<span class="nw">NEW!</span>` : IC("sparkle")}<span>${esc(ymd(last))} アップデート</span><span class="dt">${isNew ? "新しい機能が増えました" : "増えた機能を見る"}</span>`;
+  b.title = "アップデート情報（増えた機能の一覧）"; b.hidden = false;
+}
+function openUpdates() {
+  const seen = relSeen();
+  openModal(`${top("アップデート情報", "sparkle")}
+    <p class="lead">Tunagu に増えた機能です。新しい順に並んでいます。</p>
+    <div class="rel">${REL.map((r) => `<section><h3>${esc(ymd(r.date))}${r === REL[0] && r.date > seen ? `<span class="nw">NEW</span>` : ""}</h3><ul>${r.items.map(([ic, t, d]) => `<li><span class="ic">${IC(ic)}</span><span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join("")}</ul></section>`).join("")}</div>
+    <div class="bar" style="margin-top:16px"><span class="msg"></span><button type="button" class="btn primary" data-x="1">${IC("check")}閉じる</button></div>`);
+  try { localStorage.setItem(REL_KEY, REL[0].date); } catch (_) {}
+  drawUpd();
+}
+$("upd").onclick = openUpdates;
+drawUpd();
 if (new URLSearchParams(location.search).get("gone")) { const u = new URL(location.href); u.searchParams.delete("gone"); history.replaceState(null, "", u.pathname + u.search + u.hash); setTimeout(() => toast("その図は、公開範囲が変わって見られなくなりました", "lock"), 300); }
 load().then(() => { if (location.hash === "#new") { history.replaceState(null, "", location.pathname + location.search); openCreate(); } })
   .catch((e) => { $("list").innerHTML = `<p class="none" style="white-space:pre-wrap">一覧を読めませんでした：${esc(e.message)}</p>`; });

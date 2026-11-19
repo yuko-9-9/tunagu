@@ -166,6 +166,8 @@ main { flex: 1; display: flex; min-height: 0; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
 .swatches button { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; padding: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px #d4d4ce; }
 .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sel); }
+.fsn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.fsn input { width: 64px; }
 .grid-icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
 .grid-icons button { aspect-ratio: 1; border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; padding: 3px; color: #3b3b37; display: grid; place-items: center; font-size: 10px; }
 .grid-icons button:hover { background: #f2f2ee; border-color: #e4e4df; }
@@ -532,6 +534,8 @@ function shapeExtras(g, shape, w, h, th, n) {
 const STICKY_C = UI.STICKY, STICKY = STICKY_C.yellow; // 付箋の色（こい色・蛍光も。ER図の付箋と同じ）
 const STICKY_NAME = Object.fromEntries(Object.entries(STICKY_C).map(([k, v]) => [k, v.name]));
 // 付箋の色：塗りは付箋の色、線などは同じ名前の色
+// テキスト：背景（n.bg。付箋の色の名前。なければ透明）と文字の色（n.ink。なければ背景に合う色）
+const textTheme = (n) => ({ ...themeOf("white"), ink: UI.inkOf(n.bg && STICKY_C[n.bg] ? n.bg : "none", n.ink) });
 const stickyTheme = (c, ink) => ({ ...themeOf(c || "yellow"), fill: (STICKY_C[c] || STICKY).fill, ink: UI.inkOf(c, ink) }); // ink：付箋の文字の色（なければ付箋の色に合わせる）
 
 /* ---------- 矢印の口（図形の上下左右のまん中） ---------- */
@@ -831,14 +835,15 @@ function renderLinks() {
 }
 function renderNodes() {
   gN.textContent = "";
-  for (const [id] of S.nodes) {
-    const n = curNode(id), th = n.shape === "sticky" ? stickyTheme(n.color, n.ink) : themeOf(n.color);
+  for (const id of nodeOrder()) { // 後ろから前へ（重なりの順番。flow.part2.js の nodeOrder）
+    const n = curNode(id), th = n.shape === "sticky" ? stickyTheme(n.color, n.ink) : n.shape === "text" ? textTheme(n) : themeOf(n.color);
     const on = SEL.has("n:" + id);
     const g = el("g", { class: "node" + (on ? " sel" : "") + (editing && editing.kind === "n" && editing.id === id ? " editing" : "") + (drag && drag.target === id ? " target" : ""), "data-tid": id, transform: `translate(${n.x},${n.y})` }, gN);
     if (n.shape === "image") { drawImage(g, n, on); drawDeco(g, n, th, id); drawPorts(g, n); continue; } // 画像
     const body = el("g", { class: "body", filter: n.shape === "text" ? null : n.shape === "sticky" ? "url(#sh2)" : "url(#sh)" }, g);
     const isText = n.shape === "text";
-    el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? "transparent" : th.fill, stroke: isText ? (on ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
+    const tBg = isText && n.bg && STICKY_C[n.bg]; // テキストの背景（なければ透明）
+    el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? (tBg ? tBg.fill : "transparent") : th.fill, stroke: isText ? (on && !tBg ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
     shapeExtras(g, n.shape, n.w, n.h, th, n);
     drawLabel(g, n, th);
     drawDeco(g, n, th, id);
@@ -883,7 +888,8 @@ function drawLabel(g, n, th) {
   const lines = FK.wrap(text, box.w, fs, wt), lh = fs * FK.LINE_H;
   const maxLines = Math.max(1, Math.floor((box.h + 2) / lh));
   const shown = lines.length > maxLines ? lines.slice(0, maxLines).map((s, i) => (i === maxLines - 1 ? s.replace(/.$/, "…") : s)) : lines;
-  const y0 = box.y + (box.h - shown.length * lh) / 2 + lh / 2;
+  // 縦の位置（n.valign：top・bottom。決めていなければ中央）
+  const va = n.valign === "top" || n.valign === "bottom" ? n.valign : "middle", y0 = va === "top" ? box.y + lh / 2 : va === "bottom" ? box.y + box.h - shown.length * lh + lh / 2 : box.y + (box.h - shown.length * lh) / 2 + lh / 2;
   // 文字の位置（n.align：left・center・right。決めていなければ中央）
   const al = n.align === "left" || n.align === "right" ? n.align : "center", tx = al === "left" ? box.x : al === "right" ? box.x + box.w : box.x + box.w / 2;
   const t = el("text", { class: "txt", x: tx, "text-anchor": al === "left" ? "start" : al === "right" ? "end" : "middle", "font-size": fs, "font-weight": wt, fill: th.ink }, g);
@@ -1018,6 +1024,8 @@ function overlayPending(coll, m) { for (const [k, p] of PEND) { const i = k.inde
 window.addEventListener("beforeunload", (ev) => { if (pendingWrites > 0) { ev.preventDefault(); ev.returnValue = ""; } });
 function apply(changes, pushUndo = true) {
   if (!canWrite || !db || !changes.length) return;
+  // 新しく置いた図形は、いちばん前に（重なりの順番を一度でも変えた図だけ。z のない図は、置いた順のまま）
+  if (pushUndo) { let top = null; for (const c of changes) if (c.coll === "nodes" && c.data && !S.nodes.has(c.id) && !num(c.data.z)) { if (top === null) top = maxZ(); if (top !== -Infinity) c.data = { ...c.data, z: ++top }; } }
   if (pushUndo) {
     undoStack.push(changes.map((c) => ({ coll: c.coll, id: c.id, data: S[c.coll].has(c.id) ? clone(S[c.coll].get(c.id)) : null })));
     if (undoStack.length > 100) undoStack.shift();
@@ -1231,10 +1239,10 @@ function startEdit(kind, id) {
 function placeEditor() {
   if (!editing) return;
   const k = view.k, sx = (x) => x * k + view.x, sy = (y) => y * k + view.y;
-  let x, y, w, h, fs = 13.5, align = "center", wt = 500;
+  let x, y, w, h, fs = 13.5, align = "center", wt = 500, va = "middle";
   if (editing.kind === "n") {
     const n = curNode(editing.id); if (!n) return cancelEdit();
-    fs = n.fs || 13.5; wt = n.bold || n.shape === "terminal" ? 700 : 500; align = n.align === "left" || n.align === "right" ? n.align : "center";
+    fs = n.fs || 13.5; wt = n.bold || n.shape === "terminal" ? 700 : 500; align = n.align === "left" || n.align === "right" ? n.align : "center"; va = n.valign === "top" || n.valign === "bottom" ? n.valign : "middle";
     const ib = boxOf(n, !!(n.icon && ICONS[n.icon]) && !["decision", "circle"].includes(n.shape));
     x = n.x + ib.x; y = n.y + ib.y; w = ib.w; h = ib.h;
   } else if (editing.kind === "l") {
@@ -1248,10 +1256,10 @@ function placeEditor() {
   const lines = Math.max(1, ted.value.split("\n").length), lh = fs * 1.45;
   ted.style.left = sx(x) + "px"; ted.style.top = sy(y) + "px"; ted.style.width = w * k + "px"; ted.style.height = Math.max(h, lh * lines + 4) * k + "px";
   ted.style.fontSize = fs * k + "px"; ted.style.fontWeight = wt; ted.style.textAlign = align;
-  ted.style.paddingTop = Math.max(0, (h - lh * lines) / 2) * k + "px";
-  // 付箋は、付箋の色のまま直接書く
-  const sn = editing.kind === "n" ? S.nodes.get(editing.id) : null, sc = sn && sn.shape === "sticky" ? STICKY_C[sn.color] || STICKY : null;
-  ted.style.background = sc ? sc.fill : ""; ted.style.color = sc ? UI.inkOf(sn.color, sn.ink) : "";
+  ted.style.paddingTop = Math.max(0, va === "top" ? 0 : va === "bottom" ? h - lh * lines : (h - lh * lines) / 2) * k + "px";
+  // 付箋は、付箋の色のまま直接書く（テキストは背景の色）
+  const sn = editing.kind === "n" ? S.nodes.get(editing.id) : null, sc = sn && sn.shape === "sticky" ? STICKY_C[sn.color] || STICKY : sn && sn.shape === "text" && sn.bg ? STICKY_C[sn.bg] : null;
+  ted.style.background = sc ? sc.fill : ""; ted.style.color = sc ? UI.inkOf(sn.shape === "text" ? sn.bg : sn.color, sn.ink) : sn && sn.shape === "text" && sn.ink ? UI.inkOf("none", sn.ink) : "";
   placeStk();
 }
 function commitEdit() {
@@ -1259,7 +1267,7 @@ function commitEdit() {
   const e = editing, v = ted.value.replace(/\s+$/, "");
   editing = null; ted.hidden = true; if (ROOT.activeElement === ted) ted.blur(); // 隠したあとも文字の欄にいると、キーの操作が効かない
   if (v !== e.orig) {
-    if (e.kind === "n") { const n = S.nodes.get(e.id); if (n) { const sz = FK.fitSize(n.shape, v, n.w, n.h, { fs: n.fs, icon: n.icon }); apply([putN(e.id, { ...n, text: v, h: Math.max(n.h, sz.h) })]); } }
+    if (e.kind === "n") { const n = S.nodes.get(e.id); if (n) { if (n.shape === "text") apply([putN(e.id, fitText({ ...n, text: v }))]); else { const sz = FK.fitSize(n.shape, v, n.w, n.h, { fs: n.fs, icon: n.icon }); apply([putN(e.id, { ...n, text: v, h: Math.max(n.h, sz.h) })]); } } }
     else if (e.kind === "l") { const l = S.links.get(e.id); if (l) { const d = { ...l }; if (v) d.label = v; else delete d.label; apply([putL(e.id, d)]); } }
     else { const f = S.frames.get(e.id); if (f) apply([putF(e.id, { ...f, label: v })]); }
   }
@@ -1403,7 +1411,7 @@ function endDrag(ev) {
     const ch = d.nIds.map((id) => { const o = d.origN.get(id); return putN(id, { ...o, x: o.x + dx, y: o.y + dy }); }).concat(d.fIds.map((id) => { const o = d.origF.get(id); return putF(id, { ...o, x: o.x + dx, y: o.y + dy }); }));
     apply(growFrames(ch)); return;
   }
-  if (d.kind === "resize") { nodesOver = null; if (d.moved) { const n = { ...strip(d.orig) }, last = toWorld(ev); const fin = computeResize(d, last, ev); apply(growFrames([putN(d.id, { ...n, ...fin })])); } else requestRender(); return; }
+  if (d.kind === "resize") { nodesOver = null; if (d.moved) { const n = { ...strip(d.orig) }, last = toWorld(ev); const fin = computeResize(d, last, ev); if (n.shape === "text") fin.fixw = true; apply(growFrames([putN(d.id, { ...n, ...fin })])); } else requestRender(); return; }
   if (d.kind === "fresize") { const f = d.framesOver.get(d.id); d.framesOver = null; if (f) apply([putF(d.id, f)]); else requestRender(); return; }
   if (d.kind === "link") {
     if (!d.moved) { setSel(["n:" + d.from]); return; }
@@ -1524,6 +1532,7 @@ document.addEventListener("keydown", (ev) => {
   if (mod && (ev.key === "x" || ev.key === "X")) { const was = CLIP; copySel(true); clipArmed = CLIP !== was; return; }
   if (mod && (ev.key === "v" || ev.key === "V")) { clearTimeout(pasteFallback); pasteFallback = setTimeout(pasteWithoutEvent, 80); return; }
   if (mod && (ev.key === "d" || ev.key === "D")) { ev.preventDefault(); copySel(false); paste(); return; }
+  if (mod && (ev.code === "BracketRight" || ev.code === "BracketLeft")) { ev.preventDefault(); const up = ev.code === "BracketRight"; reorder(ev.altKey ? (up ? "front" : "back") : up ? "forward" : "backward"); return; }
   if (mod && (ev.key === "a" || ev.key === "A")) { ev.preventDefault(); setSel([...[...S.nodes.keys()].map((k) => "n:" + k), ...[...S.frames.keys()].map((k) => "f:" + k)]); return; }
   if (mod) return;
   if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); deleteSel(); return; }
@@ -1553,6 +1562,13 @@ const STICKY_SW = (cur) => Object.keys(STICKY_C).filter((k) => k !== "white").ma
 const SWATCHES = (cur, attr = "data-color") => Object.entries(THEMES).map(([k, t]) => `<button type="button" ${attr}="${k}" aria-pressed="${cur === k}" title="${t.name}" aria-label="${t.name}" style="background:${t.fill};box-shadow:0 0 0 1px ${t.stroke}${cur === k ? ",0 0 0 3px #2563eb" : ""}"></button>`).join("");
 const ICON_BTNS = (cur) => `<button type="button" data-icon="" aria-pressed="${!cur}" title="なし" aria-label="アイコンなし">なし</button>` + ICON_KEYS.map((k) => `<button type="button" data-icon="${k}" aria-pressed="${cur === k}" title="${esc(ICONS[k][0])}" aria-label="${esc(ICONS[k][0])}">${iconSvg(k)}</button>`).join("");
 // 文字の位置（左・中央・右）。決めていない図形は中央
+// テキストの背景（なし＝透明、付箋の色）と文字の色
+const TEXT_SW = (n) => `<div class="lbl">背景</div><div class="swatches" id="p-tbg"><button type="button" data-tbg="" aria-pressed="${!n.bg}" title="なし（透明）" aria-label="背景：なし（透明）" style="background:#fff linear-gradient(135deg,transparent 45%,#e5484d 45%,#e5484d 55%,transparent 55%)"></button>${Object.keys(STICKY_C).map((k) => `<button type="button" data-tbg="${k}" aria-pressed="${n.bg === k}" title="${STICKY_NAME[k]}" aria-label="背景：${STICKY_NAME[k]}" style="background:${STICKY_C[k].fill}"></button>`).join("")}</div>
+  <div class="lbl">文字の色</div><div class="swatches" id="p-tink">${UI.INKS.map(([k, t, v]) => `<button type="button" data-tink="${k}" aria-pressed="${(n.ink || "") === k}" title="${t}" aria-label="文字の色：${t}" style="background:${v || UI.inkOf(n.bg || "none")}"></button>`).join("")}</div>`;
+// 重なりの順番（flow.part2.js の reorder。⌘] ⌘[ ⌥⌘] ⌥⌘[ でも）
+const LAYER_SEC = () => `<section class="pn-sec"><h3>${IC("toFront")}重なり<small>${isMac ? "⌘] ⌘[・⌥⌘] ⌥⌘[" : "Ctrl+] Ctrl+[・Alt+Ctrl+] Alt+Ctrl+["}</small></h3><div class="row"><span class="seg" role="group" aria-label="重なりの順番">${[["front", "toFront", "最前面"], ["forward", "forward", "前へ"], ["backward", "backward", "後ろへ"], ["back", "toBack", "最背面"]].map(([v, ic, t]) => `<button type="button" data-layer="${v}" title="${t}へ">${IC(ic)}${t}</button>`).join("")}</span></div></section>`;
+const VALIGN_SEG = (cur) => `<span class="seg" role="group" aria-label="文字の縦の位置">${UI.VALIGNS.map(([v, t, ic]) => `<button type="button" data-tvalign="${v}" aria-pressed="${cur === undefined ? false : (cur || "middle") === v}" title="文字を${t === "中央" ? "縦の中央" : t}に">${IC(ic)}${t}</button>`).join("")}</span>`;
+const FSN_IN = (fs) => `<label class="fsn">数字で <input type="number" id="p-fsn" min="${UI.FS_MIN}" max="${UI.FS_MAX}" step="1" value="${fs || 13.5}"> px</label>`;
 const TALIGN_SEG = (cur) => `<span class="seg" role="group" aria-label="文字の位置">${UI.ALIGNS.map(([v, t, ic]) => `<button type="button" data-talign="${v}" aria-pressed="${cur === undefined ? false : (cur || "center") === v}" title="文字を${t}に">${IC(ic)}${t}</button>`).join("")}</span>`;
 const SIDE_SEG = (end, cur) => `<span class="seg" role="group">${[["", "自動"], ["T", "上"], ["R", "右"], ["B", "下"], ["L", "左"]].map(([v, t]) => `<button type="button" data-side="${end}" data-v="${v}" aria-pressed="${(cur || "") === v}">${t}</button>`).join("")}</span>`;
 // 画像を1つ選んだとき：大きさ（元の比率・元の大きさに戻す）とリンク
@@ -1567,6 +1583,7 @@ function imagePanel(n, ro) {
     <section class="pn-sec"><h3>${IC("link")}リンク</h3>
       <div class="lbl">URL<small>Figma・資料など。角の印から開けます</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="p-url" value="${esc(n.url || "")}" placeholder="https://www.figma.com/…" ${ro ? "readonly" : ""}>${n.url ? `<button class="btn small" type="button" id="p-url-open" style="flex:none;white-space:nowrap">${IC("open")}開く</button>` : ""}</div>
       ${LINKS ? `<div class="lbl">ほかの図へ<small>押すとその図を開きます</small></div><div id="p-refs">${LINKS.listHtml(n.refs, canWrite)}</div>` : ""}</section>
+    ${LAYER_SEC()}
     <div class="pn-foot"><button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
 }
 function renderPanel(force) {
@@ -1591,12 +1608,13 @@ function renderPanel(force) {
       <section class="pn-sec"><h3>${IC("textsize")}文字</h3>
         ${st ? "" : `<textarea id="p-text" aria-label="${scr ? "画面の名前" : "文字"}" ${ro ? "readonly" : ""}>${esc(n.text || "")}</textarea>`}
         <div class="row" style="margin-top:${st ? 0 : 8}px">${fsSeg}<span class="seg"><button type="button" id="p-bold" aria-pressed="${!!n.bold}"><b>B</b> 太字</button></span></div>
-        <div class="row" style="margin-top:8px">${TALIGN_SEG(n.align)}</div></section>
+        <div class="row" style="margin-top:8px">${FSN_IN(n.fs)}</div>
+        <div class="row" style="margin-top:8px">${TALIGN_SEG(n.align)}${VALIGN_SEG(n.valign)}</div></section>
       ${bst ? `<section class="pn-sec"><h3>${IC("vote")}投票</h3>${voteBlock(nIds[0])}</section>` : ""}
       ${st ? "" : `<section class="pn-sec"><h3>${IC("frame")}見た目</h3>
         <div class="lbl">形</div>${shapes}
-        <div class="lbl">色</div><div class="swatches" id="p-colors">${SWATCHES(n.color)}</div>
-        <details class="pn-more"${n.icon ? " open" : ""}><summary>${IC("chevron")}アイコン（${n.icon && ICONS[n.icon] ? esc(ICONS[n.icon][0]) : "なし"}）</summary><div class="grid-icons" id="p-icons">${ICON_BTNS(n.icon)}</div></details></section>`}
+        ${n.shape === "text" ? TEXT_SW(n) : `<div class="lbl">色</div><div class="swatches" id="p-colors">${SWATCHES(n.color)}</div>
+        <details class="pn-more"${n.icon ? " open" : ""}><summary>${IC("chevron")}アイコン（${n.icon && ICONS[n.icon] ? esc(ICONS[n.icon][0]) : "なし"}）</summary><div class="grid-icons" id="p-icons">${ICON_BTNS(n.icon)}</div></details>`}</section>`}
       <section class="pn-sec"><h3>${IC("resize")}大きさ${st ? "<small>右下の角をドラッグでも</small>" : ""}</h3>
         ${st ? `<div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="付箋の大きさ">${UI.STICKY_SIZES.map(([k, t, w, h2]) => `<button type="button" data-psize="${k}" aria-pressed="${sk === k}" title="${w}×${h2}">${t}</button>`).join("")}</span></div>` : ""}
         <div class="row"><label>幅 <input type="number" id="p-w" value="${Math.round(n.w)}" min="40" step="8"></label><label>高さ <input type="number" id="p-h" value="${Math.round(n.h)}" min="28" step="8"></label><button class="btn small" type="button" id="p-fit">文字に合わせる</button></div></section>
@@ -1604,6 +1622,7 @@ function renderPanel(force) {
         <div class="lbl">URL<small>Figma・資料など。角の印から開けます</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="p-url" value="${esc(n.url || "")}" placeholder="https://www.figma.com/…" ${ro ? "readonly" : ""}>${n.url ? `<button class="btn small" type="button" id="p-url-open" style="flex:none;white-space:nowrap">${IC("open")}開く</button>` : ""}</div>
         ${LINKS ? `<div class="lbl">ほかの図へ<small>押すとその図を開きます</small></div><div id="p-refs">${LINKS.listHtml(n.refs, canWrite)}</div>` : ""}</section>
       ${st && !isBoard() ? `<details class="pn-more"><summary>${IC("chevron")}付箋をほかの形にする</summary>${shapes}</details>` : ""}
+      ${LAYER_SEC()}
       <div class="pn-foot">${st && n.by ? `<span class="who"><img alt="" src="${esc(faceOf(n.by))}">${esc(nameOf(n.by))}</span>` : ""}<button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
     }
   } else if (nIds.length > 1 || (nIds.length && SEL.size > 1)) {
@@ -1612,7 +1631,8 @@ function renderPanel(force) {
       ${isBoard() && allSt ? "" : `<div class="lbl">形</div><div class="grid-shapes" id="p-shapes">${SHAPE_BTNS(null)}</div>`}
       <div class="lbl">色</div><div class="swatches" id="p-colors">${allSt ? STICKY_SW(null) : SWATCHES(null)}</div>
       <div class="lbl">そろえる</div><div class="row"><span class="seg" role="group">${[["l", "左"], ["c", "横の中央"], ["r", "右"]].map(([v, t]) => `<button type="button" data-align="${v}">${t}</button>`).join("")}</span><span class="seg" role="group">${[["t", "上"], ["m", "縦の中央"], ["b", "下"]].map(([v, t]) => `<button type="button" data-align="${v}">${t}</button>`).join("")}</span></div>
-      <div class="lbl">文字の位置</div><div class="row">${TALIGN_SEG((() => { const a = new Set(nIds.map((id) => (S.nodes.get(id) || {}).align || "center")); return a.size === 1 ? [...a][0] : undefined; })())}</div>
+      <div class="lbl">文字の位置</div><div class="row">${TALIGN_SEG((() => { const a = new Set(nIds.map((id) => (S.nodes.get(id) || {}).align || "center")); return a.size === 1 ? [...a][0] : undefined; })())}${VALIGN_SEG((() => { const a = new Set(nIds.map((id) => (S.nodes.get(id) || {}).valign || "middle")); return a.size === 1 ? [...a][0] : undefined; })())}</div>
+      <div class="lbl">重なり</div><div class="row"><span class="seg" role="group" aria-label="重なりの順番">${[["front", "toFront", "最前面"], ["forward", "forward", "前へ"], ["backward", "backward", "後ろへ"], ["back", "toBack", "最背面"]].map(([v, ic, t]) => `<button type="button" data-layer="${v}">${IC(ic)}${t}</button>`).join("")}</span></div>
       <div class="lbl">間を同じにする</div><div class="row"><span class="seg"><button type="button" data-dist="x">横に</button><button type="button" data-dist="y">縦に</button></span><button class="btn small" type="button" id="p-group">グループで囲む</button></div>
       <div class="pn-foot"><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
   } else if (lIds.length === 1 && SEL.size === 1) {
@@ -1669,7 +1689,8 @@ function defTab() {
 function helpHtml() {
   const k = (s) => `<kbd class="k">${s}</kbd>`, mod = isMac ? "⌘" : "Ctrl";
   const other = `<li><b>その他</b><span>${k(mod + "Z")} 元に戻す・${k("⇧" + mod + "Z")} やり直す・${k(mod + "C")}／${k(mod + "V")}／${k(mod + "D")}・${k("Delete")} 消す・${k("C")} コメント</span></li>`;
-  const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} で付箋に、画像は ${k(mod + "V")} かファイルをドラッグで置けます（マウスの位置）。文字の位置（左・中央・右）は付箋の上のバーか右の欄で</span></li>`;
+  const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} でテキストに（背景・文字の色・大きさは上のバーから）、画像は ${k(mod + "V")} かファイルをドラッグで置けます（マウスの位置）。文字の位置（左・中央・右、上・中央・下）は上のバーか右の欄で</span></li>
+    <li><b>重なり</b><span>${k(mod + "]")} 前へ・${k(mod + "[")} 後ろへ・${k("⌥" + mod + "]")} 最前面・${k("⌥" + mod + "[")} 最背面。右の欄の「重なり」でも</span></li>`;
   const view = `<li><b>図を動かす</b><span>何もない所をドラッグ、2本指でスクロール。拡大は ${k(mod)}＋スクロールかピンチ。${k("⇧1")} で全体</span></li>`;
   if (isBoard()) return `<ul class="help">
     <li><b>付箋を置く</b><span>左の色を押すかドラッグ。何もない所をダブルクリックでも置けます</span></li>
@@ -1816,10 +1837,15 @@ function wirePanel() {
   qa("#p-shapes [data-shape]").forEach((b) => (b.onclick = () => editNodes((n) => { if (n.shape === "image") return n; /* 画像はほかの形にしない */ const old = SHAPES[n.shape], nw = SHAPES[b.dataset.shape]; if (n.w === old.w && n.h === old.h) { n.x += (n.w - nw.w) / 2; n.y += (n.h - nw.h) / 2; n.w = nw.w; n.h = nw.h; } if (n.color === old.color) n.color = nw.color; n.shape = b.dataset.shape; return n; })));
   qa("#p-colors [data-color]").forEach((b) => (b.onclick = () => editNodes((n) => ({ ...n, color: b.dataset.color }))));
   qa("#p-icons [data-icon]").forEach((b) => (b.onclick = () => editNodes((n) => { if (b.dataset.icon) n.icon = b.dataset.icon; else delete n.icon; const sz = FK.fitSize(n.shape, n.text, n.w, n.h, { fs: n.fs, icon: n.icon }); n.h = Math.max(n.h, sz.h); return n; })));
-  qa("[data-fs]").forEach((b) => (b.onclick = () => editNodes((n) => { n.fs = +b.dataset.fs; if (n.fs === 13.5) delete n.fs; const sz = FK.fitSize(n.shape, n.text, n.w, n.h, { fs: n.fs, icon: n.icon }); n.h = Math.max(n.h, sz.h); return n; })));
+  qa("[data-fs]").forEach((b) => (b.onclick = () => editNodes((n) => { n.fs = +b.dataset.fs; if (n.fs === 13.5) delete n.fs; if (n.shape === "text") return fitText(n); const sz = FK.fitSize(n.shape, n.text, n.w, n.h, { fs: n.fs, icon: n.icon }); n.h = Math.max(n.h, sz.h); return n; })));
   qa("[data-psize]").forEach((b) => (b.onclick = () => editNodes((n) => { const z = UI.STICKY_SIZES.find(([k]) => k === b.dataset.psize); if (!z) return n; const [, , w, h] = z; n.x += (n.w - w) / 2; n.y += (n.h - h) / 2; n.w = w; n.h = h; const sz = FK.fitSize(n.shape, n.text, n.w, n.h, { fs: n.fs, icon: n.icon }); n.h = Math.max(n.h, sz.h); return n; })));
   qa("[data-talign]").forEach((b) => (b.onclick = () => editNodes((n) => { if (b.dataset.talign === "center") delete n.align; else n.align = b.dataset.talign; return n; })));
-  const pb = q("#p-bold"); if (pb) pb.onclick = () => editNodes((n) => { if (n.bold) delete n.bold; else n.bold = true; return n; });
+  qa("[data-layer]").forEach((b) => (b.onclick = () => reorder(b.dataset.layer)));
+  qa("#p-tbg [data-tbg]").forEach((b) => (b.onclick = () => editNodes((n) => { if (b.dataset.tbg) n.bg = b.dataset.tbg; else delete n.bg; return n; })));
+  qa("#p-tink [data-tink]").forEach((b) => (b.onclick = () => editNodes((n) => { if (b.dataset.tink) n.ink = b.dataset.tink; else delete n.ink; return n; })));
+  qa("[data-tvalign]").forEach((b) => (b.onclick = () => editNodes((n) => { if (b.dataset.tvalign === "middle") delete n.valign; else n.valign = b.dataset.tvalign; return n; })));
+  const pfn = q("#p-fsn"); if (pfn) { pfn.onchange = () => { if (nIds.length === 1) setNodeFs(nIds[0], +pfn.value); }; pfn.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); pfn.blur(); } }; }
+  const pb = q("#p-bold"); if (pb) pb.onclick = () => editNodes((n) => { if (n.bold) delete n.bold; else n.bold = true; return n.shape === "text" ? fitText(n) : n; });
   const pw = q("#p-w"), ph = q("#p-h"); if (pw) pw.onchange = () => editNodes((n) => ({ ...n, w: Math.max(40, +pw.value || n.w) })); if (ph) ph.onchange = () => editNodes((n) => ({ ...n, h: Math.max(28, +ph.value || n.h) }));
   const pr = q("#p-ratio"); if (pr) pr.onclick = () => editNodes((n) => (n.iw && n.ih ? { ...n, h: Math.max(28, Math.round(n.w * n.ih / n.iw)) } : n));
   const pn = q("#p-nat"); if (pn) pn.onclick = () => editNodes((n) => (n.iw && n.ih ? { ...n, x: Math.round(n.x + (n.w - n.iw) / 2), y: Math.round(n.y + (n.h - n.ih) / 2), w: n.iw, h: n.ih } : n));
@@ -2087,12 +2113,13 @@ function rekind() { ovTab = null; renderPalette(); renderHead(); renderPanel(tru
 
 /* ---------- 付箋の上のバー（色・書く・消す。付箋ボードなら投票も）。public/lib/ui-kit.js ---------- */
 const stk = $("stk");
-function stkNode() { const one = selOne(); if (!one || one[0] !== "n") return null; const id = one.slice(2), n = S.nodes.get(id); return n && n.shape === "sticky" ? { id, n: curNode(id) } : null; }
+function stkNode() { const one = selOne(); if (!one || one[0] !== "n") return null; const id = one.slice(2), n = S.nodes.get(id); return n && (n.shape === "sticky" || n.shape === "text") ? { id, n: curNode(id) } : null; } // 付箋とテキスト
 function renderStk() {
   const t = stkNode();
   if (!t || !canWrite || (drag && (drag.kind === "move" || drag.kind === "resize"))) { stk.hidden = true; stk.innerHTML = ""; return; }
   const vs = isBoard() ? votesOf(t.id) : null;
-  stk.innerHTML = UI.stickyBarHtml({ color: t.n.color, editing: !!(editing && editing.kind === "n" && editing.id === t.id), menu: stkPal || null, ink: t.n.ink, fs: t.n.fs, align: t.n.align, alignDef: "center", w: t.n.w, h: t.n.h, confirm: stkDel, vote: vs ? { n: vs.length, mine: !!(canVote() && vs.includes(me.id)), can: canVote() && (vs.includes(me.id) || votesLeft() !== 0) } : null });
+  const tx = t.n.shape === "text"; // テキスト：背景（なし・付箋の色）・文字の色・大きさ・位置。付箋の大きさのボタンは出さない
+  stk.innerHTML = UI.stickyBarHtml({ label: tx ? "テキスト" : "付箋", clear: tx, color: tx ? (t.n.bg && STICKY_C[t.n.bg] ? t.n.bg : "none") : t.n.color, editing: !!(editing && editing.kind === "n" && editing.id === t.id), menu: stkPal || null, ink: t.n.ink, fs: t.n.fs, align: t.n.align, alignDef: "center", valign: t.n.valign, valignDef: "middle", w: tx ? null : t.n.w, h: t.n.h, confirm: stkDel, vote: vs && !tx ? { n: vs.length, mine: !!(canVote() && vs.includes(me.id)), can: canVote() && (vs.includes(me.id) || votesLeft() !== 0) } : null });
   stk.hidden = false; placeStk();
 }
 function placeStk() {
@@ -2101,15 +2128,30 @@ function placeStk() {
   let top = sy - bh - 14; if (top < 8) top = sy + t.n.h * k + 14;
   stk.style.left = Math.max(8, Math.min(sx, r.width - (stk.offsetWidth || 280) - 8)) + "px"; stk.style.top = top + "px";
 }
+// 文字の大きさを数字で（バーの「文字の大きさ」の欄）
+stk.addEventListener("change", (ev) => { const i = ev.target.closest("[data-stk-fsn]"), t = stkNode(); if (!i || !t || !canWrite) return; setNodeFs(t.id, +i.value); renderStk(); });
+stk.addEventListener("keydown", (ev) => { if (ev.target.closest("[data-stk-fsn]")) { ev.stopPropagation(); if (ev.key === "Enter") ev.target.blur(); } });
+// 文字の大きさを変える（8〜120px）。テキストは幅と高さを文字に合わせ、ほかは文字が入りきるように高さだけ伸ばす
+function setNodeFs(id, v) {
+  const n = S.nodes.get(id); if (!n || !isFinite(v)) return;
+  const fs = Math.max(UI.FS_MIN, Math.min(UI.FS_MAX, Math.round(v * 2) / 2)), d = { ...n, fs }; if (fs === 13.5) delete d.fs;
+  if (d.shape === "text") fitText(d); else { const sz = FK.fitSize(d.shape, d.text, d.w, d.h, { fs: d.fs, icon: d.icon }); d.h = Math.max(d.h, sz.h); }
+  apply([putN(id, d)]); renderPanel(true);
+}
 stk.addEventListener("pointerdown", (ev) => ev.stopPropagation());
 stk.addEventListener("mousedown", (ev) => ev.preventDefault()); // 書いている途中にバーを押しても、文字の欄から外れないように
 stk.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-stk], [data-stk-color], [data-stk-ink], [data-stk-fs], [data-stk-align], [data-stk-size]"), t = stkNode(); if (!b || !t || !canWrite) return;
-  if (b.dataset.stkAlign) { const n = S.nodes.get(t.id); if (!n) return; const d = { ...n }; if (b.dataset.stkAlign === "center") delete d.align; else d.align = b.dataset.stkAlign; apply([putN(t.id, d)]); renderPanel(true); return renderStk(); } // 文字の位置
-  if (b.dataset.stkColor) { stkPal = false; const n = S.nodes.get(t.id); if (n) apply([putN(t.id, { ...n, color: b.dataset.stkColor })]); return; }
+  const b = ev.target.closest("[data-stk], [data-stk-color], [data-stk-ink], [data-stk-fs], [data-stk-align], [data-stk-valign], [data-stk-size]"), t = stkNode(); if (!b || !t || !canWrite) return;
+  if (b.dataset.stkAlign) { const n = S.nodes.get(t.id); if (!n) return; const d = { ...n }; if (b.dataset.stkAlign === "center") delete d.align; else d.align = b.dataset.stkAlign; apply([putN(t.id, d)]); renderPanel(true); return renderStk(); } // 文字の位置（横）
+  if (b.dataset.stkValign) { const n = S.nodes.get(t.id); if (!n) return; const d = { ...n }; if (b.dataset.stkValign === "middle") delete d.valign; else d.valign = b.dataset.stkValign; apply([putN(t.id, d)]); renderPanel(true); return renderStk(); } // 文字の位置（縦）
+  if (b.dataset.stkColor) { // 付箋の色。テキストは背景（none＝なし）
+    const n = S.nodes.get(t.id); if (!n) return;
+    if (n.shape === "text") { const d = { ...n }; if (b.dataset.stkColor === "none") delete d.bg; else d.bg = b.dataset.stkColor; apply([putN(t.id, d)]); renderPanel(true); return renderStk(); }
+    stkPal = false; apply([putN(t.id, { ...n, color: b.dataset.stkColor })]); return;
+  }
   if (b.dataset.stkInk) { const n = S.nodes.get(t.id); if (!n) return; const d = { ...n }; if (b.dataset.stkInk === "auto") delete d.ink; else d.ink = b.dataset.stkInk; apply([putN(t.id, d)]); return renderStk(); } // 文字の色
   // 文字の大きさ：文字が入りきるように高さだけ伸ばす。付箋の大きさ：よく使う大きさ（中心はそのまま）
-  if (b.dataset.stkFs) { const n = S.nodes.get(t.id); if (!n) return; const fs = +b.dataset.stkFs, d = { ...n, fs }; if (fs === 13.5) delete d.fs; const sz = FK.fitSize(d.shape, d.text, d.w, d.h, { fs: d.fs, icon: d.icon }); d.h = Math.max(d.h, sz.h); apply([putN(t.id, d)]); renderPanel(true); return renderStk(); }
+  if (b.dataset.stkFs) { setNodeFs(t.id, +b.dataset.stkFs); return renderStk(); }
   if (b.dataset.stkSize) { const n = S.nodes.get(t.id), z = UI.STICKY_SIZES.find(([k]) => k === b.dataset.stkSize); if (!n || !z) return; const [, , w, h] = z, d = { ...n, x: n.x + (n.w - w) / 2, y: n.y + (n.h - h) / 2, w, h }; const sz = FK.fitSize(d.shape, d.text, d.w, d.h, { fs: d.fs, icon: d.icon }); d.h = Math.max(d.h, sz.h); apply([putN(t.id, d)]); renderPanel(true); return renderStk(); }
   const a = b.dataset.stk;
   if (a === "palette" || a === "fs" || a === "align" || a === "size") { stkPal = stkPal === a ? false : a; stkDel = false; return renderStk(); }
@@ -2666,8 +2708,8 @@ start();
    画像のファイルを図の上にドラッグしても置ける */
 const CLIP_TYPE = "application/x-tunagu";
 let ptrWorld = null; // マウスがいる図の上の位置（図の外に出たら null）
-svg.addEventListener("pointermove", (ev) => { ptrWorld = toWorld(ev); });
-svg.addEventListener("pointerleave", () => { ptrWorld = null; });
+stage.addEventListener("pointermove", (ev) => { ptrWorld = toWorld(ev); }, true); // 付箋のバーなどの上でも、その下の図の位置
+stage.addEventListener("pointerleave", () => { ptrWorld = null; });
 const pastePoint = () => ptrWorld || viewCenter();
 const typingNow = () => { const ae = ROOT.activeElement || (ROOT === document ? null : document.activeElement); return !!ae && (/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) || ae.isContentEditable); };
 const myView = () => !(window.__view && window.__view !== APP_VIEW);
@@ -2704,18 +2746,23 @@ async function pasteWithoutEvent() {
     }
   } catch (_) {}
 }
-// 文字 → 付箋1枚（長い文字は大きい付箋にして、全部入る高さにする）
+// テキスト（Figma のような文字だけの物）：幅は文字に合わせる（角で幅を変えたら fixw。そのあとは幅のまま、高さだけ合わせる）
+const TEXT_MAXW = 640;
+function fitText(d) {
+  const fs = d.fs || 13.5, wt = d.bold ? 700 : 500, ib = FK.innerBox("text", 200, 200), padX = 200 - ib.w, padY = 200 - ib.h;
+  if (!d.fixw) { const one = Math.max(0, ...String(d.text || "").split("\n").map((l) => FK.textWidth(l, fs, wt))); d.w = Math.max(40, Math.min(TEXT_MAXW, Math.ceil(one + padX + 6))); }
+  const lines = FK.wrap(d.text || " ", d.w - padX, fs, wt).length; d.h = Math.max(28, Math.ceil(lines * fs * FK.LINE_H + padY + 2));
+  return d;
+}
+// 文字 → テキスト1つ（背景なし。あとで背景の色・文字の色・大きさを変えられる）
 function addTextSticky(text, [cx, cy]) {
   if (!canWrite) return;
   const t = String(text).replace(/\r\n?/g, "\n").replace(/\s+$/, "").slice(0, 5000);
-  const longest = Math.max(...t.split("\n").map((l) => FK.textWidth(l, 13.5)));
-  const z = UI.STICKY_SIZES.find(([, , w]) => longest <= w - 32) || UI.STICKY_SIZES[UI.STICKY_SIZES.length - 1], w = Math.max(z[2], UI.STICKY_SIZES[1][2]);
-  const sz = FK.fitSize("sticky", t, w, Math.max(z[3], UI.STICKY_SIZES[1][3]), {});
-  const id = uid("n"), d = makeNode("sticky", cx, cy, { text: t, w, h: sz.h });
-  d.x = snap(cx - w / 2); d.y = snap(cy - sz.h / 2);
-  const [x, y] = freeSpot(d.x, d.y, d.w, d.h, 24, 24); d.x = x; d.y = y;
+  const id = uid("n"), d = fitText(makeNode("text", cx, cy, { text: t }));
+  d.x = snap(cx - d.w / 2); d.y = snap(cy - d.h / 2);
+  if (!ptrWorld) { const [x, y] = freeSpot(d.x, d.y, d.w, d.h, 24, 24); d.x = x; d.y = y; } // マウスの位置に貼るときは、重なってもその場所に（画面のまん中のときだけ、空いた所へ）
   apply([putN(id, d)]); setSel(["n:" + id]);
-  setStatus("idle", "貼った文字で付箋を作りました");
+  setStatus("idle", "貼った文字でテキストを作りました（背景・文字の色・大きさは上のバーから）");
 }
 // 画像 → 縮めて保存して、図に置く（いくつかなら横に並べる）
 const IMG_MAXD = 2000, IMG_SEND_MAX = 4.5 * 1024 * 1024;
@@ -2734,7 +2781,7 @@ async function shrinkImage(file) {
   if (blob && blob.size > IMG_SEND_MAX) blob = await enc("image/jpeg", 0.7);
   return { blob, w, h };
 }
-async function addImages(files, [cx, cy]) {
+async function addImages(files, [cx, cy], atPtr = !!ptrWorld) {
   if (!canWrite) return;
   if (!IMGS) { setStatus("err", "この画面では画像を置けません（アプリ版だけ）"); return; }
   const list = [...files].filter((f) => f && /^image\/(png|jpeg|webp|gif)$/.test(f.type)).slice(0, 12);
@@ -2750,7 +2797,7 @@ async function addImages(files, [cx, cy]) {
       const id = uid("n"), d = { shape: "image", img: imgId, iw, ih, text: "", x: nx === null ? snap(cx - w / 2) : nx, y: ny === null ? snap(cy - h / 2) : ny, w, h, color: "white" };
       if (f.name && f.name !== "image.png" && f.name !== "貼り付けた画像") d.name = String(f.name).slice(0, 120);
       if (me && me.id) d.by = me.id;
-      if (!keys.length) { const [fx, fy] = freeSpot(d.x, d.y, w, h, 24, 24); d.x = fx; d.y = fy; ny = fy; }
+      if (!keys.length) { if (!atPtr) { const [fx, fy] = freeSpot(d.x, d.y, w, h, 24, 24); d.x = fx; d.y = fy; } ny = d.y; } // マウスの位置なら、重なってもその場所に
       nx = snap(d.x + w + 24); ch.push(putN(id, d)); keys.push("n:" + id);
     } catch (e) { fail++; console.error(e); }
   }
@@ -2765,8 +2812,41 @@ stage.addEventListener("drop", (ev) => {
   if (!canWrite || !ev.dataTransfer || !ev.dataTransfer.files.length) return;
   ev.preventDefault();
   const files = [...ev.dataTransfer.files].filter((f) => /^image\//.test(f.type));
-  if (files.length) addImages(files, toWorld(ev)); else setStatus("err", "置けるのは画像のファイルだけです");
+  if (files.length) addImages(files, toWorld(ev), true); else setStatus("err", "置けるのは画像のファイルだけです");
 });
+
+/* ---------- 重なりの順番（前へ・後ろへ） ----------
+   図形の z（数）が大きいほど前。z のない図形は 0 で、同じ z どうしは置いた順。
+   最前面・最背面：選んだ図形をまとめて、いちばん前・いちばん後ろへ（選んだ物どうしの順番は保つ）
+   前へ・後ろへ：選んだ図形と重なっている図形のうち、すぐ前（後ろ）にある物の1つ前（後ろ）へ */
+const zOf = (n) => (n && num(n.z) ? n.z : 0);
+function maxZ() { let m = -Infinity, any = false; for (const n of S.nodes.values()) if (num(n.z)) { any = true; m = Math.max(m, n.z); } return any ? Math.max(m, 0) : -Infinity; }
+// 描く順（後ろから前へ）
+function nodeOrder() { const ids = [...S.nodes.keys()], at = new Map(ids.map((id, i) => [id, i])); return ids.sort((a, b) => zOf(S.nodes.get(a)) - zOf(S.nodes.get(b)) || at.get(a) - at.get(b)); }
+const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+function reorder(op) {
+  if (!canWrite) return;
+  const ids = selIds("n"); if (!ids.length) return;
+  const order = nodeOrder(), pos = new Map(order.map((id, i) => [id, i])), picked = new Set(ids);
+  const mine = ids.slice().sort((a, b) => pos.get(a) - pos.get(b)); // 選んだ物の今の順（後ろから）
+  const zs = order.map((id) => zOf(S.nodes.get(id))), ch = [];
+  const put = (id, z) => { const n = S.nodes.get(id); if (n && n.z !== z) ch.push(putN(id, { ...n, z })); };
+  if (op === "front") { let z = Math.max(0, ...zs); for (const id of mine) put(id, ++z); }
+  else if (op === "back") { let z = Math.min(0, ...zs) - mine.length; for (const id of mine) put(id, z++); }
+  else {
+    const fwd = op === "forward";
+    for (const id of fwd ? mine.slice().reverse() : mine) {
+      const n = S.nodes.get(id), i = pos.get(id);
+      // 重なっている、選んでいない図形のうち、すぐ前（後ろ）のもの
+      let j = -1; for (let k = fwd ? i + 1 : i - 1; fwd ? k < order.length : k >= 0; k += fwd ? 1 : -1) { const o = S.nodes.get(order[k]); if (!picked.has(order[k]) && overlaps(n, o)) { j = k; break; } }
+      if (j < 0) continue;
+      const zj = zOf(S.nodes.get(order[j])), nb = order[j + (fwd ? 1 : -1)], zn = nb !== undefined ? zOf(S.nodes.get(nb)) : zj + (fwd ? 2 : -2);
+      put(id, zn !== zj ? (zj + zn) / 2 : zj + (fwd ? 0.5 : -0.5));
+    }
+  }
+  if (ch.length) { apply(ch); setStatus("idle", { front: "いちばん前にしました", back: "いちばん後ろにしました", forward: "1つ前にしました", backward: "1つ後ろにしました" }[op]); }
+  else setStatus("idle", op === "forward" || op === "front" ? "これより前に重なっている物はありません" : "これより後ろに重なっている物はありません");
+}
 
 })();
 

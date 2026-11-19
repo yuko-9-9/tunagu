@@ -2,6 +2,7 @@
    ShareKit.html(今の公開範囲)        選ぶボタン3つと、「選んだ人だけ」のときに出す人の選び方
    ShareKit.mount(根, { scope, people, meId, api, onChange })  動きを付ける。戻り値の value() で { scope, share, emails }、problem() で足りないことの説明
    ShareKit.label(図)                 一覧・メニューに出す言葉とアイコン（{ text, ic }）
+   ShareKit.badge(図)                 題名の前に出す、公開範囲のアイコン（みんな＝灰の人たち・選んだ人だけ＝青の人＋・自分だけ＝橙の鍵）
    人の選び方：一度ログインしたことのある人（/api/directory）から選ぶ。まだログインしたことのない人は、メールで足す
    （そもそもアプリに入れる人は、Cloudflare Access の決まりで決まる。ここで選んでも、そこに入っていない人は入れない） */
 (() => {
@@ -14,6 +15,11 @@
   const colorFor = (id) => { let h = 0; for (const ch of String(id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
   const face = (p) => (p.icon ? `<img class="sk-face" alt="" src="${esc(p.icon)}">` : `<span class="sk-face" style="background:${colorFor(p.id || p.email)}">${esc([...String(p.name || p.email || "?")][0] || "?")}</span>`);
   const CSS = `
+.sk-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; flex: none; vertical-align: -3px; margin-right: 6px; }
+.sk-badge .ui-ic { width: 13px; height: 13px; }
+.sk-all { color: #8a8f99; background: #f1f2f5; }
+.sk-some { color: #2a3bb5; background: #e7ebff; }
+.sk-me { color: #a24a06; background: #fff0dc; }
 .scope.sk3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 .scope.sk3 button { flex-direction: column; gap: 6px !important; padding: 10px 11px !important; }
 .scope.sk3 b { white-space: nowrap; }
@@ -56,6 +62,7 @@
     if (sc === "me") return { scope: sc, text: "自分だけ", short: "自分だけ", ic: "lock" };
     return { scope: "all", text: "みんな", short: "みんな", ic: "users" };
   }
+  function badge(b) { style(); const L = label(b); return `<span class="sk-badge sk-${L.scope}" title="公開範囲：${esc(L.text)}" role="img" aria-label="公開範囲：${esc(L.text)}">${IC(L.ic)}</span>`; }
   function html(cur) {
     style();
     return `<div class="scope sk3" role="radiogroup" aria-label="公開範囲">${OPTS.map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${(cur || "all") === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>
@@ -120,5 +127,5 @@
   }
   // 変えたあとに出す知らせ
   const done = (v) => (v.scope === "some" ? `選んだ人だけに見せるようにしました（${(v.share || []).length + (v.emails || []).length + 1}人）` : v.scope === "me" ? "自分だけに見せるようにしました" : "みんなに見せるようにしました");
-  window.ShareKit = { OPTS, html, mount, label, done };
+  window.ShareKit = { OPTS, html, mount, label, badge, style, done };
 })();

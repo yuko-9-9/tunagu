@@ -25,7 +25,12 @@
 .tg-row .vt .ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--kc, #5c6270); background: var(--kb, transparent); flex: none; }
 .tg-row .vt .ic .ui-ic { width: 14px; height: 14px; }
 .tg-row .vt .nm { overflow: hidden; text-overflow: ellipsis; }
-.tg-row .vt .lk { display: inline-grid; color: #8a8f99; } .tg-row .vt .lk .ui-ic { width: 12px; height: 12px; }
+.tg-row .vt .sk-badge { margin: 0 -2px 0 0; width: 18px; height: 18px; }
+.tg-tw { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.tg-scope { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; cursor: pointer; padding: 0; }
+.tg-scope .ui-ic { width: 16px; height: 16px; }
+.tg-scope:hover { filter: brightness(.95); box-shadow: 0 0 0 1px rgba(16,18,27,.12); }
+.tg-scope.sk-all { color: #6b717d; background: #f1f2f5; } .tg-scope.sk-some { color: #2a3bb5; background: #e7ebff; } .tg-scope.sk-me { color: #a24a06; background: #fff0dc; }
 .tg-row .vt-grp { display: inline-flex; align-items: center; border-radius: 10px; flex: none; }
 .tg-row .vt-grp.on { background: #fff; box-shadow: 0 1px 2px rgba(16,18,27,.1), 0 0 0 1px #e1e4ea; }
 .tg-row .vt-grp.on .vt { color: #15171c; font-weight: 700; }
@@ -87,7 +92,7 @@
   function start() {
     const UI = window.UIKit; if (!UI) return;
     const IC = (n) => UI.icon(n), K = UI.KINDS;
-    const SK = window.ShareKit || { label: (b) => (b && b.private ? { scope: "me", text: "自分だけ", ic: "lock" } : { scope: "all", text: "みんな", ic: "users" }), html: () => "", mount: () => ({ problem: () => "公開範囲の部品を読めませんでした。ページを読み直してください", showProblem() {}, value: () => ({}) }), done: () => "" };
+    const SK = window.ShareKit || { label: (b) => (b && b.private ? { scope: "me", text: "自分だけ", ic: "lock" } : { scope: "all", text: "みんな", ic: "users" }), badge: () => "", html: () => "", mount: () => ({ problem: () => "公開範囲の部品を読めませんでした。ページを読み直してください", showProblem() {}, value: () => ({}) }), done: () => "" };
     const kindOf = (t) => (K[t] ? t : "er");
     const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
 
@@ -114,7 +119,7 @@
       const keep = centered && row.querySelector(".vt-tabs") ? row.querySelector(".vt-tabs").scrollLeft : null;
       const tab = (b) => {
         const on = b.id === here, k = K[kindOf(b.type)], name = nameOf(b);
-        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span><span class="nm">${esc(name)}</span>${b.private ? `<span class="lk" title="公開範囲：${esc(SK.label(b).text)}">${IC(SK.label(b).ic)}</span>` : ""}</a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
+        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span>${SK.badge(b)}<span class="nm">${esc(name)}</span></a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
       };
       const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map(tab).join("");
       row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
@@ -126,7 +131,7 @@
     function setList(arr) {
       const next = (arr || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
       const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.scope, b.shareN, b.mine, b.claim]));
-      if (s === sig && list) return; sig = s; list = next; render();
+      if (s === sig && list) return; sig = s; list = next; render(); drawScope();
     }
     async function load() {
       try { const res = await fetch(withAs("/api/boards")); if (res.ok) setList(await res.json()); else if (list === null) setList([]); }
@@ -145,6 +150,21 @@
     });
     // 今の図のタブをダブルクリック → 題名の欄で名前を直す（アーティファクトのタブと同じ）
     row.addEventListener("dblclick", (ev) => { if (ev.target.closest(".vt-grp.on .vt")) { ev.preventDefault(); renameHere(); } });
+
+    // ---- 図の画面：題名の前に公開範囲のアイコン（押すと公開範囲を変える。変えられるのは作った人だけ） ----
+    let scopeBtn = null;
+    function drawScope() {
+      const b = here && titleIn ? (list || []).find((x) => x.id === here) : null; if (!b) return;
+      if (!scopeBtn) {
+        const w = document.createElement("span"); w.className = "tg-tw"; w.style.flex = getComputedStyle(titleIn).flex;
+        titleIn.parentNode.insertBefore(w, titleIn);
+        scopeBtn = document.createElement("button"); scopeBtn.type = "button";
+        w.append(scopeBtn, titleIn); titleIn.style.flex = "1 1 auto"; titleIn.style.minWidth = "0";
+        scopeBtn.addEventListener("click", () => { const c = cur(); if (!c) return; if (c.mine) openScope(); else toast(`公開範囲：${SK.label(c).text}（変えられるのは、この図を作った人だけです）`, SK.label(c).ic); });
+      }
+      const L = SK.label(b), t = `公開範囲：${L.text}${b.mine ? "（押すと変えられます）" : ""}`;
+      scopeBtn.className = "tg-scope sk-" + L.scope; scopeBtn.innerHTML = IC(L.ic); scopeBtn.title = t; scopeBtn.setAttribute("aria-label", t);
+    }
 
     // ---- ⋯ のメニュー（今の図だけ） ----
     const menu = document.createElement("div"); menu.className = "tg-menu"; menu.setAttribute("role", "menu"); menu.hidden = true; document.body.appendChild(menu);

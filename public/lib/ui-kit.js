@@ -3,7 +3,7 @@
 //   UIKit.decorate(root)   data-ic="名前" を付けた要素の先頭にアイコンを入れる（HTML に書いたボタン用）
 //   UIKit.STICKY           付箋の色 { キー: { fill, ink, name } }。STICKY_GROUPS で「やさしい色・こい色・蛍光」に分ける
 //   UIKit.stickyBarHtml(o) 付箋の上に出すバー（色・書く・文字の大きさ・文字の位置・大きさ・消す。付箋ボードなら投票も）
-//   UIKit.ALIGNS           文字の位置（左・中央・右）の選択肢
+//   UIKit.ALIGNS           文字の位置（左・中央・右）の選択肢。UIKit.VALIGNS は縦（上・中央・下）
 //   UIKit.styleInto(root)  共通の CSS を入れる（アーティファクトでは Shadow DOM の中にも）
 (function (root) {
   "use strict";
@@ -60,6 +60,15 @@
     alignL: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
     alignC: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
     alignR: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+    valignT: '<path d="M4 4.5h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.6"/>',
+    valignM: '<path d="M3.5 12H7M17 12h3.5"/><rect x="8" y="7.5" width="8" height="9" rx="1.6"/>',
+    valignB: '<path d="M4 19.5h16"/><rect x="8" y="7.5" width="8" height="9" rx="1.6"/>',
+    toFront: '<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".22"/><path d="M15 5.5V4H4v11h1.5"/><path d="M12 6.5V4M4 12h2.5"/>',
+    forward: '<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".22"/><path d="M15 6V4H4v11h2"/>',
+    backward: '<rect x="4" y="4" width="11" height="11" rx="2"/><path d="M18 9h2v11H9v-2" fill="none"/><path d="M15 15h3v3" opacity=".5"/>',
+    toBack: '<rect x="4" y="4" width="11" height="11" rx="2"/><path d="M18 9h2v11H9v-2"/><path d="M12 20v-2M20 12h-2"/>',
+    sparkle: '<path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+    text: '<path d="M5 6.5V5h14v1.5M12 5v14M9.5 19h5"/>',
   };
   const icon = (name, cls) => (ICONS[name] ? `<svg class="ui-ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>` : "");
   function decorate(r) { (r || document).querySelectorAll("[data-ic]").forEach((n) => { if (n.querySelector(":scope > .ui-ic")) return; n.insertAdjacentHTML("afterbegin", icon(n.dataset.ic)); }); }
@@ -75,30 +84,38 @@
     norange: { fill: "#ff9a1f", ink: "#1a1a1a", name: "蛍光オレンジ" }, ncyan: { fill: "#2ff0ff", ink: "#03343a", name: "蛍光ブルー" },
   };
   const STICKY_GROUPS = [["やさしい色", ["yellow", "orange", "red", "purple", "blue", "green", "teal", "gray"]], ["こい色（白い文字）", ["crimson", "vorange", "forest", "navy", "violet", "ink"]], ["蛍光", ["nyellow", "ngreen", "npink", "norange", "ncyan"]]];
-  const sticky = (c) => STICKY[c] || STICKY.yellow;
+  const sticky = (c) => STICKY[c] || (c === "none" ? CLEAR : STICKY.yellow);
+  const CLEAR = { fill: "transparent", ink: "#1a1a1a", name: "なし（透明）" }; // テキスト・付箋の「背景なし」
   // 付箋の文字の色（自動＝付箋の色に合う色。こい色なら白）
   const INKS = [["", "自動", null], ["dark", "黒", "#1a1a1a"], ["white", "白", "#ffffff"], ["red", "赤", "#c8102e"], ["blue", "青", "#1f4fd1"], ["green", "緑", "#16794a"], ["gray", "灰", "#6b7080"]];
   const INK = Object.fromEntries(INKS.filter(([k]) => k).map(([k, , v]) => [k, v]));
   const inkOf = (color, ink) => INK[ink] || sticky(color).ink;
   // 文字の大きさ（付箋・図形で同じ段階）と、付箋の大きさ（よく使う大きさ。ドラッグでも変えられる）
-  const FS = [[12, "小"], [13.5, "中"], [16, "大"], [20, "特大"], [28, "見出し"]];
+  const FS = [[12, "小"], [13.5, "中"], [16, "大"], [20, "特大"], [28, "見出し"], [40, "大見出し"]];
+  const FS_MIN = 8, FS_MAX = 120; // 数字で入れるときの範囲
   const STICKY_SIZES = [["s", "小", 128, 96], ["m", "中", 168, 120], ["l", "大", 240, 170], ["xl", "特大", 320, 230]];
   // 文字の位置（左・中央・右）。付箋・図形・テキストの n.align。決めていない図形は、画面ごとの決まった位置（フロー系は中央、ER図の付箋は左）
   const ALIGNS = [["left", "左", "alignL"], ["center", "中央", "alignC"], ["right", "右", "alignR"]];
+  // 縦の位置（n.valign：top・middle・bottom）。決めていなければ、フロー系は中央、ER図の付箋は上
+  const VALIGNS = [["top", "上", "valignT"], ["middle", "中央", "valignM"], ["bottom", "下", "valignB"]];
   const sizeKey = (w, h) => (STICKY_SIZES.find(([, , sw, sh]) => Math.round(w) === sw && Math.round(h) === sh) || [null])[0];
   // 文字（英数字は Geist、日本語は LINE Seed JP。どちらも Google Fonts）
   const FONT = '"Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif';
   const FONT_HREF = "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap";
   // 色を選ぶ欄（data-stk-color="キー"）
-  const inksHtml = (color, ink) => `<div class="stk-gh">文字の色</div><div class="stk-sws">${INKS.map(([k, t, v]) => `<button type="button" class="stk-sw ink${(ink || "") === k ? " on" : ""}" data-stk-ink="${k || "auto"}" title="文字の色：${t}" aria-label="文字の色：${t}" aria-pressed="${(ink || "") === k}" style="background:${sticky(color).fill};color:${v || sticky(color).ink}">${k ? "あ" : "自"}</button>`).join("")}</div>`;
+  const inksHtml = (color, ink) => `<div class="stk-gh">文字の色</div><div class="stk-sws">${INKS.map(([k, t, v]) => `<button type="button" class="stk-sw ink${(ink || "") === k ? " on" : ""}" data-stk-ink="${k || "auto"}" title="文字の色：${t}" aria-label="文字の色：${t}" aria-pressed="${(ink || "") === k}" style="background:${color === "none" ? "#fff" : sticky(color).fill};color:${v || sticky(color).ink}">${k ? "あ" : "自"}</button>`).join("")}</div>`;
+  const noneSw = (cur) => `<div class="stk-gh">背景</div><div class="stk-sws"><button type="button" class="stk-sw none${cur === "none" ? " on" : ""}" data-stk-color="none" title="なし（透明）" aria-label="背景：なし（透明）" aria-pressed="${cur === "none"}">${cur === "none" ? icon("check") : ""}</button></div>`;
   const swatchesHtml = (cur) => STICKY_GROUPS.map(([h, keys]) => `<div class="stk-gh">${h}</div><div class="stk-sws">${keys.map((k) => `<button type="button" class="stk-sw${(cur || "yellow") === k ? " on" : ""}" data-stk-color="${k}" title="${STICKY[k].name}" aria-label="付箋の色：${STICKY[k].name}" aria-pressed="${(cur || "yellow") === k}" style="background:${STICKY[k].fill};color:${STICKY[k].ink}">${(cur || "yellow") === k ? icon("check") : ""}</button>`).join("")}</div>`).join("");
-  // 付箋の上のバー：o = { color, editing, menu（palette・fs・align・size のどれを開いているか）, confirm, fs, align, alignDef（決めていないときの位置）, w, h, vote: { n, mine, can } }
+  // 付箋の上のバー：o = { color, editing, menu（palette・fs・align・size のどれを開いているか）, confirm, fs, align, alignDef・valign, valignDef（決めていないときの位置）, w, h, vote: { n, mine, can },
+  //   label（「付箋」「テキスト」）, clear（背景「なし」を選べる。テキスト・ER図の付箋） }
+  //   文字の大きさは、決まった大きさのほかに数字でも入れられる（data-stk-fsn。change で受ける）
   function stickyBarHtml(o) {
     const menu = o.menu || (o.palette === true ? "palette" : o.palette || null), fs = o.fs || 13.5, sk = sizeKey(o.w, o.h), al = o.align || o.alignDef || "center", alI = (ALIGNS.find(([k]) => k === al) || ALIGNS[1])[2];
-    if (o.confirm) return `<div class="stk-bar confirm" role="toolbar" aria-label="付箋"><span class="stk-q">この付箋を消しますか？</span><button type="button" class="stk-b danger" data-stk="del-ok">${icon("trash")}消す</button><button type="button" class="stk-b" data-stk="del-cancel">やめる</button></div>`;
+    const va = o.valign || o.valignDef || "middle", lb = o.label || "付箋";
+    if (o.confirm) return `<div class="stk-bar confirm" role="toolbar" aria-label="${lb}"><span class="stk-q">この${lb}を消しますか？</span><button type="button" class="stk-b danger" data-stk="del-ok">${icon("trash")}消す</button><button type="button" class="stk-b" data-stk="del-cancel">やめる</button></div>`;
     const c = sticky(o.color);
-    return `<div class="stk-bar" role="toolbar" aria-label="付箋">
-      <button type="button" class="stk-b col" data-stk="palette" aria-expanded="${menu === "palette"}" title="色を変える" aria-label="色を変える"><span class="stk-dot" style="background:${c.fill};color:${inkOf(o.color, o.ink)}">あ</span>${icon("chevron", "sm")}</button>
+    return `<div class="stk-bar" role="toolbar" aria-label="${lb}">
+      <button type="button" class="stk-b col" data-stk="palette" aria-expanded="${menu === "palette"}" title="${o.clear ? "背景と文字の色" : "色を変える"}" aria-label="${o.clear ? "背景と文字の色" : "色を変える"}"><span class="stk-dot${o.color === "none" ? " none" : ""}" style="background:${o.color === "none" ? "#fff" : c.fill};color:${inkOf(o.color, o.ink)}">あ</span>${icon("chevron", "sm")}</button>
       <span class="stk-sep"></span>
       ${o.editing ? `<button type="button" class="stk-b primary" data-stk="done" title="書き終わる（Esc）">${icon("check")}決定</button>` : `<button type="button" class="stk-b" data-stk="edit" title="付箋に書く（ダブルクリック・Enter でも）">${icon("edit")}書く</button>`}
       <button type="button" class="stk-b" data-stk="fs" aria-expanded="${menu === "fs"}" title="文字の大きさ" aria-label="文字の大きさ">${icon("textsize")}${icon("chevron", "sm")}</button>
@@ -106,8 +123,8 @@
       ${o.w ? `<button type="button" class="stk-b" data-stk="size" aria-expanded="${menu === "size"}" title="付箋の大きさ（右下の角をドラッグでも）" aria-label="付箋の大きさ">${icon("resize")}${icon("chevron", "sm")}</button>` : ""}
       ${o.vote ? `<button type="button" class="stk-b${o.vote.mine ? " on" : ""}" data-stk="vote" ${o.vote.can ? "" : "disabled"} title="${o.vote.mine ? "投票を取り消す" : "投票する（V）"}">${icon("vote", "sm")}${o.vote.n || ""}${o.vote.mine ? " 投票済み" : " 投票"}</button>` : ""}
       <span class="stk-sep"></span>
-      <button type="button" class="stk-b icon danger" data-stk="del" title="この付箋を消す" aria-label="この付箋を消す">${icon("trash")}</button>
-    </div>${menu === "palette" ? `<div class="stk-pal" role="group" aria-label="付箋の色">${swatchesHtml(o.color)}${inksHtml(o.color, o.ink)}</div>` : ""}${menu === "fs" ? `<div class="stk-pal stk-row" role="group" aria-label="文字の大きさ"><div class="stk-gh">文字の大きさ</div><div class="stk-opts">${FS.map(([v, t]) => `<button type="button" class="stk-opt${fs === v ? " on" : ""}" data-stk-fs="${v}" aria-pressed="${fs === v}"><span class="smp" style="font-size:${Math.min(v, 24)}px">あ</span>${t}</button>`).join("")}</div></div>` : ""}${menu === "align" ? `<div class="stk-pal stk-row" role="group" aria-label="文字の位置"><div class="stk-gh">文字の位置</div><div class="stk-opts">${ALIGNS.map(([k, t, ic]) => `<button type="button" class="stk-opt${al === k ? " on" : ""}" data-stk-align="${k}" aria-pressed="${al === k}">${icon(ic)}${t}</button>`).join("")}</div></div>` : ""}${menu === "size" ? `<div class="stk-pal stk-row" role="group" aria-label="付箋の大きさ"><div class="stk-gh">付箋の大きさ<small>右下の角をドラッグすると自由に</small></div><div class="stk-opts">${STICKY_SIZES.map(([k, t, w, h]) => `<button type="button" class="stk-opt${sk === k ? " on" : ""}" data-stk-size="${k}" aria-pressed="${sk === k}" title="${w}×${h}"><span class="box" style="width:${Math.round(w / 9)}px;height:${Math.round(h / 9)}px"></span>${t}</button>`).join("")}</div></div>` : ""}`;
+      <button type="button" class="stk-b icon danger" data-stk="del" title="この${lb}を消す" aria-label="この${lb}を消す">${icon("trash")}</button>
+    </div>${menu === "palette" ? `<div class="stk-pal" role="group" aria-label="${o.clear ? "背景と文字の色" : "付箋の色"}">${o.clear ? noneSw(o.color) : ""}${swatchesHtml(o.color === "none" ? "-" : o.color)}${inksHtml(o.color, o.ink)}</div>` : ""}${menu === "fs" ? `<div class="stk-pal stk-row" role="group" aria-label="文字の大きさ"><div class="stk-gh">文字の大きさ<label class="stk-fsn">数字で<input type="number" data-stk-fsn="1" min="${FS_MIN}" max="${FS_MAX}" step="1" value="${fs}" aria-label="文字の大きさ（px）">px</label></div><div class="stk-opts">${FS.map(([v, t]) => `<button type="button" class="stk-opt${fs === v ? " on" : ""}" data-stk-fs="${v}" aria-pressed="${fs === v}"><span class="smp" style="font-size:${Math.min(v, 24)}px">あ</span>${t}</button>`).join("")}</div></div>` : ""}${menu === "align" ? `<div class="stk-pal stk-row" role="group" aria-label="文字の位置"><div class="stk-gh">横</div><div class="stk-opts">${ALIGNS.map(([k, t, ic]) => `<button type="button" class="stk-opt${al === k ? " on" : ""}" data-stk-align="${k}" aria-pressed="${al === k}">${icon(ic)}${t}</button>`).join("")}</div><div class="stk-gh">縦</div><div class="stk-opts">${VALIGNS.map(([k, t, ic]) => `<button type="button" class="stk-opt${va === k ? " on" : ""}" data-stk-valign="${k}" aria-pressed="${va === k}">${icon(ic)}${t}</button>`).join("")}</div></div>` : ""}${menu === "size" ? `<div class="stk-pal stk-row" role="group" aria-label="付箋の大きさ"><div class="stk-gh">付箋の大きさ<small>右下の角をドラッグすると自由に</small></div><div class="stk-opts">${STICKY_SIZES.map(([k, t, w, h]) => `<button type="button" class="stk-opt${sk === k ? " on" : ""}" data-stk-size="${k}" aria-pressed="${sk === k}" title="${w}×${h}"><span class="box" style="width:${Math.round(w / 9)}px;height:${Math.round(h / 9)}px"></span>${t}</button>`).join("")}</div></div>` : ""}`;
   }
   const SKIN = `
 /* ---- 共通の見た目（ER図・フローチャート系・カンバン。各画面の CSS のあとに入る） ---- */
@@ -191,6 +208,12 @@ details.pn-more[open] > summary .ui-ic { transform: none; }
 .stk-opt.on { background: #eef1ff; border-color: #3b4fd8; color: #2a3bb5; font-weight: 700; }
 .stk-opt .smp { line-height: 1; font-weight: 700; }
 .stk-opt .ui-ic { width: 18px; height: 18px; }
+.stk-opt { white-space: nowrap; }
+.stk-sw.none { background: #fff linear-gradient(135deg, transparent 46%, #e5484d 46%, #e5484d 54%, transparent 54%) !important; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); color: #15171c; }
+.stk-sw.none.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2f6bff; }
+.stk-dot.none { background: #fff linear-gradient(135deg, transparent 44%, #e5484d 44%, #e5484d 56%, transparent 56%) !important; color: #15171c !important; }
+.stk-fsn { float: right; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; color: #5c6270; letter-spacing: 0; }
+.stk-fsn input { width: 54px; font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid #d5d8de; border-radius: 6px; color: #15171c; }
 .stk-opt .box { display: block; background: #ffe98a; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 ${SKIN}`;
   function styleInto(r) {
@@ -217,5 +240,5 @@ ${SKIN}`;
     set(closed, false);
     return { open: () => set(false, true), close: () => set(true, true), get closed() { return closed; } };
   }
-  root.UIKit = { ICONS, icon, decorate, STICKY, STICKY_GROUPS, sticky, swatchesHtml, stickyBarHtml, INKS, inkOf, CSS, styleInto, KINDS, kind, FS, ALIGNS, STICKY_SIZES, sizeKey, FONT, FONT_HREF, panelToggle };
+  root.UIKit = { ICONS, icon, decorate, STICKY, STICKY_GROUPS, sticky, swatchesHtml, stickyBarHtml, INKS, inkOf, CSS, styleInto, KINDS, kind, FS, FS_MIN, FS_MAX, ALIGNS, VALIGNS, STICKY_SIZES, sizeKey, FONT, FONT_HREF, panelToggle };
 })(typeof window !== "undefined" ? window : globalThis);
