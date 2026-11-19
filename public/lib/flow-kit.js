@@ -35,8 +35,10 @@
     circle:     { label: "結合子",       w: 64,  h: 64,  color: "gray",   mm: ["((", "))"] },
     sticky:     { label: "付箋",         w: 168, h: 120, color: "yellow", mm: "notch-rect" },
     text:       { label: "テキスト",     w: 160, h: 40,  color: "white",  mm: "text" },
+    // 画像：貼り付け・ドラッグで置く（アプリだけ）。形のボタンには出さない（hidden）。Mermaid では文字だけの四角にする
+    image:      { label: "画像",         w: 240, h: 160, color: "white",  mm: ["[", "]"], hidden: true },
   };
-  const SHAPE_KEYS = Object.keys(SHAPES);
+  const SHAPE_KEYS = Object.keys(SHAPES).filter((k) => !SHAPES[k].hidden); // 形のボタンに出すもの
 
   // ---- 文字の幅を測る（ブラウザなら canvas、ないときは文字数で見積もる） ----
   let ctx = null;
@@ -392,6 +394,7 @@
     const q = (s) => '"' + String(s || "").replace(/&/g, "#amp;").replace(/"/g, "#quot;").replace(/</g, "#lt;").replace(/>/g, "#gt;").replace(/\n/g, "<br>") + '"';
     const nodeStr = (id) => {
       const n = nodes[id], sh = SHAPES[n.shape] || SHAPES.process, mid = ids.get(id);
+      if (n.shape === "image") return `${mid}[${q("画像" + (n.name ? "：" + n.name : ""))}]`;
       if (Array.isArray(sh.mm)) return `${mid}${sh.mm[0]}${q(n.text)}${sh.mm[1]}`;
       return `${mid}@{ shape: ${sh.mm}, label: ${q(n.text)} }`;
     };

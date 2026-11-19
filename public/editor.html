@@ -383,6 +383,7 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
 .nseg button { border: 0; background: none; border-radius: 7px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .nseg button:hover:not(:disabled) { background: rgba(255,255,255,.7); color: var(--ink); }
 .nseg button[aria-pressed="true"] { background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(16,18,27,.1), 0 0 0 1px rgba(16,18,27,.04); }
+.nseg button .ui-ic { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; }
 </style>
 </head>
 <body>
@@ -1032,6 +1033,9 @@ const NT = (id) => { const n = S.notes.get(id); if (!n) return null; const o = o
 const putNote = (id, data) => ({ coll: "notes", id, data });
 let noteEdit = null; // 文字を直している付箋 { id, orig }
 const noteFs = (n) => n.fs || 14; // 付箋の文字の大きさ（付箋の上のバーで変える）
+const noteAlign = (n) => (n.align === "center" || n.align === "right" ? n.align : "left"); // 付箋の文字の位置（付箋の上のバー・右の欄で変える。決めていなければ左）
+// 文字の位置を変える（左は決めていないのと同じ）
+const withAlign = (n, a) => { const d = { ...clone(n) }; if (a === "center" || a === "right") d.align = a; else delete d.align; return d; };
 function wrapNote(text, maxW, fs = 14) {
   const out = [];
   for (const para of String(text || "").split("\n")) { let line = ""; for (const ch of para) { if (line && em(line + ch, fs, 0.58) > maxW) { out.push(line); line = ch; } else line += ch; } out.push(line); }
@@ -1048,8 +1052,10 @@ function renderNotes() {
     if (!(noteEdit && noteEdit.id === id)) {
       const fs = noteFs(n), lh = Math.round(fs * 1.5), lines = wrapNote(n.text, w - 24, fs), max = Math.max(1, Math.floor((h - (n.by ? 40 : 18) - (fs - 14)) / lh));
       const shown = lines.length > max ? lines.slice(0, max).map((s, i) => (i === max - 1 ? s.slice(0, -1) + "…" : s)) : lines;
-      const t = el("text", { class: "ntx", x: 12, y: 0, fill: ink, style: `font-size:${fs}px` }, g);
-      shown.forEach((s, i) => { const ts = el("tspan", { x: 12, y: 12 + fs + i * lh }, t); ts.textContent = s || " "; });
+      // 文字の位置（n.align：center・right。決めていなければ左）
+      const al = noteAlign(n), tx = al === "center" ? w / 2 : al === "right" ? w - 12 : 12;
+      const t = el("text", { class: "ntx", x: tx, y: 0, fill: ink, style: `font-size:${fs}px`, "text-anchor": al === "center" ? "middle" : al === "right" ? "end" : "start" }, g);
+      shown.forEach((s, i) => { const ts = el("tspan", { x: tx, y: 12 + fs + i * lh }, t); ts.textContent = s || " "; });
     }
     if (n.by && typeof faceOf === "function") {
       const fg = el("g", { transform: `translate(10,${h - 28})` }, g);
@@ -1066,7 +1072,7 @@ function renderStk() {
   const box = $("stk"); if (!box) return;
   const id = sel?.type === "note" ? sel.id : null, n = id && NT(id);
   if (!n || !canWrite || (act && (act.type === "note" || act.type === "nresize"))) { box.hidden = true; box.innerHTML = ""; return; }
-  box.innerHTML = window.UIKit.stickyBarHtml({ color: n.color, editing: !!(noteEdit && noteEdit.id === id), menu: stkPal || null, ink: n.ink, fs: n.fs || 13.5, w: n.w, h: n.h, confirm: stkDel });
+  box.innerHTML = window.UIKit.stickyBarHtml({ color: n.color, editing: !!(noteEdit && noteEdit.id === id), menu: stkPal || null, ink: n.ink, fs: n.fs || 13.5, align: n.align, alignDef: "left", w: n.w, h: n.h, confirm: stkDel });
   box.hidden = false; placeStk();
 }
 function placeStk() {
@@ -1089,7 +1095,7 @@ function placeNoteEdit() {
   const ta = $("nted"); if (!noteEdit || !ta) return;
   const n = NT(noteEdit.id); if (!n) { noteEdit = null; ta.hidden = true; return; }
   const k = view.k;
-  Object.assign(ta.style, { left: n.x * k + view.x + "px", top: n.y * k + view.y + "px", width: n.w * k + "px", height: n.h * k + "px", fontSize: noteFs(n) * k + "px", lineHeight: 1.5, padding: `${10 * k}px ${12 * k}px`, background: (NOTE_C[n.color] || NOTE_C.yellow)[0], color: window.UIKit.inkOf(n.color, n.ink) });
+  Object.assign(ta.style, { left: n.x * k + view.x + "px", top: n.y * k + view.y + "px", width: n.w * k + "px", height: n.h * k + "px", fontSize: noteFs(n) * k + "px", lineHeight: 1.5, textAlign: noteAlign(n), padding: `${10 * k}px ${12 * k}px`, background: (NOTE_C[n.color] || NOTE_C.yellow)[0], color: window.UIKit.inkOf(n.color, n.ink) });
 }
 function commitNoteEdit() {
   const ta = $("nted"), e = noteEdit; if (!e) return;
@@ -1107,12 +1113,15 @@ function panelNote(id) {
     <p class="sub">文字は付箋の上で直接書きます（ダブルクリック・Enter）。色・文字の大きさ・付箋の大きさ・消すは、付箋の上のバーからもできます。</p>
     <section class="pn-sec"><h3>${I("textsize")}文字の大きさ</h3>
       <div class="nseg" role="group" aria-label="文字の大きさ">${U.FS.map(([v, t]) => `<button type="button" data-nfs="${v}" aria-pressed="${fs === v}"${canWrite ? "" : " disabled"}>${t}</button>`).join("")}</div></section>
+    <section class="pn-sec"><h3>${I("alignL")}文字の位置</h3>
+      <div class="nseg" role="group" aria-label="文字の位置">${U.ALIGNS.map(([v, t, ic]) => `<button type="button" data-nalign="${v}" aria-pressed="${noteAlign(n) === v}"${canWrite ? "" : " disabled"}>${I(ic)}${t}</button>`).join("")}</div></section>
     <section class="pn-sec"><h3>${I("resize")}付箋の大きさ<small>右下の □ をドラッグでも</small></h3>
       <div class="nseg" role="group" aria-label="付箋の大きさ">${U.STICKY_SIZES.map(([k, t, w, h]) => `<button type="button" data-nsize="${k}" aria-pressed="${sk === k}" title="${w}×${h}"${canWrite ? "" : " disabled"}>${t}</button>`).join("")}</div>
       <p class="sub" style="margin-top:6px">今：幅 ${Math.round(n.w)} × 高さ ${Math.round(n.h)}</p></section>
     <div class="pn-foot">${n.by && typeof nameOf === "function" ? `<span class="who">${typeof faceOf === "function" ? `<img alt="" src="${esc(faceOf(n.by))}">` : ""}書いた人：${esc(nameOf(n.by))}</span>` : ""}${canWrite ? `<button class="btn small danger" type="button" id="n-del">${I("trash")}消す</button>` : ""}</div>`;
   const pick = (attr, cb) => panel.querySelectorAll(`[${attr}]`).forEach((b) => (b.onclick = () => { if (canWrite) cb(b); }));
   pick("data-nfs", (b) => { const v = +b.dataset.nfs, d = { ...clone(n) }; if (v === 13.5) delete d.fs; else d.fs = v; apply([putNote(id, d)]); });
+  pick("data-nalign", (b) => apply([putNote(id, withAlign(n, b.dataset.nalign))]));
   pick("data-nsize", (b) => { const z = U.STICKY_SIZES.find(([k]) => k === b.dataset.nsize); if (!z) return; const [, , w, h] = z; apply([putNote(id, { ...clone(n), x: Math.round(n.x + (n.w - w) / 2), y: Math.round(n.y + (n.h - h) / 2), w, h })]); });
   const nd = $("n-del"); if (nd) nd.onclick = () => { stkDel = true; stkPal = false; renderStk(); }; // 消すかの確かめは付箋の上のバーで
 }
@@ -1120,15 +1129,16 @@ function panelNote(id) {
 $("stk").addEventListener("pointerdown", (ev) => ev.stopPropagation());
 $("stk").addEventListener("mousedown", (ev) => ev.preventDefault()); // 書いている途中にバーを押しても、文字の欄から外れないように
 $("stk").addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-stk], [data-stk-color], [data-stk-ink], [data-stk-fs], [data-stk-size]"); if (!b || sel?.type !== "note") return;
+  const b = ev.target.closest("[data-stk], [data-stk-color], [data-stk-ink], [data-stk-fs], [data-stk-align], [data-stk-size]"); if (!b || sel?.type !== "note") return;
   const id = sel.id, n = S.notes.get(id); if (!n) return;
+  if (b.dataset.stkAlign) { apply([putNote(id, withAlign(n, b.dataset.stkAlign))]); if (noteEdit) placeNoteEdit(); return renderStk(); } // 文字の位置
   if (b.dataset.stkColor) { stkPal = false; apply([putNote(id, { ...clone(n), color: b.dataset.stkColor })]); return renderStk(); }
   if (b.dataset.stkInk) { const d = { ...clone(n) }; if (b.dataset.stkInk === "auto") delete d.ink; else d.ink = b.dataset.stkInk; apply([putNote(id, d)]); if (noteEdit) placeNoteEdit(); return renderStk(); } // 文字の色
   // 文字の大きさ（中＝前からの 14px）・付箋の大きさ（中心はそのまま）
   if (b.dataset.stkFs) { const fs = +b.dataset.stkFs, d = { ...clone(n) }; if (fs === 13.5) delete d.fs; else d.fs = fs; apply([putNote(id, d)]); if (noteEdit) placeNoteEdit(); return renderStk(); }
   if (b.dataset.stkSize) { const z = window.UIKit.STICKY_SIZES.find(([k]) => k === b.dataset.stkSize); if (!z) return; const [, , w, h] = z; apply([putNote(id, { ...clone(n), x: Math.round(n.x + (n.w - w) / 2), y: Math.round(n.y + (n.h - h) / 2), w, h })]); if (noteEdit) placeNoteEdit(); return renderStk(); }
   const a = b.dataset.stk;
-  if (a === "palette" || a === "fs" || a === "size") { stkPal = stkPal === a ? false : a; stkDel = false; return renderStk(); }
+  if (a === "palette" || a === "fs" || a === "align" || a === "size") { stkPal = stkPal === a ? false : a; stkDel = false; return renderStk(); }
   if (a === "edit") return startNoteEdit(id);
   if (a === "done") return commitNoteEdit();
   if (a === "del") { stkDel = true; stkPal = false; return renderStk(); }
@@ -1428,6 +1438,26 @@ $("add-note").onclick = () => {
   apply([putNote(id, { x: Math.round(cx - 100), y: Math.round(cy - 75), w: 200, h: 150, text: "", color: "yellow", ...(me && me.id ? { by: me.id } : {}) })]);
   select({ type: "note", id }); setTimeout(() => startNoteEdit(id), 30);
 };
+// 貼り付け：ほかのアプリでコピーした文字を ⌘V → その文字で付箋を1枚作る（置く場所はマウスの位置。図の外なら画面のまん中）
+let ptrWorld = null;
+svg.addEventListener("pointermove", (ev) => { ptrWorld = toWorld(ev); });
+svg.addEventListener("pointerleave", () => { ptrWorld = null; });
+document.addEventListener("paste", (ev) => {
+  if (window.__view && window.__view !== APP_VIEW) return;
+  const ae = document.activeElement; if (ae && (/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) || ae.isContentEditable)) return; // 文字を打っている欄は、ふつうの貼り付け
+  if (!canWrite || !ev.clipboardData) return;
+  const txt = (ev.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  if (!txt.trim()) { if ([...(ev.clipboardData.items || [])].some((i) => i.kind === "file" && /^image\//.test(i.type))) setStatus("err", "画像は、自由ボードなどフロー系の図に置けます"); return; }
+  ev.preventDefault();
+  const t = txt.slice(0, 2000), fs = 14, lh = Math.round(fs * 1.5);
+  const longest = Math.max(...t.split("\n").map((l) => em(l, fs, 0.58)));
+  const w = Math.max(200, Math.min(360, Math.round(longest + 28))), lines = wrapNote(t, w - 24, fs).length, by = me && me.id ? { by: me.id } : {};
+  const h = Math.max(150, lines * lh + (by.by ? 40 : 18) + 6);
+  const [cx, cy] = ptrWorld || viewCenter(), id = uid("n_");
+  apply([putNote(id, { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h, text: t, color: "yellow", ...by })]);
+  select({ type: "note", id });
+  setStatus("idle", "貼った文字で付箋を作りました");
+});
 $("add-group").onclick = () => {
   if (!canWrite) return;
   const id = uid("g_"), [px, py] = freeSpot(480, 300, true);

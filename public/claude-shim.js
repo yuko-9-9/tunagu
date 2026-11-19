@@ -1,6 +1,7 @@
 // ER図の画面は claude.ai の中でも動く作りで、保存・人・カーソルに window.claude.use("db" / "user" / "room") を使う。
 // このファイルは、その代わりに Cloudflare の /api/b/<図のid>/ws（Durable Object）と /api/me・/api/people を使う小さな部品。
 // 画面側が使う形（collection().onSnapshot、doc().set／delete、user.me／profiles／can、room.presence／peers／onPeers）だけ用意する。
+// アプリだけのもの：use("history")（変更の履歴）、use("images")（図に貼る画像の保存と URL）。公開範囲が変わって見られなくなったら一覧に戻る。
 (() => {
   const mm = location.pathname.match(/^\/b\/([A-Za-z0-9_-]+)/);
   if (!mm) return; // 図の URL でなければ何もしない（画面に「保存先につながりません」と出る）
@@ -73,14 +74,19 @@
         presOff = true; // 今日の上限に達したので、カーソルを送るのをやめる（日本時間の朝9時に戻る）
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       // 返事を待っていた保存は「一時的に保存できない」として返す（画面側がやり直す）
       for (const [, p] of pending) p.reject({ code: "unavailable" });
       pending.clear(); others.clear(); rebuildPeers();
-      setTimeout(connect, retryMs);
-      retryMs = Math.min(retryMs * 2, 10000);
+      if (ev && ev.code === 4003) return gone(); // 公開範囲が変わって、この図を見られなくなった
+      // つなぎ直す前に、まだこの図を見られるか確かめる（見られなければ一覧へ。通信が切れているだけなら、間をあけてつなぎ直す）
+      const wait = retryMs; retryMs = Math.min(retryMs * 2, 10000);
+      setTimeout(() => fetch(withAs("/api/boards/" + BOARD + "/share")).then((r) => (r.status === 404 ? gone() : connect())).catch(() => connect()), wait);
     };
   }
+
+  // 見られなくなった図：一覧に戻る（一覧の画面で知らせを出す）
+  function gone() { location.replace(withAs("/?gone=1")); }
 
   function send(msg) {
     return new Promise((resolve, reject) => {
@@ -156,7 +162,17 @@
     remove: (id) => fetch(withAs("/api/b/" + BOARD + "/history/" + encodeURIComponent(id)), { method: "DELETE" }).then(hjson),
   };
 
-  window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? user : name === "room" ? room : name === "history" ? history : null) };
+  // ---- 図に貼る画像（/api/b/<id>/img。フローチャート系の画面が使う） ----
+  const images = {
+    url: (id) => withAs("/api/b/" + BOARD + "/img/" + encodeURIComponent(id)),
+    upload: async (blob) => {
+      const r = await fetch(withAs("/api/b/" + BOARD + "/img"), { method: "POST", headers: { "content-type": blob.type }, body: blob });
+      if (!r.ok) throw new Error((await r.text()) || r.status);
+      return (await r.json()).id;
+    },
+  };
+
+  window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? user : name === "room" ? room : name === "history" ? history : name === "images" ? images : null) };
   getMe().then((r) => { if (r) { myId = r.id; rebuildPeers(); } });
   connect();
 })();

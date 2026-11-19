@@ -2,12 +2,17 @@
 //   /                       図の一覧（public/index.html）
 //   /b/<id>                 図の画面（ER図は public/editor.html、カンバンは public/kanban.html、
 //                           フローチャート・付箋ボード・画面遷移図は public/flow.html。種類は window.__flowKind で渡す）
-//   /api/boards             図の一覧を返す（GET）／図を作る（POST { name, type }。type は TYPES のどれか）
-//   図を作った人は、その図を「自分だけ」（非公開）にできる。非公開の図は、作った人以外には一覧にも出ず、開けない（404）
-//   /api/boards/<id>        名前・種類・公開を変える（PATCH { name, type, private }。private は作った人だけ。type は自由ボード・フローチャート・付箋ボード・画面遷移図のあいだだけ）／図を消す（DELETE）
+//   /api/boards             図の一覧を返す（GET）／図を作る（POST { name, type, scope, share, emails }。type は TYPES のどれか）
+//   公開範囲（scope）：みんな（all）／選んだ人だけ（some）／自分だけ（me）。変えられるのは図を作った人だけ。
+//     見られない人には、一覧にも出ず、開けない（404）。中身・同時に直す接続・書き出し・履歴・画像も同じ決まりで止める
+//   /api/boards/<id>        名前・種類・公開範囲を変える（PATCH { name, type, scope, share, emails }。前からの private: true/false も使える）／図を消す（DELETE）
+//   /api/boards/<id>/share  公開範囲と、見られる人の一覧（GET）
+//   /api/directory          一度ログインしたことのある人の一覧（「選んだ人だけ」で人を選ぶため）
 //   /api/b/<id>/ws          図の画面とつなぎっぱなしにする通り道（WebSocket）。変更をみんなに配る
-//   /api/b/<id>/export      図の中身を JSON で書き出す
+//   /api/b/<id>/export      図の中身を JSON で書き出す（図に置いている画像も入れる）
 //   /api/b/<id>/import      図の中身を JSON で入れ直す（今ある中身は置きかわる。その前の中身は履歴に自動で残す）
+//   /api/b/<id>/img         図に貼る画像を保存する（POST。中身は画像そのもの）→ { id }
+//   /api/b/<id>/img/<画像>  画像を返す（GET）
 //   /api/b/<id>/history     変更の履歴：一覧（GET）／版を残す（POST { label, auto, h, data }）
 //   /api/b/<id>/history/<版> その版の中身（GET）／消す（DELETE）
 //   /api/me                 自分のアカウント（GET）／名前とアイコンを変える（PUT { name, icon }）
@@ -70,6 +75,38 @@ function loginHelp(request, env) {
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const text = (body, status = 200) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
+// ---- 公開範囲 ----
+//   boards.private の値：0＝みんな、1＝自分だけ、2＝選んだ人だけ（選んだ人は shares 表）
+const SCOPES = { all: 0, me: 1, some: 2 };
+const SCOPE_OF = (v) => (v === 1 ? "me" : v === 2 ? "some" : "all");
+const PERSON_RE = /^u_[0-9a-f]{20}$/;
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
+const SHARE_MAX = 100;
+// 画面から届いた { scope, share, emails }（または前からの { private }）を、保存する形 { scope, entries: [[人の id, メール]] } にする
+async function scopeFrom(body) {
+  if (!body || typeof body !== "object") return null;
+  let scope = typeof body.scope === "string" && SCOPES[body.scope] !== undefined ? body.scope : null;
+  if (!scope && body.private !== undefined) scope = body.private ? "me" : "all";
+  if (!scope) return null;
+  const entries = new Map();
+  if (scope === "some") {
+    for (const id of Array.isArray(body.share) ? body.share : []) if (typeof id === "string" && PERSON_RE.test(id)) entries.set(id, "");
+    for (const e0 of Array.isArray(body.emails) ? body.emails : []) {
+      const e = String(e0 || "").trim().toLowerCase();
+      if (!EMAIL_RE.test(e) || e.length > 200) continue;
+      const id = await userIdOf(e); if (!entries.has(id)) entries.set(id, e);
+    }
+  }
+  if (entries.size > SHARE_MAX) return { error: `選べるのは ${SHARE_MAX} 人までです` };
+  return { scope, entries: [...entries] };
+}
+// 画像（図に貼るもの）。SVG は中で動く物を入れられるので受け付けない
+const IMG_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const IMG_MAX = 5 * 1024 * 1024; // 1枚 5MB まで（画面で縮めてから送る。保存先の1行の上限は 8MB）
+const IMG_ID_RE = /^i[0-9a-f]{16}$/;
+function b64(buf) { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -92,9 +129,10 @@ export default {
       return text("使えない操作です", 405);
     }
     if (p === "/api/people") {
-      const ids = (url.searchParams.get("ids") || "").split(",").filter((x) => /^u_[0-9a-f]{20}$/.test(x)).slice(0, 200);
+      const ids = (url.searchParams.get("ids") || "").split(",").filter((x) => PERSON_RE.test(x)).slice(0, 200);
       return Response.json(await registry.people(ids));
     }
+    if (p === "/api/directory") return Response.json(await registry.directory());
 
     if (p === "/api/boards") {
       if (request.method === "GET") return Response.json(await registry.list(me.id));
@@ -102,29 +140,43 @@ export default {
         const body = await request.json().catch(() => ({}));
         const name = String(body.name || "").trim().slice(0, 200) || "名前のない図";
         const type = TYPES.includes(body.type) ? body.type : "er";
-        return Response.json(await registry.create(name, type, me.id, !!body.private));
+        const sc = (await scopeFrom(body)) || { scope: "all", entries: [] };
+        if (sc.error) return text(sc.error, 400);
+        return Response.json(await registry.create(name, type, me.id, sc.scope, sc.entries));
       }
       return text("使えない操作です", 405);
     }
 
-    let m = p.match(/^\/api\/boards\/([^/]+)$/);
+    let m = p.match(/^\/api\/boards\/([^/]+)\/share$/);
+    if (m) {
+      if (!ID_RE.test(m[1]) || !(await registry.canSee(m[1], me.id))) return text("図が見つかりません", 404);
+      return Response.json(await registry.shareInfo(m[1], me.id));
+    }
+
+    m = p.match(/^\/api\/boards\/([^/]+)$/);
     if (m) {
       const id = m[1];
       if (!ID_RE.test(id) || !(await registry.canSee(id, me.id))) return text("図が見つかりません", 404);
       if (request.method === "PATCH") {
         const body = await request.json().catch(() => ({}));
         const name = String(body.name || "").trim().slice(0, 200);
+        const sc = await scopeFrom(body);
+        if (sc && sc.error) return text(sc.error, 400);
+        if (sc) { // 公開範囲：作った人だけ。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人を作った人にする
+          const owner = await registry.ownerOf(id);
+          if (owner && owner !== me.id) return text("この図を作った人だけが変えられます", 403);
+        }
         if (name) await registry.rename(id, name);
         if (body.type !== undefined) {
           const was = await registry.typeOf(id);
           if (!FLOW_FAMILY.includes(was) || !FLOW_FAMILY.includes(body.type)) return text("この種類には変えられません", 400);
           await registry.setType(id, body.type);
         }
-        if (body.private !== undefined) { // 自分だけ（非公開）⇔ みんな：作った人だけ。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人を作った人にする
-          const owner = await registry.ownerOf(id);
-          if (owner && owner !== me.id) return text("この図を作った人だけが変えられます", 403);
-          if (!owner) await registry.setOwner(id, me.id);
-          await registry.setPrivate(id, !!body.private);
+        if (sc) {
+          if (!(await registry.ownerOf(id))) await registry.setOwner(id, me.id);
+          const allowed = await registry.setScope(id, sc.scope, sc.entries);
+          // 見られなくなった人が図を開いていたら、つなぎを切る（画面は一覧に戻る）
+          if (allowed) await env.BOARD.getByName(id).kick(allowed);
         }
         return Response.json({ ok: true });
       }
@@ -157,6 +209,21 @@ export default {
       return env.BOARD.getByName(m[1]).fetch(new Request(request, { headers: h }));
     }
 
+    // 画像：保存（POST /img）と、返す（GET /img/<画像の id>）。どちらも図を見られる人だけ
+    m = p.match(/^\/api\/b\/([^/]+)\/img(?:\/([^/]+))?$/);
+    if (m) {
+      const [, id, iid] = m;
+      if (!ID_RE.test(id) || !(await registry.canSee(id, me.id))) return text("図が見つかりません", 404);
+      if (iid ? request.method !== "GET" || !IMG_ID_RE.test(iid) : request.method !== "POST") return text("使えない操作です", 405);
+      if (!iid) {
+        const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        if (!IMG_TYPES.includes(type)) return text("PNG・JPEG・WebP・GIF の画像を送ってください", 415);
+        if (Number(request.headers.get("content-length") || 0) > IMG_MAX) return text("画像が大きすぎます（5MB まで）", 413);
+      }
+      const h = new Headers(request.headers); h.set("x-er-user", me.id);
+      return env.BOARD.getByName(id).fetch(new Request(request, { headers: h }));
+    }
+
     m = p.match(/^\/b\/([^/]+)\/?$/);
     if (m) {
       if (!ID_RE.test(m[1]) || !(await registry.canSee(m[1], me.id))) return text("図が見つかりません。図の一覧（/）から開いてください", 404);
@@ -168,7 +235,7 @@ export default {
       // 左上の「一覧」「ほかの図」（public/lib/nav.js。アプリだけ）。フローチャートの画面は自由ボード・付箋ボード・画面遷移図でも使うので、どの種類かも教える
       return new HTMLRewriter().on("head", { element(e) {
         if (page === "/flow") e.prepend(`<script>window.__flowKind = ${JSON.stringify(type)};</script>`, { html: true });
-        e.append(`<script src="/lib/nav.js" defer></script>`, { html: true });
+        e.append(`<script src="/lib/share.js" defer></script><script src="/lib/nav.js" defer></script>`, { html: true }); // share.js：公開範囲を選ぶ部品（nav.js の ⋯ から使う）
       } }).transform(res);
     }
 
@@ -189,6 +256,8 @@ export class Boards extends DurableObject {
     if (!cols.includes("owner")) this.sql.exec("ALTER TABLE boards ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
     if (!cols.includes("private")) this.sql.exec("ALTER TABLE boards ADD COLUMN private INTEGER NOT NULL DEFAULT 0");
     this.sql.exec("CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '', idp_name TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)");
+    // 「選んだ人だけ」の図を見られる人（作った人は入れない。作った人はいつも見られる）。email は、まだログインしたことのない人をメールで足したときだけ入る
+    this.sql.exec("CREATE TABLE IF NOT EXISTS shares (board TEXT NOT NULL, person TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', PRIMARY KEY (board, person))");
   }
   personRow(id) { const r = this.sql.exec("SELECT id, email, name, icon, idp_name FROM people WHERE id = ?", id).toArray()[0]; return r ? { id: r.id, email: r.email, name: r.name || r.idp_name || "", icon: r.icon || "", needsSetup: !r.name } : null; }
   touchPerson(me) {
@@ -197,24 +266,51 @@ export class Boards extends DurableObject {
   }
   setProfile(id, name, icon) { this.sql.exec("UPDATE people SET name = ?, icon = ?, updated_at = ? WHERE id = ?", name, icon, new Date().toISOString(), id); return this.personRow(id); }
   people(ids) { const out = {}; for (const id of ids) { const r = this.personRow(id); if (r) { delete r.needsSetup; out[id] = r; } } return out; }
-  // 一覧：みんなの図と、自分が作った非公開の図。mine は公開範囲を変えられるか（自分が作った図か、作った人が記録されていない図）。claim は作った人が記録されていない図（変えると自分が作った人になる）
-  list(me) { return this.sql.exec("SELECT id, name, type, owner, private, created_at AS createdAt, updated_at AS updatedAt FROM boards WHERE private = 0 OR owner = ? ORDER BY created_at DESC", me).toArray().map((r) => ({ id: r.id, name: r.name, type: r.type, createdAt: r.createdAt, updatedAt: r.updatedAt, private: !!r.private, mine: !r.owner || r.owner === me, claim: !r.owner })); }
+  // 一度ログインしたことのある人の一覧（「選んだ人だけ」で人を選ぶため）
+  directory() { return this.sql.exec("SELECT id, email, name, icon, idp_name FROM people ORDER BY CASE WHEN name = '' THEN 1 ELSE 0 END, name, email").toArray().map((r) => ({ id: r.id, email: r.email, name: r.name || r.idp_name || "", icon: r.icon || "" })); }
+  // 見られる図だけ：みんなの図・自分が作った図・自分が選ばれている図
+  static SEE = "(b.private = 0 OR b.owner = ? OR (b.private = 2 AND EXISTS (SELECT 1 FROM shares s WHERE s.board = b.id AND s.person = ?)))";
+  // 一覧。mine は公開範囲を変えられるか（自分が作った図か、作った人が記録されていない図）。claim は作った人が記録されていない図（変えると自分が作った人になる）
+  //   scope は公開範囲、shareN は「選んだ人だけ」で選ばれている人の数（作った人は入れない）。private は前からの形（みんな以外なら true）
+  list(me) {
+    return this.sql.exec(`SELECT b.id, b.name, b.type, b.owner, b.private, b.created_at AS createdAt, b.updated_at AS updatedAt, (SELECT COUNT(*) FROM shares s WHERE s.board = b.id) AS shareN FROM boards b WHERE ${Boards.SEE} ORDER BY b.created_at DESC`, me, me).toArray()
+      .map((r) => ({ id: r.id, name: r.name, type: r.type, createdAt: r.createdAt, updatedAt: r.updatedAt, private: r.private !== 0, scope: SCOPE_OF(r.private), shareN: r.private === 2 ? r.shareN : 0, mine: !r.owner || r.owner === me, claim: !r.owner }));
+  }
   has(id) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ?", id).toArray().length > 0; }
-  canSee(id, me) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ? AND (private = 0 OR owner = ?)", id, me).toArray().length > 0; }
+  canSee(id, me) { return this.sql.exec(`SELECT 1 FROM boards b WHERE b.id = ? AND ${Boards.SEE}`, id, me, me).toArray().length > 0; }
   ownerOf(id) { const r = this.sql.exec("SELECT owner FROM boards WHERE id = ?", id).toArray()[0]; return r ? r.owner : null; }
   setOwner(id, owner) { this.sql.exec("UPDATE boards SET owner = ? WHERE id = ? AND owner = ''", owner, id); }
-  setPrivate(id, on) { this.sql.exec("UPDATE boards SET private = ?, updated_at = ? WHERE id = ?", on ? 1 : 0, new Date().toISOString(), id); }
+  // 公開範囲を変える。戻り値は、このあと図を開いていてよい人（みんななら null）
+  setScope(id, scope, entries = []) {
+    const owner = this.ownerOf(id) || "";
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE boards SET private = ?, updated_at = ? WHERE id = ?", SCOPES[scope] || 0, new Date().toISOString(), id);
+      this.sql.exec("DELETE FROM shares WHERE board = ?", id);
+      if (scope === "some") for (const [person, email] of entries) if (person !== owner) this.sql.exec("INSERT OR IGNORE INTO shares (board, person, email) VALUES (?, ?, ?)", id, person, email || "");
+    });
+    if (scope === "all") return null;
+    return [owner, ...(scope === "some" ? this.sql.exec("SELECT person FROM shares WHERE board = ?", id).toArray().map((r) => r.person) : [])].filter(Boolean);
+  }
+  // 公開範囲と、見られる人（名前・アイコン・メール。まだログインしたことのない人は、足したときのメール）
+  shareInfo(id, me) {
+    const b = this.sql.exec("SELECT owner, private FROM boards WHERE id = ?", id).toArray()[0]; if (!b) return null;
+    const person = (pid, email) => { const r = this.personRow(pid); return r ? { id: pid, name: r.name, icon: r.icon, email: r.email, joined: true } : { id: pid, name: "", icon: "", email: email || "", joined: false }; };
+    const people = this.sql.exec("SELECT person, email FROM shares WHERE board = ?", id).toArray().map((r) => person(r.person, r.email));
+    return { scope: SCOPE_OF(b.private), owner: b.owner ? person(b.owner, "") : null, people: b.private === 2 ? people : [], mine: !b.owner || b.owner === me };
+  }
   typeOf(id) { const r = this.sql.exec("SELECT type FROM boards WHERE id = ?", id).toArray()[0]; return r ? r.type : null; }
-  create(name, type = "er", owner = "", priv = false) {
+  create(name, type = "er", owner = "", scope = "all", entries = []) {
     const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-    const now = new Date().toISOString();
-    this.sql.exec("INSERT INTO boards (id, name, type, owner, private, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, name, type, owner || "", priv && owner ? 1 : 0, now, now);
-    return { id, name, type, createdAt: now, updatedAt: now, private: !!(priv && owner), mine: !!owner };
+    const now = new Date().toISOString(), sc = owner ? scope : "all"; // 作った人が分からないときは、みんなにしかできない
+    this.sql.exec("INSERT INTO boards (id, name, type, owner, private, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, name, type, owner || "", SCOPES[sc] || 0, now, now);
+    if (sc === "some") for (const [person, email] of entries) if (person !== owner) this.sql.exec("INSERT OR IGNORE INTO shares (board, person, email) VALUES (?, ?, ?)", id, person, email || "");
+    const shareN = sc === "some" ? this.sql.exec("SELECT COUNT(*) AS n FROM shares WHERE board = ?", id).toArray()[0].n : 0;
+    return { id, name, type, createdAt: now, updatedAt: now, private: sc !== "all", scope: sc, shareN, mine: !!owner };
   }
   rename(id, name) { this.sql.exec("UPDATE boards SET name = ?, updated_at = ? WHERE id = ?", name, new Date().toISOString(), id); }
   setType(id, type) { this.sql.exec("UPDATE boards SET type = ?, updated_at = ? WHERE id = ?", type, new Date().toISOString(), id); }
   touch(id) { this.sql.exec("UPDATE boards SET updated_at = ? WHERE id = ?", new Date().toISOString(), id); }
-  remove(id) { this.sql.exec("DELETE FROM boards WHERE id = ?", id); }
+  remove(id) { this.sql.exec("DELETE FROM boards WHERE id = ?", id); this.sql.exec("DELETE FROM shares WHERE board = ?", id); }
 }
 
 // 1つの図の中身（1件 = 1行。coll は入れ物の種類、id は表や線の id、data は中身の JSON）
@@ -225,7 +321,53 @@ export class Board extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS docs (coll TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (coll, id))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS counts (day TEXT PRIMARY KEY, n INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS hist (id TEXT PRIMARY KEY, at TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, auto INTEGER NOT NULL DEFAULT 0, h TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)");
+    // 図に貼った画像（図形の img にこの id が入る）。図形を消しても、履歴から戻せるように画像は残す（図を消すと全部消える）
+    this.sql.exec("CREATE TABLE IF NOT EXISTS imgs (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, size INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '', at TEXT NOT NULL)");
     this.pres = { day: "", n: 0, saved: 0 };
+  }
+
+  // 公開範囲が変わったとき：もう見られない人のつなぎを切る（4003。画面は一覧に戻る）
+  kick(allowed) {
+    const ok = new Set(allowed || []);
+    for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (!a || !ok.has(a.by)) { try { ws.close(4003, "forbidden"); } catch (_) {} } }
+  }
+
+  // ---- 画像 ----
+  async image(request, url) {
+    const iid = (url.pathname.match(/\/img\/([^/]+)$/) || [])[1];
+    if (iid) {
+      const r = this.sql.exec("SELECT mime, data FROM imgs WHERE id = ?", iid).toArray()[0];
+      if (!r) return text("画像が見つかりません", 404);
+      return new Response(r.data, { headers: { "content-type": r.mime, "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+    }
+    const mime = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!IMG_TYPES.includes(mime)) return text("PNG・JPEG・WebP・GIF の画像を送ってください", 415);
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength) return text("画像が空です", 400);
+    if (buf.byteLength > IMG_MAX) return text("画像が大きすぎます（5MB まで）", 413);
+    const id = "i" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    this.sql.exec("INSERT INTO imgs (id, mime, data, size, by, at) VALUES (?, ?, ?, ?, ?, ?)", id, mime, buf, buf.byteLength, request.headers.get("x-er-user") || "", new Date().toISOString());
+    return Response.json({ id, size: buf.byteLength });
+  }
+  // 書き出し用：今の図形が使っている画像（JSON に入れるので base64）
+  imagesInUse() {
+    const ids = new Set();
+    for (const r of this.sql.exec("SELECT data FROM docs WHERE coll = 'nodes'").toArray()) { try { const d = JSON.parse(r.data); if (d && typeof d.img === "string" && IMG_ID_RE.test(d.img)) ids.add(d.img); } catch (_) {} }
+    const out = {};
+    for (const id of ids) { const r = this.sql.exec("SELECT mime, data FROM imgs WHERE id = ?", id).toArray()[0]; if (r) out[id] = { mime: r.mime, data: b64(r.data) }; }
+    return out;
+  }
+  // 取り込み：JSON に入っていた画像を保存する（同じ id がもうあれば、そのまま）
+  putImages(images, by) {
+    let n = 0;
+    for (const [id, v] of Object.entries(images || {})) {
+      if (!IMG_ID_RE.test(id) || !v || !IMG_TYPES.includes(v.mime) || typeof v.data !== "string") continue;
+      let u; try { u = unb64(v.data); } catch (_) { continue; }
+      if (!u.byteLength || u.byteLength > IMG_MAX) continue;
+      this.sql.exec("INSERT OR IGNORE INTO imgs (id, mime, data, size, by, at) VALUES (?, ?, ?, ?, ?, ?)", id, v.mime, u.buffer, u.byteLength, by || "", new Date().toISOString());
+      n++;
+    }
+    return n;
   }
 
   // カーソルの受け取りを数える（1日の上限を超えたら止める）。書き込みを減らすため、200通ごとに保存する
@@ -303,9 +445,11 @@ export class Board extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     if (/\/history(\/[^/]+)?$/.test(url.pathname)) return this.history(request, url);
+    if (/\/img(\/[^/]+)?$/.test(url.pathname)) return this.image(request, url);
     if (url.pathname.endsWith("/export")) {
       const out = Object.fromEntries(COLLS.map((c) => [c, {}]));
       for (const d of this.allDocs()) out[d.coll][d.id] = d.data;
+      const images = this.imagesInUse(); if (Object.keys(images).length) out.images = images; // 図に貼った画像（複製・バックアップから戻すときに使う）
       return new Response(JSON.stringify(out, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="er-board.json"' } });
     }
     if (url.pathname.endsWith("/import")) {
@@ -317,6 +461,7 @@ export class Board extends DurableObject {
       const before = this.contentNow();
       if (Object.entries(before).some(([c, m]) => c !== "meta" && Object.keys(m).length)) this.histAdd({ label: "入れ替え前（自動）", auto: true, h: await hashOf(before), data: before }, request.headers.get("x-er-user") || "");
       let n = 0;
+      if (body.images && typeof body.images === "object") this.putImages(body.images, request.headers.get("x-er-user") || ""); // 画像は消さずに足すだけ（履歴から戻すときにも使う）
       this.ctx.storage.transactionSync(() => {
         this.sql.exec("DELETE FROM docs");
         for (const c of COLLS) {

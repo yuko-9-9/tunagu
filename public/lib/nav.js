@@ -87,6 +87,7 @@
   function start() {
     const UI = window.UIKit; if (!UI) return;
     const IC = (n) => UI.icon(n), K = UI.KINDS;
+    const SK = window.ShareKit || { label: (b) => (b && b.private ? { scope: "me", text: "自分だけ", ic: "lock" } : { scope: "all", text: "みんな", ic: "users" }), html: () => "", mount: () => ({ problem: () => "公開範囲の部品を読めませんでした。ページを読み直してください", showProblem() {}, value: () => ({}) }), done: () => "" };
     const kindOf = (t) => (K[t] ? t : "er");
     const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
 
@@ -113,7 +114,7 @@
       const keep = centered && row.querySelector(".vt-tabs") ? row.querySelector(".vt-tabs").scrollLeft : null;
       const tab = (b) => {
         const on = b.id === here, k = K[kindOf(b.type)], name = nameOf(b);
-        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span><span class="nm">${esc(name)}</span>${b.private ? `<span class="lk" title="公開範囲：自分だけ">${IC("lock")}</span>` : ""}</a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
+        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span><span class="nm">${esc(name)}</span>${b.private ? `<span class="lk" title="公開範囲：${esc(SK.label(b).text)}">${IC(SK.label(b).ic)}</span>` : ""}</a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
       };
       const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map(tab).join("");
       row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
@@ -124,7 +125,7 @@
     }
     function setList(arr) {
       const next = (arr || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
-      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.mine, b.claim]));
+      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.scope, b.shareN, b.mine, b.claim]));
       if (s === sig && list) return; sig = s; list = next; render();
     }
     async function load() {
@@ -154,7 +155,7 @@
       menuBtn = btn; btn.setAttribute("aria-expanded", "true");
       menu.innerHTML = `<button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
         <button type="button" role="menuitem" data-op="dup">${IC("copy")}複製する</button>
-        ${b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(b.private ? "lock" : "users")}<span>公開範囲を変える<small>今：${b.private ? "自分だけ" : "みんな"}</small></span></button>` : ""}
+        ${b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(SK.label(b).ic)}<span>公開範囲を変える<small>今：${esc(SK.label(b).text)}</small></span></button>` : ""}
         <hr>
         <a role="menuitem" href="${esc(withAs("/api/b/" + here + "/export"))}" download data-op="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></a>
         <hr>
@@ -226,7 +227,7 @@
           const content = await api(`/api/b/${here}/export`); const type = content.type || b.type; delete content.type;
           if (!withCm) for (const c of ["comments", "reactions", "votes"]) delete content[c];
           content.meta = { ...(content.meta || {}), page: { ...((content.meta || {}).page || {}), title: name } };
-          const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, private: !!b.private }) }); // 自分だけの図の複製は、自分だけのまま
+          const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, ...(await scopeForCopy(b)) }) }); // 複製は、もとの図と同じ公開範囲
           await api(`/api/b/${nb.id}/import`, { method: "POST", body: JSON.stringify(content) });
           closeModal(); toast("複製しました。上のタブに足しました", "copy"); load();
         } catch (e) { fail("複製できませんでした", e); }
@@ -234,20 +235,28 @@
       $m("#tg-ok").onclick = go; $m("#tg-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) go(); });
       setTimeout(() => { $m("#tg-name").focus(); $m("#tg-name").select(); }, 20);
     }
-    // 公開範囲（みんな／自分だけ）。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人が作った人になる
-    function openScope() {
+    // 公開範囲（みんな／選んだ人だけ／自分だけ。public/lib/share.js）。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人が作った人になる
+    const myId = () => (window.erProfile && window.erProfile.me() ? window.erProfile.me().id : null);
+    async function openScope() {
       const b = cur(); if (!b) return;
-      const opt = (v, ic, t, d) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${(b.private ? "me" : "all") === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`;
+      let info = { scope: SK.label(b).scope, people: [] };
+      try { info = await api(`/api/boards/${here}/share`); } catch (_) {}
       openModal("公開範囲", "lock", `<p class="lead">「${esc(nameOf(b))}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
         ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
-        <div class="scope" role="radiogroup" aria-label="公開範囲">${opt("all", "users", "みんな", "この一覧を開ける人全員が見られます")}${opt("me", "lock", "自分だけ", "ほかの人の一覧には出ず、開けません")}</div>${bar("check", "変える")}`);
+        <div id="tg-scope">${SK.html(info.scope)}</div>${bar("check", "変える")}`);
+      const ctl = SK.mount($m("#tg-scope"), { scope: info.scope, people: info.people, meId: myId(), api });
       $m("#tg-ok").onclick = async () => {
-        const on = (modal.querySelector('[data-scope][aria-checked="true"]') || {}).dataset.scope === "me";
-        if (on === !!b.private) return closeModal();
-        $m("#tg-ok").disabled = true;
-        try { await api(`/api/boards/${here}`, { method: "PATCH", body: JSON.stringify({ private: on }) }); closeModal(); toast(on ? "自分だけに見せるようにしました" : "みんなに見せるようにしました", on ? "lock" : "users"); load(); }
+        const pr = ctl.problem(); if (pr) { ctl.showProblem(pr); return; }
+        const v = ctl.value(); $m("#tg-ok").disabled = true;
+        try { await api(`/api/boards/${here}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(SK.done(v), SK.label(v).ic); load(); }
         catch (e) { fail("変えられませんでした", e); }
       };
+    }
+    // 複製するとき：もとの図の公開範囲をそのまま写す（「選んだ人だけ」なら同じ人。もとの図を作った人も入れる）
+    async function scopeForCopy(b) {
+      const sc = SK.label(b).scope; if (sc !== "some") return { scope: sc };
+      const info = await api(`/api/boards/${b.id}/share`), me = myId(), ps = [...info.people, ...(info.owner ? [info.owner] : [])].filter((p) => p.id !== me);
+      return { scope: "some", share: ps.filter((p) => p.joined).map((p) => p.id), emails: ps.filter((p) => !p.joined && p.email).map((p) => p.email) };
     }
     // この図を消す → 一覧へ
     function openDelete() {

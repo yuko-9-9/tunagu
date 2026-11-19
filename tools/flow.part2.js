@@ -257,6 +257,7 @@ const ted = $("ted");
 function startEdit(kind, id) {
   if (!canWrite) return;
   const src = kind === "n" ? S.nodes.get(id) : kind === "l" ? S.links.get(id) : S.frames.get(id); if (!src) return;
+  if (kind === "n" && src.shape === "image") return; // 画像には文字を書かない
   editing = { kind, id, orig: kind === "n" ? src.text || "" : kind === "l" ? src.label || "" : src.label || "" };
   ted.value = editing.orig; ted.hidden = false;
   requestRender(); placeEditor();
@@ -268,7 +269,7 @@ function placeEditor() {
   let x, y, w, h, fs = 13.5, align = "center", wt = 500;
   if (editing.kind === "n") {
     const n = curNode(editing.id); if (!n) return cancelEdit();
-    fs = n.fs || 13.5; wt = n.bold || n.shape === "terminal" ? 700 : 500;
+    fs = n.fs || 13.5; wt = n.bold || n.shape === "terminal" ? 700 : 500; align = n.align === "left" || n.align === "right" ? n.align : "center";
     const ib = boxOf(n, !!(n.icon && ICONS[n.icon]) && !["decision", "circle"].includes(n.shape));
     x = n.x + ib.x; y = n.y + ib.y; w = ib.w; h = ib.h;
   } else if (editing.kind === "l") {
@@ -399,12 +400,7 @@ svg.addEventListener("pointermove", (ev) => {
     requestRender(); return;
   }
   if (drag.kind === "resize") {
-    const o = drag.orig, c = drag.corner; let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
-    const px = ev.altKey ? wx : snap(wx), py = ev.altKey ? wy : snap(wy);
-    if (c.includes("w")) x0 = Math.min(px, x1 - 40); else x1 = Math.max(px, x0 + 40);
-    if (c.includes("n")) y0 = Math.min(py, y1 - 28); else y1 = Math.max(py, y0 + 28);
-    if (o.shape === "circle" || ev.shiftKey) { const s = Math.max(x1 - x0, y1 - y0); if (c.includes("w")) x0 = x1 - s; else x1 = x0 + s; if (c.includes("n")) y0 = y1 - s; else y1 = y0 + s; }
-    nodesOver = new Map([[drag.id, { ...strip(o), x: x0, y: y0, w: x1 - x0, h: y1 - y0 }]]); drag.moved = true;
+    nodesOver = new Map([[drag.id, { ...strip(drag.orig), ...computeResize(drag, [wx, wy], ev) }]]); drag.moved = true;
     requestRender(); return;
   }
   if (drag.kind === "fresize") {
@@ -473,7 +469,11 @@ function computeResize(d, [wx, wy], ev) {
   const px = ev.altKey ? wx : snap(wx), py = ev.altKey ? wy : snap(wy);
   if (c.includes("w")) x0 = Math.min(px, x1 - 40); else x1 = Math.max(px, x0 + 40);
   if (c.includes("n")) y0 = Math.min(py, y1 - 28); else y1 = Math.max(py, y0 + 28);
-  if (o.shape === "circle" || ev.shiftKey) { const s = Math.max(x1 - x0, y1 - y0); if (c.includes("w")) x0 = x1 - s; else x1 = x0 + s; if (c.includes("n")) y0 = y1 - s; else y1 = y0 + s; }
+  if (o.shape === "image" && !ev.shiftKey) { // 画像：縦横の比率を保つ（⇧ を押していると自由に）
+    const r = o.w / o.h; let w = x1 - x0, h = y1 - y0;
+    if (w / h > r) w = h * r; else h = w / r;
+    if (c.includes("w")) x0 = x1 - w; else x1 = x0 + w; if (c.includes("n")) y0 = y1 - h; else y1 = y0 + h;
+  } else if (o.shape === "circle" || (ev.shiftKey && o.shape !== "image")) { const s = Math.max(x1 - x0, y1 - y0); if (c.includes("w")) x0 = x1 - s; else x1 = x0 + s; if (c.includes("n")) y0 = y1 - s; else y1 = y0 + s; }
   return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
 }
 // 図形が枠の線にかかったら、枠を広げて包む（同じ操作に入るので ⌘Z 1回で戻る）
@@ -508,7 +508,7 @@ svg.addEventListener("dblclick", (ev) => {
 svg.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
 /* ---------- キーボード ---------- */
-let CLIP = null, pasteN = 0;
+let CLIP = null, pasteN = 0, clipArmed = false, pasteFallback = 0;
 function deleteSel() {
   if (!canWrite || !SEL.size) return;
   const nIds = new Set(selIds("n")), ch = [];
@@ -520,6 +520,8 @@ function deleteSel() {
 function copySel(cut) {
   const nIds = new Set(selIds("n")); if (!nIds.size && !selIds("f").length) return;
   CLIP = { nodes: [...nIds].map((id) => [id, clone(S.nodes.get(id))]), links: [...S.links].filter(([, l]) => nIds.has(l.a.t) && nIds.has(l.b.t)).map(([id, l]) => [id, clone(l)]), frames: selIds("f").map((id) => [id, clone(S.frames.get(id))]) };
+  // ほかのアプリに貼ったときは、図形の文字になる。この画面に貼り戻したときは、mark で「この画面でコピーした物」と分かる
+  CLIP.mark = uid("clip"); CLIP.text = [...nIds].map((id) => String((S.nodes.get(id) || {}).text || "").trim()).filter(Boolean).join("\n");
   pasteN = 0;
   if (cut) deleteSel();
 }
@@ -552,9 +554,10 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === " " && !spaceDown) { spaceDown = true; stage.classList.add("panning"); ev.preventDefault(); return; }
   if (mod && (ev.key === "z" || ev.key === "Z")) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
   if (mod && (ev.key === "y" || ev.key === "Y")) { ev.preventDefault(); redo(); return; }
-  if (mod && (ev.key === "c" || ev.key === "C")) { ev.preventDefault(); copySel(false); return; }
-  if (mod && (ev.key === "x" || ev.key === "X")) { ev.preventDefault(); copySel(true); return; }
-  if (mod && (ev.key === "v" || ev.key === "V")) { ev.preventDefault(); paste(); return; }
+  // ⌘C・⌘X・⌘V：ここでは止めない（このあとブラウザが copy・cut・paste を出すので、そこで受ける。下の「貼り付け」）
+  if (mod && (ev.key === "c" || ev.key === "C")) { const was = CLIP; copySel(false); clipArmed = CLIP !== was; return; }
+  if (mod && (ev.key === "x" || ev.key === "X")) { const was = CLIP; copySel(true); clipArmed = CLIP !== was; return; }
+  if (mod && (ev.key === "v" || ev.key === "V")) { clearTimeout(pasteFallback); pasteFallback = setTimeout(pasteWithoutEvent, 80); return; }
   if (mod && (ev.key === "d" || ev.key === "D")) { ev.preventDefault(); copySel(false); paste(); return; }
   if (mod && (ev.key === "a" || ev.key === "A")) { ev.preventDefault(); setSel([...[...S.nodes.keys()].map((k) => "n:" + k), ...[...S.frames.keys()].map((k) => "f:" + k)]); return; }
   if (mod) return;
@@ -579,3 +582,111 @@ function updateHint() {
 }
 
 /*@@PART3@@*/
+
+/* ---------- 貼り付け（ほかのアプリの画像・文字も） ----------
+   ⌘V：この画面でコピーした図形があり、クリップボードの中身がそれのままなら、今までどおり図形を貼る。
+       画像なら画像を置く（フロー系の画面。保存先は /api/b/<id>/img）。文字なら、その文字で付箋を1枚作る。置く場所はマウスの位置
+   画像のファイルを図の上にドラッグしても置ける */
+const CLIP_TYPE = "application/x-tunagu";
+let ptrWorld = null; // マウスがいる図の上の位置（図の外に出たら null）
+svg.addEventListener("pointermove", (ev) => { ptrWorld = toWorld(ev); });
+svg.addEventListener("pointerleave", () => { ptrWorld = null; });
+const pastePoint = () => ptrWorld || viewCenter();
+const typingNow = () => { const ae = ROOT.activeElement || (ROOT === document ? null : document.activeElement); return !!ae && (/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) || ae.isContentEditable); };
+const myView = () => !(window.__view && window.__view !== APP_VIEW);
+document.addEventListener("copy", (ev) => onCopy(ev, false));
+document.addEventListener("cut", (ev) => onCopy(ev, true));
+function onCopy(ev) {
+  if (!myView() || typingNow() || !clipArmed || !CLIP) return;
+  clipArmed = false;
+  try { if (CLIP.text) ev.clipboardData.setData("text/plain", CLIP.text); ev.clipboardData.setData(CLIP_TYPE, CLIP.mark); ev.preventDefault(); } catch (_) {}
+}
+document.addEventListener("paste", (ev) => {
+  if (!myView() || typingNow()) return;
+  clearTimeout(pasteFallback);
+  const cd = ev.clipboardData; if (!cd) return;
+  ev.preventDefault();
+  const files = [...(cd.items || [])].filter((i) => i.kind === "file" && /^image\//.test(i.type)).map((i) => i.getAsFile()).filter(Boolean);
+  const mark = cd.getData(CLIP_TYPE), txt = cd.getData("text/plain") || "";
+  if (CLIP && (mark === CLIP.mark || (txt && txt === CLIP.text))) return paste(); // この画面でコピーした図形
+  if (files.length && !txt.trim()) return addImages(files, pastePoint());
+  if (txt.trim()) return addTextSticky(txt, pastePoint());
+  if (files.length) return addImages(files, pastePoint());
+  if (CLIP) paste();
+});
+// paste が届かないブラウザ（何も選んでいない所の ⌘V を出さないもの）：この画面でコピーした図形があればそれ、なければクリップボードを読む
+async function pasteWithoutEvent() {
+  if (!myView() || typingNow() || !canWrite) return;
+  if (CLIP) return paste();
+  if (!navigator.clipboard || !navigator.clipboard.read) return;
+  try {
+    const items = await navigator.clipboard.read(), at = pastePoint();
+    for (const it of items) {
+      const im = it.types.find((t) => /^image\//.test(t)); if (im) { const b = await it.getType(im); return addImages([new File([b], "貼り付けた画像", { type: im })], at); }
+      if (it.types.includes("text/plain")) { const t = await (await it.getType("text/plain")).text(); if (t.trim()) return addTextSticky(t, at); }
+    }
+  } catch (_) {}
+}
+// 文字 → 付箋1枚（長い文字は大きい付箋にして、全部入る高さにする）
+function addTextSticky(text, [cx, cy]) {
+  if (!canWrite) return;
+  const t = String(text).replace(/\r\n?/g, "\n").replace(/\s+$/, "").slice(0, 5000);
+  const longest = Math.max(...t.split("\n").map((l) => FK.textWidth(l, 13.5)));
+  const z = UI.STICKY_SIZES.find(([, , w]) => longest <= w - 32) || UI.STICKY_SIZES[UI.STICKY_SIZES.length - 1], w = Math.max(z[2], UI.STICKY_SIZES[1][2]);
+  const sz = FK.fitSize("sticky", t, w, Math.max(z[3], UI.STICKY_SIZES[1][3]), {});
+  const id = uid("n"), d = makeNode("sticky", cx, cy, { text: t, w, h: sz.h });
+  d.x = snap(cx - w / 2); d.y = snap(cy - sz.h / 2);
+  const [x, y] = freeSpot(d.x, d.y, d.w, d.h, 24, 24); d.x = x; d.y = y;
+  apply([putN(id, d)]); setSel(["n:" + id]);
+  setStatus("idle", "貼った文字で付箋を作りました");
+}
+// 画像 → 縮めて保存して、図に置く（いくつかなら横に並べる）
+const IMG_MAXD = 2000, IMG_SEND_MAX = 4.5 * 1024 * 1024;
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  let w = bmp.width, h = bmp.height;
+  const keep = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) && w <= IMG_MAXD && h <= IMG_MAXD && file.size <= (file.type === "image/gif" ? IMG_SEND_MAX : 1.5 * 1024 * 1024);
+  if (keep) { if (bmp.close) bmp.close(); return { blob: file, w, h }; } // 小さいものはそのまま（GIF の動きも残す）
+  const k = Math.min(1, IMG_MAXD / Math.max(w, h)); w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, w, h); if (bmp.close) bmp.close();
+  const enc = (type, q) => new Promise((res) => c.toBlob(res, type, q));
+  let blob = await enc("image/webp", 0.86);
+  if (!blob || blob.type !== "image/webp") blob = file.type === "image/png" ? await enc("image/png") : null; // WebP にできないブラウザ：PNG は PNG のまま
+  if (!blob || blob.size > IMG_SEND_MAX) { x.globalCompositeOperation = "destination-over"; x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); blob = await enc("image/jpeg", 0.85); }
+  if (blob && blob.size > IMG_SEND_MAX) blob = await enc("image/jpeg", 0.7);
+  return { blob, w, h };
+}
+async function addImages(files, [cx, cy]) {
+  if (!canWrite) return;
+  if (!IMGS) { setStatus("err", "この画面では画像を置けません（アプリ版だけ）"); return; }
+  const list = [...files].filter((f) => f && /^image\/(png|jpeg|webp|gif)$/.test(f.type)).slice(0, 12);
+  if (!list.length) { setStatus("err", "置ける画像は PNG・JPEG・WebP・GIF です"); return; }
+  setStatus("saving", list.length > 1 ? `画像を保存しています…（${list.length} 枚）` : "画像を保存しています…");
+  const ch = [], keys = []; let nx = null, ny = null, fail = 0; // 2枚目からは、1枚目の右に並べる
+  for (const f of list) {
+    try {
+      const { blob, w: iw, h: ih } = await shrinkImage(f);
+      if (!blob || blob.size > IMG_SEND_MAX) throw new Error("画像が大きすぎます");
+      const imgId = await IMGS.upload(blob);
+      const k = Math.min(1, 480 / iw, 360 / ih), w = Math.max(40, Math.round(iw * k)), h = Math.max(28, Math.round(ih * k)); // 図の上では大きくても 480×360 に
+      const id = uid("n"), d = { shape: "image", img: imgId, iw, ih, text: "", x: nx === null ? snap(cx - w / 2) : nx, y: ny === null ? snap(cy - h / 2) : ny, w, h, color: "white" };
+      if (f.name && f.name !== "image.png" && f.name !== "貼り付けた画像") d.name = String(f.name).slice(0, 120);
+      if (me && me.id) d.by = me.id;
+      if (!keys.length) { const [fx, fy] = freeSpot(d.x, d.y, w, h, 24, 24); d.x = fx; d.y = fy; ny = fy; }
+      nx = snap(d.x + w + 24); ch.push(putN(id, d)); keys.push("n:" + id);
+    } catch (e) { fail++; console.error(e); }
+  }
+  if (ch.length) { apply(ch); setSel(keys); }
+  setStatus(fail ? "err" : "idle", fail ? `置けなかった画像があります（${fail} 枚）` : ch.length > 1 ? `画像を ${ch.length} 枚置きました` : "画像を置きました");
+}
+// 画像のファイルを図の上にドラッグ
+stage.addEventListener("dragover", (ev) => { if (!canWrite || !ev.dataTransfer || ![...ev.dataTransfer.types].includes("Files")) return; ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; stage.classList.add("dropping"); });
+stage.addEventListener("dragleave", (ev) => { if (ev.target === stage || !stage.contains(ev.relatedTarget)) stage.classList.remove("dropping"); });
+stage.addEventListener("drop", (ev) => {
+  stage.classList.remove("dropping");
+  if (!canWrite || !ev.dataTransfer || !ev.dataTransfer.files.length) return;
+  ev.preventDefault();
+  const files = [...ev.dataTransfer.files].filter((f) => /^image\//.test(f.type));
+  if (files.length) addImages(files, toWorld(ev)); else setStatus("err", "置けるのは画像のファイルだけです");
+});

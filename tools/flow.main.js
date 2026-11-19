@@ -454,19 +454,32 @@ function renderNodes() {
     const n = curNode(id), th = n.shape === "sticky" ? stickyTheme(n.color, n.ink) : themeOf(n.color);
     const on = SEL.has("n:" + id);
     const g = el("g", { class: "node" + (on ? " sel" : "") + (editing && editing.kind === "n" && editing.id === id ? " editing" : "") + (drag && drag.target === id ? " target" : ""), "data-tid": id, transform: `translate(${n.x},${n.y})` }, gN);
+    if (n.shape === "image") { drawImage(g, n, on); drawDeco(g, n, th, id); drawPorts(g, n); continue; } // 画像
     const body = el("g", { class: "body", filter: n.shape === "text" ? null : n.shape === "sticky" ? "url(#sh2)" : "url(#sh)" }, g);
     const isText = n.shape === "text";
     el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? "transparent" : th.fill, stroke: isText ? (on ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
     shapeExtras(g, n.shape, n.w, n.h, th, n);
     drawLabel(g, n, th);
     drawDeco(g, n, th, id);
-    // 矢印の口
-    if (canWrite) for (const s of SIDES) {
-      const [px, py] = portOf({ x: 0, y: 0, w: n.w, h: n.h }, s);
-      const pg = el("g", { class: "port", "data-port": s, transform: `translate(${px},${py})` }, g);
-      el("circle", { class: "hit", r: 10 }, pg); el("circle", { class: "v", r: 4.6 }, pg);
-    }
+    drawPorts(g, n);
   }
+}
+// 矢印の口
+function drawPorts(g, n) {
+  if (canWrite) for (const s of SIDES) {
+    const [px, py] = portOf({ x: 0, y: 0, w: n.w, h: n.h }, s);
+    const pg = el("g", { class: "port", "data-port": s, transform: `translate(${px},${py})` }, g);
+    el("circle", { class: "hit", r: 10 }, pg); el("circle", { class: "v", r: 4.6 }, pg);
+  }
+}
+// 画像（n.img が画像の id。保存先は /api/b/<id>/img。アプリだけ）。比率を保ったまま枠の中に収める
+let IMGS = null; // 画像の保存先（FLOW_USE("images")。使えないときは false）
+function drawImage(g, n, on) {
+  const body = el("g", { class: "body" }, g);
+  const has = !!(IMGS && n.img); // 透明な所のある画像も選べるように、四角い当たりを置く（読み込めないときは灰色の箱）
+  el("path", { class: "shape", d: `M0,0H${n.w}V${n.h}H0Z`, fill: has ? "transparent" : "#f3f4f6", stroke: has || on ? "none" : "#e2e4e9", "stroke-width": 1 }, body);
+  if (has) el("image", { class: "pic", href: IMGS.url(n.img), "data-img": n.img, x: 0, y: 0, width: n.w, height: n.h, preserveAspectRatio: "xMidYMid meet" }, body);
+  else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（アプリで表示します）" : "画像を読み込み中…"; }
 }
 // 付箋ボードの付箋は、下に「書いた人」と票を出すので、文字の場所を少し上に
 const boxOf = (n, hasIcon) => { const ib = FK.innerBox(n.shape, n.w, n.h, hasIcon); return n.shape === "sticky" && (isBoard() || n.by) ? { ...ib, h: Math.max(14, ib.h - 14) } : ib; };
@@ -490,8 +503,10 @@ function drawLabel(g, n, th) {
   const maxLines = Math.max(1, Math.floor((box.h + 2) / lh));
   const shown = lines.length > maxLines ? lines.slice(0, maxLines).map((s, i) => (i === maxLines - 1 ? s.replace(/.$/, "…") : s)) : lines;
   const y0 = box.y + (box.h - shown.length * lh) / 2 + lh / 2;
-  const t = el("text", { class: "txt", x: box.x + box.w / 2, "text-anchor": "middle", "font-size": fs, "font-weight": wt, fill: th.ink }, g);
-  shown.forEach((s, i) => { const ts = el("tspan", { x: box.x + box.w / 2, y: y0 + i * lh, "dominant-baseline": "central" }, t); ts.textContent = s || " "; });
+  // 文字の位置（n.align：left・center・right。決めていなければ中央）
+  const al = n.align === "left" || n.align === "right" ? n.align : "center", tx = al === "left" ? box.x : al === "right" ? box.x + box.w : box.x + box.w / 2;
+  const t = el("text", { class: "txt", x: tx, "text-anchor": al === "left" ? "start" : al === "right" ? "end" : "middle", "font-size": fs, "font-weight": wt, fill: th.ink }, g);
+  shown.forEach((s, i) => { const ts = el("tspan", { x: tx, y: y0 + i * lh, "dominant-baseline": "central" }, t); ts.textContent = s || " "; });
 }
 // 図形の飾り：画面ID・リンクの印・（付箋ボード）書いた人と票
 const votesOf = (nid) => { const out = []; for (const v of S.votes.values()) if (v.n === nid && !out.includes(v.by)) out.push(v.by); return out; };

@@ -13,6 +13,7 @@
 <script src="/lib/kanban-kit.js"></script>
 <script src="/lib/samples.js"></script>
 <script src="/lib/profile.js"></script>
+<script src="/lib/share.js"></script>
 <script src="/lib/nav.js" defer></script>
 <style>
 :root { --canvas: #f3f4f6; --panel: #ffffff; --ink: #15171c; --muted: #5c6270; --rule: #e4e6eb; --focus: #3b4fd8; --danger: #c0392b; --font: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
@@ -241,7 +242,7 @@ function draw() {
   list.innerHTML = `<div class="grid">${newCard}${shown.map((b) => { const k = K[kindOf(b.type)]; return `<article class="cd" data-id="${esc(b.id)}">
       <a class="open" href="${esc(withAs("/b/" + b.id))}" aria-label="${esc(b.name)}（${k.name}）を開く">
         <div class="thumb" style="background:${k.bg};color:${k.fg}">${IC(k.ic)}<span class="go">${IC("open")}開く</span></div>
-        <div class="body"><div class="name">${esc(b.name)}</div><div class="meta"><span class="kd" style="background:${k.bg};color:${k.fg}">${k.name}</span>${b.private ? `<span class="priv">${IC("lock")}自分だけ</span>` : ""}<span>更新 ${esc(fmt(b.updatedAt))}</span></div></div>
+        <div class="body"><div class="name">${esc(b.name)}</div><div class="meta"><span class="kd" style="background:${k.bg};color:${k.fg}">${k.name}</span>${b.private ? `<span class="priv">${IC(ShareKit.label(b).ic)}${esc(ShareKit.label(b).text)}</span>` : ""}<span>更新 ${esc(fmt(b.updatedAt))}</span></div></div>
       </a>
       <button type="button" class="more" data-more="${esc(b.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(b.name)} の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button></article>`; }).join("")}</div>
     ${shown.length ? "" : `<p class="none">当てはまる図がありません。</p>`}`;
@@ -264,7 +265,7 @@ function openMenu(id, btn) {
   menu.innerHTML = `<a role="menuitem" href="${esc(withAs("/b/" + id))}">${IC("open")}開く</a>
     <button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
     <button type="button" role="menuitem" data-op="dup">${IC("copy")}複製する</button>
-    ${b && b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(b.private ? "lock" : "users")}<span>公開範囲を変える<small>今：${b.private ? "自分だけ" : "みんな"}</small></span></button>` : ""}
+    ${b && b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(ShareKit.label(b).ic)}<span>公開範囲を変える<small>今：${esc(ShareKit.label(b).text)}</small></span></button>` : ""}
     <hr>
     <a role="menuitem" href="${esc(withAs("/api/b/" + id + "/export"))}" download data-op="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></a>
     <button type="button" role="menuitem" data-op="restore">${IC("upload")}<span>バックアップから戻す<small>保存した JSON で、この図の中身を置きかえる</small></span></button>
@@ -320,7 +321,7 @@ function openCreate() {
     <div class="kinds" role="radiogroup" aria-label="図の種類" id="m-kinds">${ORDER.map((k) => `<button type="button" class="kind" role="radio" data-kind="${k}" aria-checked="${nk === k}">${k === "free" ? `<span class="rec">迷ったらこれ</span>` : ""}<span class="ic" style="background:${K[k].bg};color:${K[k].fg}">${IC(K[k].ic)}</span><span><b>${K[k].name}</b><small>${esc(K[k].sub)}</small></span></button>`).join("")}</div>
     <label class="f">名前（あとで変えられます）<input type="text" id="m-name" autocomplete="off" maxlength="200"></label>
     <label class="check"><input type="checkbox" id="m-sample"><span><b>サンプル入りで作る</b><small id="m-sample-d"></small></span></label>
-    <div class="f" style="display:grid;gap:4px;font-size:12px;color:var(--muted);margin-bottom:14px">公開範囲（あとで変えられます）${scopeHtml("all")}</div>
+    <div class="f" style="display:grid;gap:4px;font-size:12px;color:var(--muted);margin-bottom:14px">公開範囲（あとで変えられます）<div id="m-scope">${ShareKit.html("all")}</div></div>
     <details class="how" id="m-how"><summary>${IC("chevron")}ほかの作り方 <span class="cur" id="m-cur"></span></summary>
       <div class="modes" role="radiogroup" aria-label="作り方" id="m-modes"></div>
       <div class="src" id="src-schema" hidden>
@@ -341,8 +342,11 @@ function openCreate() {
   $("m-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) make(); });
   $("m-make").onclick = make;
   $("m-sample").onchange = () => { $("m-how").hidden = $("m-sample").checked; }; // サンプル入りのときは、ほかの作り方は使わない
+  shareCtl = ShareKit.mount($("m-scope"), { scope: "all", people: [], meId: myId(), api, onChange: () => { const m = $("m-msg"); if (m && m.classList.contains("err")) { m.className = "msg"; m.textContent = ""; } } });
   setTimeout(() => $("m-name").focus(), 20);
 }
+let shareCtl = null; // 公開範囲を選ぶ部品（public/lib/share.js）
+const myId = () => (window.erProfile && window.erProfile.me() ? window.erProfile.me().id : null);
 const mode = () => (document.querySelector('input[name="mode"]:checked') || {}).value || "blank";
 function drawModes() {
   const cur = mode(), list = MODES[nk], keep = list.some(([v]) => v === cur) ? cur : "blank";
@@ -360,6 +364,7 @@ function showSrc() {
 async function make() {
   const msg = $("m-msg"); msg.className = "msg"; msg.textContent = "";
   const type = nk, name = $("m-name").value.trim() || $("m-name").placeholder;
+  const scp = shareCtl ? shareCtl.problem() : ""; if (scp) { shareCtl.showProblem(scp); msg.className = "msg err"; msg.textContent = scp; return; }
   let content;
   try {
     const fam = famOf(type), m = $("m-sample").checked ? "sample" : mode();
@@ -402,7 +407,7 @@ async function make() {
     }
     content.meta = { ...(content.meta || {}), page: { ...((content.meta || {}).page || {}), title: name, sub: ((content.meta || {}).page || {}).sub || "" } };
     $("m-make").disabled = true; msg.textContent = "作っています…";
-    const b = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, private: scopeOf() === "me" }) });
+    const b = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, ...(shareCtl ? shareCtl.value() : { scope: "all" }) }) });
     await api(`/api/b/${b.id}/import`, { method: "POST", body: JSON.stringify(content) });
     location.href = withAs(`/b/${b.id}`);
   } catch (e) {
@@ -451,23 +456,29 @@ function openRestore(id) {
   };
 }
 
-// 公開範囲（みんな／自分だけ）を選ぶ部品
-const scopeHtml = (cur) => `<div class="scope" role="radiogroup" aria-label="公開範囲">${[["all", "users", "みんな", "この一覧を開ける人全員が見られます"], ["me", "lock", "自分だけ", "ほかの人の一覧には出ず、開けません"]].map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${cur === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>`;
-const scopeOf = () => (($("modal").querySelector('[data-scope][aria-checked="true"]') || {}).dataset || {}).scope || "all";
-$("modal").addEventListener("click", (ev) => { const sc = ev.target.closest("[data-scope]"); if (!sc) return; sc.parentElement.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc))); });
-function openScope(id) {
+// 公開範囲（みんな／選んだ人だけ／自分だけ）。選ぶ部品は public/lib/share.js。変えられるのは作った人だけ
+async function openScope(id) {
   const b = boardOf(id); if (!b) return;
+  let info = { scope: ShareKit.label(b).scope, people: [] };
+  try { info = await api(`/api/boards/${id}/share`); } catch (_) {}
   openModal(`${top("公開範囲", "lock")}
     <p class="lead">「${esc(b.name)}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
     ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
-    ${scopeHtml(b.private ? "me" : "all")}
+    <div id="m-scope">${ShareKit.html(info.scope)}</div>
     <div class="bar" style="margin-top:14px"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok">${IC("check")}変える</button></div>`, "sm");
-  $("m-ok").onclick = () => { const on = scopeOf() === "me"; closeModal(); if (on !== !!b.private) setPrivate(id, on); };
+  const ctl = ShareKit.mount($("m-scope"), { scope: info.scope, people: info.people, meId: myId(), api });
+  $("m-ok").onclick = async () => {
+    const pr = ctl.problem(); if (pr) { ctl.showProblem(pr); return; }
+    const v = ctl.value(); $("m-ok").disabled = true;
+    try { await api(`/api/boards/${id}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(ShareKit.done(v), ShareKit.label(v).ic); load(); }
+    catch (e) { $("m-msg").className = "msg err"; $("m-msg").textContent = "変えられませんでした：" + e.message; $("m-ok").disabled = false; }
+  };
 }
-// 自分だけ（非公開）⇔ みんな：作った人だけ
-async function setPrivate(id, on) {
-  try { await api(`/api/boards/${id}`, { method: "PATCH", body: JSON.stringify({ private: on }) }); toast(on ? "自分だけに見せるようにしました" : "みんなに見せるようにしました", on ? "lock" : "users"); load(); }
-  catch (e) { toast("変えられませんでした：" + e.message, "close"); }
+// 複製するとき：もとの図の公開範囲をそのまま写す（「選んだ人だけ」なら同じ人。もとの図を作った人も入れる）
+async function scopeForCopy(b) {
+  const sc = ShareKit.label(b).scope; if (sc !== "some") return { scope: sc };
+  const info = await api(`/api/boards/${b.id}/share`), me = myId(), ps = [...info.people, ...(info.owner ? [info.owner] : [])].filter((p) => p.id !== me);
+  return { scope: "some", share: ps.filter((p) => p.joined).map((p) => p.id), emails: ps.filter((p) => !p.joined && p.email).map((p) => p.email) };
 }
 // 複製する（中身を写した新しい図を作る。コメントは選んだときだけ）
 function openDup(id) {
@@ -484,7 +495,7 @@ function openDup(id) {
       const content = await api(`/api/b/${id}/export`); const type = content.type || b.type; delete content.type;
       if (!withCm) for (const c of ["comments", "reactions", "votes"]) delete content[c];
       content.meta = { ...(content.meta || {}), page: { ...((content.meta || {}).page || {}), title: name } };
-      const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, private: !!b.private }) }); // 自分だけの図の複製は、自分だけのまま
+      const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, ...(await scopeForCopy(b)) }) }); // 複製は、もとの図と同じ公開範囲
       await api(`/api/b/${nb.id}/import`, { method: "POST", body: JSON.stringify(content) });
       closeModal(); toast("複製しました", "copy"); await load();
       const card = document.querySelector(`.cd[data-id="${nb.id}"] a.open`); if (card) card.focus();
@@ -509,6 +520,7 @@ function openDelete(id) {
   setTimeout(() => $("m-cancel").focus(), 20);
 }
 
+if (new URLSearchParams(location.search).get("gone")) { const u = new URL(location.href); u.searchParams.delete("gone"); history.replaceState(null, "", u.pathname + u.search + u.hash); setTimeout(() => toast("その図は、公開範囲が変わって見られなくなりました", "lock"), 300); }
 load().then(() => { if (location.hash === "#new") { history.replaceState(null, "", location.pathname + location.search); openCreate(); } })
   .catch((e) => { $("list").innerHTML = `<p class="none" style="white-space:pre-wrap">一覧を読めませんでした：${esc(e.message)}</p>`; });
 // 自分のアカウント（名前・アイコン）。まだ名前がなければ最初に聞く
