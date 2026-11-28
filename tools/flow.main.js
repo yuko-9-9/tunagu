@@ -482,7 +482,7 @@ function drawImage(g, n, on) {
   const has = !!(IMGS && n.img); // 透明な所のある画像も選べるように、四角い当たりを置く（読み込めないときは灰色の箱）
   el("path", { class: "shape", d: `M0,0H${n.w}V${n.h}H0Z`, fill: has ? "transparent" : "#f3f4f6", stroke: has || on ? "none" : "#e2e4e9", "stroke-width": 1 }, body);
   if (has) el("image", { class: "pic", href: IMGS.url(n.img), "data-img": n.img, x: 0, y: 0, width: n.w, height: n.h, preserveAspectRatio: "xMidYMid meet" }, body);
-  else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（アプリで表示します）" : "画像を読み込み中…"; }
+  else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（この画面では表示できません）" : "画像を読み込み中…"; }
 }
 // 付箋ボードの付箋は、下に「書いた人」と票を出すので、文字の場所を少し上に
 const boxOf = (n, hasIcon) => { const ib = FK.innerBox(n.shape, n.w, n.h, hasIcon); return n.shape === "sticky" && (isBoard() || n.by) ? { ...ib, h: Math.max(14, ib.h - 14) } : ib; };

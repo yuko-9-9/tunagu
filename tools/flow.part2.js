@@ -667,7 +667,7 @@ async function shrinkImage(file) {
 }
 async function addImages(files, [cx, cy], atPtr = !!ptrWorld) {
   if (!canWrite) return;
-  if (!IMGS) { setStatus("err", "この画面では画像を置けません（アプリ版だけ）"); return; }
+  if (!IMGS || !IMGS.upload) { setStatus("err", "この画面では画像を置けません"); return; }
   const list = [...files].filter((f) => f && /^image\/(png|jpeg|webp|gif)$/.test(f.type)).slice(0, 12);
   if (!list.length) { setStatus("err", "置ける画像は PNG・JPEG・WebP・GIF です"); return; }
   setStatus("saving", list.length > 1 ? `画像を保存しています…（${list.length} 枚）` : "画像を保存しています…");

@@ -112,7 +112,7 @@ const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコ
 function msgHtml(id, c, isRoot) {
   if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
-  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" title="${esc(by.map(nameOf).join("、"))}">${EMOJI[e]} ${by.length}</button>` : "")).join("");
+  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" data-tip="${esc(EMOJI[e] + " " + by.map(nameOf).join("、"))}" aria-label="${esc(EMOJI[e] + "：" + by.map(nameOf).join("、"))}"><span class="rx-f" aria-hidden="true">${by.slice(0, 3).map((u) => `<img alt="" src="${esc(faceOf(u))}">`).join("")}</span>${EMOJI[e]} ${by.length}</button>` : "")).join("");
   const tools = (canComment ? `<button type="button" class="cm-ib" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">${IC("smile")}</button>` : "")
     + (mine ? `<button type="button" class="cm-ib" data-act="edit" data-cid="${esc(id)}" aria-label="直す" title="直す">${IC("edit")}</button><button type="button" class="cm-ib danger" data-act="del" data-cid="${esc(id)}" aria-label="消す" title="消す">${IC("trash")}</button>` : "");
   return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}${delArm === id ? " arming" : ""}" data-mid="${esc(id)}">

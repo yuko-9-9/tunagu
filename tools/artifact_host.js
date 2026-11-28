@@ -24,8 +24,25 @@ window.__mkHost = (o) => {
     },
   };
   const ready = (async () => { try { raw = await window.claude.use("db"); } catch (_) { raw = null; } return raw; })();
-  window[o.use] = async (n) => { if (n === "db") { await ready; return raw ? db : null; } return window.claude.use(n); };
+  window[o.use] = async (n) => {
+    if (n === "db") { await ready; return raw ? db : null; }
+    if (n === "images") return images();
+    return window.claude.use(n);
+  };
   window[o.db] = { setFlow(id, at) { const nb = id ? at || `flows/${id}` : null; if (fid === id && base === nb) return; fid = id; base = nb; subs.forEach(attach); } };
+  // 図に貼る画像：アーティファクトの assets（アップロード）に入れ、図形には asset の id を持つ。見るのは /_blob/<id>（アップロードできない人も見られる）
+  let imgApi = null;
+  function images() {
+    if (imgApi) return imgApi;
+    const urls = new Map(); // このページで置いた画像は、返ってきた url をそのまま使う
+    imgApi = (async () => {
+      let a = null; try { a = await window.claude.use("assets"); } catch (_) { a = null; }
+      const api = { url: (id) => urls.get(id) || "/_blob/" + encodeURIComponent(id) };
+      if (a) api.upload = async (blob) => { const r = await a.upload(blob); if (r && r.url) urls.set(r.id, r.url); return r.id; };
+      return api;
+    })();
+    return imgApi;
+  }
   // 画像・JSON・CSV の書き出し：アーティファクトの枠では、downloads の機能から渡す
   window[o.save] = async (filename, blob) => {
     try { const dl = await window.claude.use("downloads"); if (!dl) throw { code: "unavailable" }; await dl.save({ filename, data: blob }); }

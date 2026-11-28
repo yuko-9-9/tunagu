@@ -132,7 +132,7 @@ function defTab() {
 function helpHtml() {
   const k = (s) => `<kbd class="k">${s}</kbd>`, mod = isMac ? "⌘" : "Ctrl";
   const other = `<li><b>その他</b><span>${k(mod + "Z")} 元に戻す・${k("⇧" + mod + "Z")} やり直す・${k(mod + "C")}／${k(mod + "V")}／${k(mod + "D")}・${k("Delete")} 消す・${k("C")} コメント</span></li>`;
-  const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} でテキストに（背景・文字の色・大きさは上のバーから）、画像は ${k(mod + "V")} かファイルをドラッグで置けます（マウスの位置）。文字の位置（左・中央・右、上・中央・下）は上のバーか右の欄で</span></li>
+  const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} でテキストに（背景・文字の色・大きさは上のバーから）${IMGS === false ? "" : `、画像は ${k(mod + "V")} かファイルをドラッグで置けます`}（マウスの位置）。文字の位置（左・中央・右、上・中央・下）は上のバーか右の欄で</span></li>
     <li><b>重なり</b><span>${k(mod + "]")} 前へ・${k(mod + "[")} 後ろへ・${k("⌥" + mod + "]")} 最前面・${k("⌥" + mod + "[")} 最背面。右の欄の「重なり」でも</span></li>`;
   const view = `<li><b>図を動かす</b><span>何もない所をドラッグ、2本指でスクロール。拡大は ${k(mod)}＋スクロールかピンチ。${k("⇧1")} で全体</span></li>`;
   if (isBoard()) return `<ul class="help">

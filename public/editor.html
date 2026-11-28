@@ -333,6 +333,11 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
 .cm-msg.arming { background: #fffaf9; }
 .cm-rx { border: 1px solid #e3e3de; background: #fafaf8; border-radius: 12px; padding: 0 8px; font-size: 12px; line-height: 22px; cursor: pointer; }
 .cm-rx[aria-pressed="true"] { border-color: #2f6bff; background: #eef3ff; }
+/* 絵文字を付けた人：顔（3人まで）と、マウスを乗せると名前 */
+.cm-rx { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.cm-rx .rx-f { display: inline-flex; padding-left: 3px; }
+.cm-rx .rx-f img { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #fff; margin-left: -5px; object-fit: cover; background: #ddd; box-sizing: content-box; }
+.cm-rx[data-tip]:hover::after, .cm-rx[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; font-size: 11.5px; line-height: 1.5; padding: 4px 9px; border-radius: 7px; white-space: nowrap; z-index: 20; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
 .cm-lnk { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; padding: 2px 5px; border-radius: 5px; }
 .cm-lnk:hover { color: var(--ink); background: #f2f2ee; }
 .cm-lnk.armed { color: #fff; background: var(--danger); }
@@ -2322,7 +2327,7 @@ const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコ
 function msgHtml(id, c, isRoot) {
   if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
-  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" title="${esc(by.map(nameOf).join("、"))}">${EMOJI[e]} ${by.length}</button>` : "")).join("");
+  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" data-tip="${esc(EMOJI[e] + " " + by.map(nameOf).join("、"))}" aria-label="${esc(EMOJI[e] + "：" + by.map(nameOf).join("、"))}"><span class="rx-f" aria-hidden="true">${by.slice(0, 3).map((u) => `<img alt="" src="${esc(faceOf(u))}">`).join("")}</span>${EMOJI[e]} ${by.length}</button>` : "")).join("");
   const tools = (canComment ? `<button type="button" class="cm-ib" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">${IC("smile")}</button>` : "")
     + (mine ? `<button type="button" class="cm-ib" data-act="edit" data-cid="${esc(id)}" aria-label="直す" title="直す">${IC("edit")}</button><button type="button" class="cm-ib danger" data-act="del" data-cid="${esc(id)}" aria-label="消す" title="消す">${IC("trash")}</button>` : "");
   return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}${delArm === id ? " arming" : ""}" data-mid="${esc(id)}">

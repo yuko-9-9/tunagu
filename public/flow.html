@@ -291,6 +291,11 @@ ol.rank .lk svg { width: 14px; height: 14px; fill: none; stroke: currentColor; s
 .cm-msg.arming { background: #fffaf9; }
 .cm-rx { border: 1px solid #e3e3de; background: #fafaf8; border-radius: 12px; padding: 0 8px; font-size: 12px; line-height: 22px; cursor: pointer; }
 .cm-rx[aria-pressed="true"] { border-color: #2f6bff; background: #eef3ff; }
+/* 絵文字を付けた人：顔（3人まで）と、マウスを乗せると名前 */
+.cm-rx { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.cm-rx .rx-f { display: inline-flex; padding-left: 3px; }
+.cm-rx .rx-f img { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #fff; margin-left: -5px; object-fit: cover; background: #ddd; box-sizing: content-box; }
+.cm-rx[data-tip]:hover::after, .cm-rx[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; font-size: 11.5px; line-height: 1.5; padding: 4px 9px; border-radius: 7px; white-space: nowrap; z-index: 20; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
 .cm-lnk { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; padding: 2px 5px; border-radius: 5px; }
 .cm-lnk:hover { color: var(--ink); background: #f2f2ee; }
 .cm-lnk.armed { color: #fff; background: var(--danger); }
@@ -865,7 +870,7 @@ function drawImage(g, n, on) {
   const has = !!(IMGS && n.img); // 透明な所のある画像も選べるように、四角い当たりを置く（読み込めないときは灰色の箱）
   el("path", { class: "shape", d: `M0,0H${n.w}V${n.h}H0Z`, fill: has ? "transparent" : "#f3f4f6", stroke: has || on ? "none" : "#e2e4e9", "stroke-width": 1 }, body);
   if (has) el("image", { class: "pic", href: IMGS.url(n.img), "data-img": n.img, x: 0, y: 0, width: n.w, height: n.h, preserveAspectRatio: "xMidYMid meet" }, body);
-  else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（アプリで表示します）" : "画像を読み込み中…"; }
+  else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（この画面では表示できません）" : "画像を読み込み中…"; }
 }
 // 付箋ボードの付箋は、下に「書いた人」と票を出すので、文字の場所を少し上に
 const boxOf = (n, hasIcon) => { const ib = FK.innerBox(n.shape, n.w, n.h, hasIcon); return n.shape === "sticky" && (isBoard() || n.by) ? { ...ib, h: Math.max(14, ib.h - 14) } : ib; };
@@ -1689,7 +1694,7 @@ function defTab() {
 function helpHtml() {
   const k = (s) => `<kbd class="k">${s}</kbd>`, mod = isMac ? "⌘" : "Ctrl";
   const other = `<li><b>その他</b><span>${k(mod + "Z")} 元に戻す・${k("⇧" + mod + "Z")} やり直す・${k(mod + "C")}／${k(mod + "V")}／${k(mod + "D")}・${k("Delete")} 消す・${k("C")} コメント</span></li>`;
-  const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} でテキストに（背景・文字の色・大きさは上のバーから）、画像は ${k(mod + "V")} かファイルをドラッグで置けます（マウスの位置）。文字の位置（左・中央・右、上・中央・下）は上のバーか右の欄で</span></li>
+  const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} でテキストに（背景・文字の色・大きさは上のバーから）${IMGS === false ? "" : `、画像は ${k(mod + "V")} かファイルをドラッグで置けます`}（マウスの位置）。文字の位置（左・中央・右、上・中央・下）は上のバーか右の欄で</span></li>
     <li><b>重なり</b><span>${k(mod + "]")} 前へ・${k(mod + "[")} 後ろへ・${k("⌥" + mod + "]")} 最前面・${k("⌥" + mod + "[")} 最背面。右の欄の「重なり」でも</span></li>`;
   const view = `<li><b>図を動かす</b><span>何もない所をドラッグ、2本指でスクロール。拡大は ${k(mod)}＋スクロールかピンチ。${k("⇧1")} で全体</span></li>`;
   if (isBoard()) return `<ul class="help">
@@ -2290,7 +2295,7 @@ const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコ
 function msgHtml(id, c, isRoot) {
   if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
-  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" title="${esc(by.map(nameOf).join("、"))}">${EMOJI[e]} ${by.length}</button>` : "")).join("");
+  const chips = rx.map((by, e) => (by.length ? `<button type="button" class="cm-rx" data-rx="${e}" data-cid="${esc(id)}" aria-pressed="${!!(me && by.includes(me.id))}" data-tip="${esc(EMOJI[e] + " " + by.map(nameOf).join("、"))}" aria-label="${esc(EMOJI[e] + "：" + by.map(nameOf).join("、"))}"><span class="rx-f" aria-hidden="true">${by.slice(0, 3).map((u) => `<img alt="" src="${esc(faceOf(u))}">`).join("")}</span>${EMOJI[e]} ${by.length}</button>` : "")).join("");
   const tools = (canComment ? `<button type="button" class="cm-ib" data-act="emo" data-cid="${esc(id)}" aria-label="絵文字を付ける" title="絵文字を付ける">${IC("smile")}</button>` : "")
     + (mine ? `<button type="button" class="cm-ib" data-act="edit" data-cid="${esc(id)}" aria-label="直す" title="直す">${IC("edit")}</button><button type="button" class="cm-ib danger" data-act="del" data-cid="${esc(id)}" aria-label="消す" title="消す">${IC("trash")}</button>` : "");
   return `<div class="cm-msg${openTh.hl === id ? " hl" : ""}${delArm === id ? " arming" : ""}" data-mid="${esc(id)}">
@@ -2783,7 +2788,7 @@ async function shrinkImage(file) {
 }
 async function addImages(files, [cx, cy], atPtr = !!ptrWorld) {
   if (!canWrite) return;
-  if (!IMGS) { setStatus("err", "この画面では画像を置けません（アプリ版だけ）"); return; }
+  if (!IMGS || !IMGS.upload) { setStatus("err", "この画面では画像を置けません"); return; }
   const list = [...files].filter((f) => f && /^image\/(png|jpeg|webp|gif)$/.test(f.type)).slice(0, 12);
   if (!list.length) { setStatus("err", "置ける画像は PNG・JPEG・WebP・GIF です"); return; }
   setStatus("saving", list.length > 1 ? `画像を保存しています…（${list.length} 枚）` : "画像を保存しています…");

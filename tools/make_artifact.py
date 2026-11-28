@@ -37,7 +37,7 @@ else:
         sch = json.loads(re.search(r"^const SCH = (.*);$", old, re.M).group(1))
         meta = json.loads(re.search(r"^const META = (.*);$", old, re.M).group(1))
         fc_old = re.search(r"^const FRAME_COLORS = \[.*?^\];", old, re.M | re.S).group(0)
-    rep('<title>ER図</title>', '<title>ATS Console ER図</title>')
+    rep('<title>ER図</title>', '<title>図工室</title>')  # 会社で使うページの名前（このページの ER図の題名は「ATS Console ER図」のまま）
     rep('value="ER図"', 'value="ATS Console ER図"')
     rep('value="" placeholder="説明（クリックで書けます）"', f'value="{sub}" placeholder="説明（クリックで書けます）"')
     sch["file"] = f"shirushi-inc/ats-console の packages/database/prisma/schema.prisma（dev・{meta['head']}、schema の最終変更 {meta['schemaCommit']}）"
@@ -107,7 +107,7 @@ VIEWS_CSS = """
 rep("</style>", VIEWS_CSS + "</style>") if s.count("</style>") == 1 else None
 assert VIEWS_CSS in s, "</style> が1つではない"
 erdb = (tools / "artifact_erdb.js").read_text(encoding="utf-8")  # ER図の保存先を切りかえる入れ物（ER図の画面より先に読む）
-rep('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>window.__view = "er"; window.__viewKey = "er"; // 今出ている図（er・home・flow・kanban）\n' + ('window.__hasEmbedSchema = true; // ATS の schema が入っている\n' if ats_src else 'window.__homeFirst = true; window.__wsName = "ボードエディタ（汎用版）"; // 汎用版は図の一覧から。ページの名前\n') + '</script>\n<script>\n' + erdb + '\n</script>')
+rep('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>window.__view = "er"; window.__viewKey = "er"; // 今出ている図（er・home・flow・kanban）\n' + ('window.__hasEmbedSchema = true; window.__wsName = "図工室"; // ATS の schema が入っている。ページの名前\n' if ats_src else 'window.__homeFirst = true; window.__wsName = "ボードエディタ（汎用版）"; // 汎用版は図の一覧から。ページの名前\n') + '</script>\n<script>\n' + erdb + '\n</script>')
 # 図の部品（フローチャート・カンバン）とサンプルは、ER図の画面の頭で読み込む（サンプル入りで作る・ER図のサンプルで使う）
 samples = open(f"{root}/public/lib/samples.js", encoding="utf-8").read()
 assert "</script" not in samples.lower()
@@ -120,8 +120,22 @@ tail = ('<div id="flow-host" hidden></div>\n<div id="kanban-host" hidden></div>\
         "<script>\n" + fjs + "</script>\n"
         "<script>window.__mkHost({ host: \"kanban-host\", css: " + js_str(kcss) + ", markup: " + js_str(kmarkup) + ", root: \"__kanbanRoot\", use: \"__kanbanUse\", db: \"__kanbanDb\", save: \"__kanbanSave\" });</script>\n"
         "<script>\n" + kjs + "</script>\n"
-        "<script>\n" + flows_js + "\n</script>\n</body>")
+        + ("<script>\n" + (tools / "artifact_releases.js").read_text(encoding="utf-8") + "\n</script>\n" if ats_src else "")  # アップデート情報（会社で使うページだけ）
+        + "<script>\n" + flows_js + "\n</script>\n</body>")
 rep("</body>", tail)
 assert s.startswith("<!DOCTYPE html>")
+if ats_src:
+    # 会社で使うページ（ATS）には、別に作っているアプリのことを書かない：コメントのうちアプリの話のものを消し、名前の入った値を言いかえる
+    KW = re.compile(r"Tunagu|tunagu|Cloudflare|Worker\b|workers\.dev|er-editor|アプリ（|アプリ：|アプリだけ|アプリ版|アプリでは|アプリは|/api/|Access")
+    s = s.replace("application/x-tunagu", "application/x-board-editor")
+    s = re.sub(r"(?:(?<=^)|(?<=\s))/\*[\s\S]*?\*/", lambda m: "/* */" if KW.search(m.group(0)) else m.group(0), s, flags=re.M)
+    out = []
+    for ln in s.split("\n"):
+        m = re.search(r"(?:(?<=^)|(?<=[\s;{}(),]))//(?!/).*$", ln)
+        if m and KW.search(m.group(0)): ln = ln[:m.start()].rstrip()
+        out.append(ln)
+    s = "\n".join(out)
+    left = re.findall(r".{0,40}(?:Tunagu|tunagu|Cloudflare|Worker\b|workers\.dev|er-editor|アプリ（|アプリ：|アプリだけ|アプリ版|アプリでは|アプリは).{0,40}", s)
+    assert not left, left[:5]
 open(dst, "w", encoding="utf-8").write(s)
 print("ok", len(s))

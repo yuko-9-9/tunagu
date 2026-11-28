@@ -34,7 +34,11 @@
   const privBase = (id) => `data/users/${uid}/${id}`;
   const B = (id) => ((flows.get(id) || {}).priv ? privBase(id) : `flows/${id}`);
   const listData = (f) => { const o = { name: f.name, at: f.at, kind: f.kind }; if (f.by) o.by = f.by; return o; };
-  const isMine = (f) => !!(f && uid && (f.priv || f.by === uid));
+  const isMine = (f) => !!(f && uid && (f.priv || f.by === uid || !f.by)); // 作った人が記録されていない図（前の版で作った図）は、最初に公開範囲を変えた人が作った人になる
+  // 公開範囲のアイコン（みんな＝灰の人たち・自分だけ＝橙の鍵）。このページの ER図はいつも「みんな」
+  const scopeOf = (id) => (id !== "er" && (flows.get(id) || {}).priv ? "me" : "all");
+  const SCOPE_TXT = { all: "みんな", me: "自分だけ" }, SCOPE_IC = { all: "users", me: "lock" };
+  const badge = (id) => { const sc = scopeOf(id); return `<span class="sk-badge sk-${sc}" title="公開範囲：${SCOPE_TXT[sc]}" role="img" aria-label="公開範囲：${SCOPE_TXT[sc]}">${IC(SCOPE_IC[sc])}</span>`; };
   // 公開範囲（みんな／自分だけ）を選ぶ部品
   let newScope = "all";
   const scopeHtml = (cur) => `<div class="scope" role="radiogroup" aria-label="公開範囲">${[["all", "users", "みんな", "このページを開ける人全員が見られます"], ["me", "lock", "自分だけ", "ほかの人の一覧には出ず、開けません"]].map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${cur === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>`;
@@ -125,7 +129,34 @@
 .vm-name input { font: inherit; font-size: 14px; padding: 9px 11px; border: 1px solid #cfcfc9; border-radius: 9px; color: var(--ink); }
 .vm-bar { display: flex; justify-content: flex-end; gap: 8px; }
 .vm-q { font-size: 14px; margin: 4px 0 16px; line-height: 1.7; }
-.hm-btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }`;
+.hm-btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.sk-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; flex: none; vertical-align: -3px; margin-right: 6px; }
+.sk-badge .ui-ic { width: 13px !important; height: 13px !important; }
+#views .vt .sk-badge { margin-right: -2px; }
+.sk-all { color: #8a8f99; background: #f1f2f5; }
+.sk-me { color: #a24a06; background: #fff0dc; }
+.vm-note { display: flex; gap: 8px; align-items: flex-start; background: #f5f7fb; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; margin: 0 0 14px; line-height: 1.6; }
+.vm-note .ui-ic { width: 17px; height: 17px; color: var(--focus); margin-top: 2px; flex: none; }
+.sc-btn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; cursor: pointer; padding: 0; }
+.sc-btn .ui-ic { width: 16px; height: 16px; }
+.sc-btn:hover { filter: brightness(.95); box-shadow: 0 0 0 1px rgba(16,18,27,.12); }
+.sc-btn.sk-all { color: #6b717d; background: #f1f2f5; } .sc-btn.sk-me { color: #a24a06; background: #fff0dc; }
+.hm-upd { flex: none; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #dfe3f5; background: #fff; border-radius: 999px; padding: 6px 14px 6px 8px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(16,18,27,.05); }
+.hm-upd:hover { border-color: #b9c4ee; background: #f8f9ff; }
+.hm-upd .ui-ic { width: 15px; height: 15px; color: #3b4fd8; }
+.hm-upd .nw, .vm-rel h3 .nw { background: linear-gradient(135deg, #ff5a7a, #ff8a3d); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; border-radius: 999px; padding: 2px 8px; }
+.hm-upd .dt { color: var(--muted); font-weight: 500; }
+.vm-rel { display: grid; gap: 18px; margin: 6px 0 16px; }
+.vm-rel h3 { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 0 0 8px; }
+.vm-rel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vm-rel li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; background: #f8f9fb; border: 1px solid #eceef2; border-radius: 12px; padding: 10px 12px; }
+.vm-rel li .ic { width: 34px; height: 34px; border-radius: 9px; background: #eef1ff; color: #3b4fd8; display: grid; place-items: center; }
+.vm-rel li .ic .ui-ic { width: 18px; height: 18px; }
+.vm-rel li b { display: block; font-size: 13.5px; }
+.vm-rel li small { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.sc-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1a1a1a; color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 120; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 40px); }
+.sc-toast[hidden] { display: none; }
+.sc-toast .ui-ic { width: 17px; height: 17px; flex: none; }`;
   document.head.appendChild(st);
 
   // ---- 表示の切りかえ ----
@@ -188,7 +219,7 @@
       const on = cur === v, icon = IC(KINDS[k].ic);
       if (renaming === v) return `<span class="vt-grp on"><span class="vt on"><span class="ic">${icon}</span><input id="views-rn" value="${esc(name)}" aria-label="図の名前" maxlength="200"></span></span>`;
       const more = on && v !== "er" && canWrite ? `<button type="button" class="vt-more" data-more="${esc(v)}" aria-label="この図の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button>` : "";
-      return `<span class="vt-grp${on ? " on" : ""}"><button type="button" class="vt" data-v="${esc(v)}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${KINDS[k].name}）"><span class="ic" style="--kc:${KINDS[k].fg};--kb:${KINDS[k].bg}">${icon}</span><span class="nm">${esc(name)}</span>${v !== "er" && (flows.get(v) || {}).priv ? `<span class="lk" title="公開範囲：自分だけ">${IC("lock")}</span>` : ""}</button>${more}</span>`;
+      return `<span class="vt-grp${on ? " on" : ""}"><button type="button" class="vt" data-v="${esc(v)}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${KINDS[k].name}）"><span class="ic" style="--kc:${KINDS[k].fg};--kb:${KINDS[k].bg}">${icon}</span>${badge(v)}<span class="nm">${esc(name)}</span></button>${more}</span>`;
     };
     // 左はしの「一覧」はいつもここ（横にスクロールしても動かない）。図のタブとは見た目を分ける
     bar.innerHTML = `<div class="vt-pin"><button type="button" class="vt home" data-v="home" ${cur === "home" ? 'aria-current="page"' : ""} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></button></div>`
@@ -201,6 +232,7 @@
       rn.onblur = () => { if (!rn.isConnected) return; const id = renaming; renaming = null; const v = rn.value.trim(); if (id && v && flows.get(id) && v !== flows.get(id).name) rename(id, v); render(); };
     }
     if (cur === "home") renderHome();
+    drawScopeBtn();
   }
   bar.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
@@ -219,12 +251,12 @@
     const cnt = {}; for (const x of items) cnt[x.kind] = (cnt[x.kind] || 0) + 1;
     const chip = (k, label, icon) => `<button type="button" class="hm-chip" data-hk="${k}" aria-pressed="${homeKind === k}">${icon ? IC(icon) : ""}${label} <span class="n">${k ? cnt[k] : items.length}</span></button>`;
     home.innerHTML = `<div class="hm">
-      <div class="hm-top"><div><h1>図の一覧</h1><p>ER図・フローチャート・付箋ボード・画面遷移図・カンバンを、ひとつの場所でまとめて扱います。開いている人どうしで同時に直せて、変更はすぐ保存されます。</p></div></div>
+      <div class="hm-top"><div><h1>図の一覧</h1><p>ER図・フローチャート・付箋ボード・画面遷移図・カンバンを、ひとつの場所でまとめて扱います。開いている人どうしで同時に直せて、変更はすぐ保存されます。</p></div>${updBtn()}</div>
       <div class="hm-tools"><label class="hm-search">${IC("search")}<input id="hm-q" type="search" placeholder="図の名前で探す" value="${esc(homeQ)}" aria-label="図の名前で探す"></label>
         <div class="hm-chips" role="group" aria-label="種類でしぼる">${chip("", "すべて")}${Object.entries(KINDS).filter(([k]) => cnt[k]).map(([k, v]) => chip(k, v.name, v.ic)).join("")}</div></div>
       <div class="hm-grid">${canWrite ? (() => { const nk = homeKind && NEW_KINDS.includes(homeKind) ? homeKind : ""; return `<button type="button" class="hm-new" data-new="1"${nk ? ` data-nk="${nk}"` : ""}>${IC("plus")}<span>${nk ? KINDS[nk].name + "を作る" : "新しい図を作る"}<small>${nk ? KINDS[nk].sub : "迷ったら自由ボード。種類はあとで決められます"}</small></span></button>`; })() : ""}${shown.map((x) => { const K = KINDS[x.kind]; return `<article class="hm-card" data-open="${esc(x.id)}" tabindex="0" role="link" aria-label="${esc(x.name)}（${K.name}）を開く">
           <div class="hm-thumb" style="background:${K.bg};color:${K.fg}">${IC(K.ic)}</div>
-          <div class="hm-body"><div class="hm-name">${esc(x.name)}</div><div class="hm-meta"><span class="hm-kind" style="background:${K.bg};color:${K.fg}">${K.name}</span>${x.priv ? `<span class="hm-priv">${IC("lock")}自分だけ</span>` : ""}${moving.has(x.id) ? "<span>切りかえ中…</span>" : x.at ? `<span>作成 ${esc(when(x.at))}</span>` : x.id === "er" ? "<span>このページの ER図</span>" : ""}</div></div>
+          <div class="hm-body"><div class="hm-name">${badge(x.id)}${esc(x.name)}</div><div class="hm-meta"><span class="hm-kind" style="background:${K.bg};color:${K.fg}">${K.name}</span>${x.priv ? `<span class="hm-priv">${IC("lock")}自分だけ</span>` : ""}${moving.has(x.id) ? "<span>切りかえ中…</span>" : x.at ? `<span>作成 ${esc(when(x.at))}</span>` : x.id === "er" ? "<span>このページの ER図</span>" : ""}</div></div>
           <button type="button" class="hm-more" data-more="${esc(x.id)}" aria-label="${esc(x.name)} の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button></article>`; }).join("")}</div>
       ${shown.length ? "" : `<p class="hm-empty">当てはまる図がありません。</p>`}</div>`;
     const qi = $("hm-q"); qi.oninput = () => { homeQ = qi.value; renderHome(); };
@@ -235,6 +267,7 @@
     const more = t.closest("[data-more]"); if (more) { ev.stopPropagation(); return openMenu(more.dataset.more, more); }
     const nw = t.closest("[data-new]"); if (nw) { if (nw.dataset.nk) newKind = nw.dataset.nk; return openCreate(); }
     const hk = t.closest("[data-hk]"); if (hk) { homeKind = hk.dataset.hk; return renderHome(); }
+    if (t.closest("[data-upd]")) return releasesDialog();
     const card = t.closest("[data-open]"); if (card) return show(card.dataset.open);
   });
   home.addEventListener("keydown", (ev) => { const card = ev.target.closest && ev.target.closest("[data-open]"); if (card && ev.target === card && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); show(card.dataset.open); } });
@@ -301,9 +334,10 @@
     modal.innerHTML = `<div class="vm-box" role="dialog" aria-modal="true" aria-labelledby="vm-h" style="width:min(460px,100%)">
       <div class="vm-top"><h2 id="vm-h">${IC("lock")}公開範囲</h2><button type="button" class="vm-x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>
       <p class="vm-lead">「${esc(nameOfBoard(id))}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
+      ${f.by ? "" : `<div class="vm-note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>`}
       ${scopeHtml(f.priv ? "me" : "all")}
       <div class="vm-bar" style="margin-top:14px"><button type="button" class="hm-btn" data-x="1">やめる</button><button type="button" class="hm-btn primary" data-scopeok="${esc(id)}">${IC("check")}変える</button></div></div>`;
-    modal.hidden = false;
+    modal.hidden = false; setTimeout(() => { const c = modal.querySelector('[data-scope][aria-checked="true"]'); if (c) c.focus(); }, 20); // Esc で閉じられるように、画面の中へ
   }
   function dupDialog(id) {
     modal.innerHTML = `<div class="vm-box" role="dialog" aria-modal="true" aria-labelledby="vm-h" style="width:min(460px,100%)">
@@ -315,6 +349,62 @@
     modal.hidden = false; setTimeout(() => { const n = $("vm-name"); if (n) { n.focus(); n.select(); } }, 20);
   }
   const closeModal = () => { modal.hidden = true; modal.innerHTML = ""; };
+  // ---- アップデート情報（window.__artReleases。まだ見ていない新しい日付があれば「NEW!」） ----
+  const REL = window.__artReleases || [], REL_KEY = "art-release-seen:" + (location.pathname || "");
+  const relSeen = () => { try { return localStorage.getItem(REL_KEY) || ""; } catch (_) { return ""; } };
+  const ymd = (d) => String(d || "").replace(/-/g, "/");
+  function updBtn() {
+    if (!REL.length) return "";
+    const last = REL[0].date, isNew = last > relSeen();
+    return `<button type="button" class="hm-upd" data-upd="1" title="アップデート情報（増えた機能の一覧）">${isNew ? `<span class="nw">NEW!</span>` : IC("sparkle")}<span>${esc(ymd(last))} アップデート</span><span class="dt">${isNew ? "新しい機能が増えました" : "増えた機能を見る"}</span></button>`;
+  }
+  function releasesDialog() {
+    const seen = relSeen();
+    modal.innerHTML = `<div class="vm-box" role="dialog" aria-modal="true" aria-labelledby="vm-h">
+      <div class="vm-top"><h2 id="vm-h">${IC("sparkle")}アップデート情報</h2><button type="button" class="vm-x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>
+      <p class="vm-lead">このページに増えた機能です。新しい順に並んでいます。</p>
+      <div class="vm-rel">${REL.map((r) => `<section><h3>${esc(ymd(r.date))}${r === REL[0] && r.date > seen ? `<span class="nw">NEW</span>` : ""}</h3><ul>${r.items.map(([ic, t, d]) => `<li><span class="ic">${IC(ic)}</span><span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join("")}</ul></section>`).join("")}</div>
+      <div class="vm-bar"><button type="button" class="hm-btn primary" data-x="1" id="vm-cancel">${IC("check")}閉じる</button></div></div>`;
+    modal.hidden = false; setTimeout(() => { const c = $("vm-cancel"); if (c) c.focus({ preventScroll: true }); const bx = modal.querySelector(".vm-box"); if (bx) bx.scrollTop = 0; }, 20); // 上（新しい物）から読めるように
+    try { localStorage.setItem(REL_KEY, REL[0].date); } catch (_) {}
+    if (cur === "home") renderHome();
+  }
+  // ---- 知らせ（下に数秒） ----
+  const toastEl = document.createElement("div"); toastEl.className = "sc-toast"; toastEl.setAttribute("role", "status"); toastEl.hidden = true; document.body.appendChild(toastEl);
+  let toastT = null;
+  const toast = (text, ic = "check") => { toastEl.innerHTML = IC(ic) + esc(text); toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (toastEl.hidden = true), 3600); };
+  // ---- 題名の前の公開範囲のボタン（押すと公開範囲を変える。作った人だけ） ----
+  const SC_CSS = `.sc-btn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; cursor: pointer; padding: 0; }
+.sc-btn svg { width: 16px; height: 16px; }
+.sc-btn:hover { filter: brightness(.95); box-shadow: 0 0 0 1px rgba(16,18,27,.12); }
+.sc-btn.sk-all { color: #6b717d; background: #f1f2f5; } .sc-btn.sk-me { color: #a24a06; background: #fff0dc; }`;
+  const scBtns = new WeakMap();
+  function scopeBtnFor(root, input) {
+    let b = scBtns.get(input); if (b && b.isConnected) return b;
+    const w = document.createElement("span"); w.className = "sc-tw";
+    w.style.cssText = "display:flex;align-items:center;gap:6px;min-width:0;flex:" + (getComputedStyle(input).flex || "0 1 auto");
+    input.parentNode.insertBefore(w, input);
+    b = document.createElement("button"); b.type = "button"; b.className = "sc-btn";
+    w.append(b, input); input.style.flex = "1 1 auto"; input.style.minWidth = "0";
+    if (root !== document && !root.querySelector("style[data-sc]")) { const s2 = document.createElement("style"); s2.dataset.sc = "1"; s2.textContent = SC_CSS; root.appendChild(s2); }
+    b.addEventListener("click", () => {
+      const f = flows.get(cur);
+      if (cur !== "er" && cur !== "home" && canWrite && isMine(f)) return scopeDialog(cur);
+      toast(cur === "er" ? "このページの ER図は、このページを開ける人全員が見られます" : `公開範囲：${SCOPE_TXT[scopeOf(cur)]}（変えられるのは、この図を作った人だけです）`, SCOPE_IC[scopeOf(cur)]);
+    });
+    scBtns.set(input, b); return b;
+  }
+  function drawScopeBtn() {
+    if (!cur || cur === "home") return;
+    const kind = cur === "er" ? "er" : kindOf(flows.get(cur));
+    let root = document, inp = null;
+    if (kind === "er") inp = $("h-title");
+    else { const h = kind === "kanban" ? khost : host; root = h && h.shadowRoot; inp = root && root.getElementById("title"); }
+    if (!inp || !inp.parentNode) return;
+    const b = scopeBtnFor(root, inp), sc = scopeOf(cur), can = cur !== "er" && canWrite && isMine(flows.get(cur));
+    const t = `公開範囲：${SCOPE_TXT[sc]}${can ? "（押すと変えられます）" : ""}`;
+    b.className = "sc-btn sk-" + sc; b.innerHTML = IC(SCOPE_IC[sc]); b.title = t; b.setAttribute("aria-label", t);
+  }
   modal.addEventListener("click", (ev) => {
     if (ev.target === modal || ev.target.closest("[data-x]")) return closeModal();
     const sc = ev.target.closest("[data-scope]"); if (sc) { const v = sc.dataset.scope; sc.parentElement.querySelectorAll("[data-scope]").forEach((b) => b.setAttribute("aria-checked", String(b === sc))); if (modal.querySelector("[data-make]")) newScope = v; return; }
