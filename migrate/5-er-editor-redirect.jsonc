@@ -1,0 +1,10 @@
+// 後片付け：er-editor を「tunagu の URL へ送るだけ」にする（保存先の印も消す）。手順4 のあと、みんなが新しい URL で開けるのを確かめてから
+// npx wrangler deploy --config migrate/5-er-editor-redirect.jsonc
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "er-editor",
+  "main": "./redirect.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false
+}

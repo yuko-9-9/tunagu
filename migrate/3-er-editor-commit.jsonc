@@ -1,0 +1,49 @@
+// 手順3：もとの Worker「er-editor」から、保存先（図・人・画像）を tunagu に渡す（ここから先は前の版に戻せない）
+// npx wrangler deploy --config migrate/3-er-editor-commit.jsonc
+// 出力に Transferred (committed) が出れば OK。er-editor の URL も、そのまま使える
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "er-editor",
+  "main": "../src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/b/*"
+    ]
+  },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "autumn-lake-b95f.cloudflareaccess.com",
+    "ACCESS_AUD": "cff5d46f5f8c7c544fb66f53daf066f9c63fee34a2de07c4305efa728c412251"
+  },
+  "exports": {
+    "Boards": {
+      "type": "durable-object",
+      "state": "transferred",
+      "transferred_to": "tunagu"
+    },
+    "Board": {
+      "type": "durable-object",
+      "state": "transferred",
+      "transferred_to": "tunagu"
+    }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BOARDS",
+        "class_name": "Boards",
+        "script_name": "tunagu"
+      },
+      {
+        "name": "BOARD",
+        "class_name": "Board",
+        "script_name": "tunagu"
+      }
+    ]
+  }
+}

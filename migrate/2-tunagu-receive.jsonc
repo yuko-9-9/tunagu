@@ -1,0 +1,37 @@
+// 手順2：新しい Worker「tunagu」を出す（保存先を受け取る用意。まだ図は見えない）
+// npx wrangler deploy --config migrate/2-tunagu-receive.jsonc
+// 出力に Transfer pending（受け取り待ち）が出れば OK
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tunagu",
+  "main": "../src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/b/*"
+    ]
+  },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "autumn-lake-b95f.cloudflareaccess.com",
+    "ACCESS_AUD": "cff5d46f5f8c7c544fb66f53daf066f9c63fee34a2de07c4305efa728c412251"
+  },
+  "exports": {
+    "Boards": {
+      "type": "durable-object",
+      "state": "expecting-transfer",
+      "storage": "sqlite",
+      "transfer_from": "er-editor"
+    },
+    "Board": {
+      "type": "durable-object",
+      "state": "expecting-transfer",
+      "storage": "sqlite",
+      "transfer_from": "er-editor"
+    }
+  }
+}

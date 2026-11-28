@@ -1,0 +1,38 @@
+{
+  // このアプリの設定ファイル。name がそのまま URL の一部になる（https://tunagu.<あなたのサブドメイン>.workers.dev）
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tunagu",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  // workers.dev の URL だけで公開し、版ごとの Preview の URL は出さない（鍵をかけていない URL を作らないため）
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // public フォルダの中身（一覧と図の画面）をそのまま配る。/api/ と /b/ で始まる道だけ、先に src/index.js が受け取る
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/b/*"]
+  },
+
+  // Durable Object（どちらも SQLite に保存する型）
+  //   BOARDS: 図の一覧　　BOARD: 図1枚ごとの中身
+  "durable_objects": {
+    "bindings": [
+      { "name": "BOARDS", "class_name": "Boards" },
+      { "name": "BOARD", "class_name": "Board" }
+    ]
+  },
+  // 入口の Cloudflare Access の設定（README の手順5）。空のままだと、ログイン後の画面に入れる値が出る
+  //   ACCESS_TEAM_DOMAIN: Zero Trust のチームのドメイン（例 xxxx.cloudflareaccess.com）
+  //   ACCESS_AUD: Access のアプリの AUD タグ（Application Audience Tag）
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "autumn-lake-b95f.cloudflareaccess.com",
+    "ACCESS_AUD": "cff5d46f5f8c7c544fb66f53daf066f9c63fee34a2de07c4305efa728c412251"
+  },
+
+  "exports": {
+    "Boards": { "type": "durable-object", "storage": "sqlite" },
+    "Board": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
