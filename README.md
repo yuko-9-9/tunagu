@@ -194,7 +194,7 @@ npm run deploy
 ```
 - 初めてのときは、ブラウザが開いて Cloudflare へのログインと許可を求められる → 許可する
 - workers.dev のサブドメインをまだ決めていないときは、ここで決めるよう案内される
-- 終わると `https://er-editor.<サブドメイン>.workers.dev` の URL が出る
+- 終わると `https://tunagu.<サブドメイン>.workers.dev` の URL が出る（今は `https://tunagu.nyarumi.workers.dev`）
 
 ⚠️ この時点では、URL を知っている人なら誰でも開ける。図を作る前に、次の5で鍵をかける。
 
@@ -202,9 +202,9 @@ npm run deploy
 
 **Worker の画面の上の「Access」タブ（Worker ごとの Access、「Protect this Worker behind Access」）は使わない。** Cloudflare の説明に、Worker ごとの Access では WebSocket（このアプリの同時編集・コメント・カーソルの通り道）が 403 で断られる、静的ファイルを配る Worker（このアプリ）には `ctx.access` が渡らない、とある。代わりに、URL（ホスト名）ごとの Access（Zero Trust の self-hosted のアプリ）を使う。2026-11 の管理画面で、次の手順で動いた。
 
-1. Zero Trust をまだ使っていなければ：Workers & Pages → `er-editor` → 上のタブの **Access** → **Set up Zero Trust**。チーム名を決めて、プランは **Free**（支払い情報の登録は要るが、Free は $0・50人まで）。登録が済んだら、その画面のボタンは押さない
-2. 入ってよい人の決まり：Zero Trust → **Access controls** → **Policies** → **Add a policy**。名前（例 `er-editor members`）、Action は **Allow**、Include の **Emails** に入ってよい人のメールアドレス（会社のドメインごとなら **Emails ending in**）
-3. 鍵：Zero Trust → **Access controls** → **Applications** → **Create new application** → **Self-hosted and private** → **Continue**。Public hostnames で **Switch to custom input** を押して `er-editor.<サブドメイン>.workers.dev` を入れる（`er-` まで正しく）。Access policies の **Add current policies** で 2 の決まりを選んで保存
+1. Zero Trust をまだ使っていなければ：Workers & Pages → `tunagu` → 上のタブの **Access** → **Set up Zero Trust**。チーム名を決めて、プランは **Free**（支払い情報の登録は要るが、Free は $0・50人まで）。登録が済んだら、その画面のボタンは押さない
+2. 入ってよい人の決まり：Zero Trust → **Access controls** → **Policies** → **Add a policy**。名前（例 `Tunagu members`）、Action は **Allow**、Include の **Emails** に入ってよい人のメールアドレス（会社のドメインごとなら **Emails ending in**）
+3. 鍵：Zero Trust → **Access controls** → **Applications** → **Create new application** → **Self-hosted and private** → **Continue**。名前（例 `Tunagu`）を入れ、Public hostnames で Subdomain に `tunagu`、Domain に `<サブドメイン>.workers.dev` を選ぶ（選べないときは **Switch to custom input** で `tunagu.<サブドメイン>.workers.dev` を入れる。頭の `tunagu.` まで正しく）。Access policies の **Add current policies** で 2 の決まりを選んで保存
 4. ログインの方法：Zero Trust → **Integrations** → **Identity providers** → **Add an identity provider** → **One-time PIN**（メールにコードが届く。決まりに入っているアドレスにだけ送られる）
 5. シークレットウィンドウで URL を開く → Cloudflare のログイン画面 → ログインする
 6. 一覧のところに「アプリの設定（…ACCESS_TEAM_DOMAIN と ACCESS_AUD）がまだです」と、入れる2つの値が出る
