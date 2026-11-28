@@ -1,4 +1,4 @@
-# ER図エディタ（Cloudflare 版）
+# Tunagu（Cloudflare 版）
 
 みんなで同時に直せる ER 図・フローチャート・付箋ボード・画面遷移図・カンバンのアプリ。プロジェクトを問わず使える。図はいくつでも作れて、一覧の「新しい図を作る」で種類を選ぶ。
 
@@ -168,10 +168,10 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）。
 
 ### 2. フォルダを置いて、部品を入れる
 
-1. チャットで受け取った `er-editor.zip` をダブルクリックで開き、できた `er-editor` フォルダを `~/dev/projects/` に移す
+1. ソースは GitHub の `yuko-9-9/tunagu`（Private）。`~/dev/practice/tunagu` に置いている（はじめはチャットで受け取った zip を開いて置いた。もとの名前は er-editor）
 2. ターミナルで
    ```bash
-   cd ~/dev/projects/er-editor
+   cd ~/dev/practice/tunagu
    npm install
    ```
 

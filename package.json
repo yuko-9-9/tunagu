@@ -1,7 +1,7 @@
 {
-  "name": "er-editor",
+  "name": "tunagu",
   "private": true,
-  "description": "schema.prisma から作る・空から作る、みんなで直せる ER 図（Cloudflare Workers + Durable Objects）",
+  "description": "Tunagu：みんなで同時に直せる図のツール（ER図・フローチャート・付箋ボード・画面遷移図・カンバン。Cloudflare Workers + Durable Objects）",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
