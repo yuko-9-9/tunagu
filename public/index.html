@@ -15,6 +15,7 @@
 <script src="/lib/profile.js"></script>
 <script src="/lib/share.js"></script>
 <script src="/lib/releases.js"></script>
+<script src="/lib/help.js"></script>
 <script src="/lib/nav.js" defer></script>
 <style>
 :root { --canvas: #f3f4f6; --panel: #ffffff; --ink: #15171c; --muted: #5c6270; --rule: #e4e6eb; --focus: #3b4fd8; --danger: #c0392b; --font: "Geist", "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
@@ -478,16 +479,17 @@ async function openScope(id) {
   const b = boardOf(id); if (!b) return;
   let info = { scope: ShareKit.label(b).scope, people: [] };
   try { info = await api(`/api/boards/${id}/share`); } catch (_) {}
+  const cx = ShareKit.ctx(info, myId()); // ほかの人が作った図（管理者が変えるとき）は「作った人（名前）」の言い方にする
   openModal(`${top("公開範囲", "lock")}
-    <p class="lead">「${esc(b.name)}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
+    <p class="lead">「${esc(b.name)}」を見られる人を選びます。${cx.who ? `作った人：${esc(cx.who)}` : "変えられるのは、この図を作った人だけです。"}</p>
     ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
-    <div id="m-scope">${ShareKit.html(info.scope)}</div>
+    <div id="m-scope">${ShareKit.html(info.scope, cx.who)}</div>
     <div class="bar" style="margin-top:14px"><span class="msg" id="m-msg" role="status"></span><button type="button" class="btn" data-x="1">やめる</button><button type="button" class="btn primary" id="m-ok">${IC("check")}変える</button></div>`, "sm");
-  const ctl = ShareKit.mount($("m-scope"), { scope: info.scope, people: info.people, meId: myId(), api });
+  const ctl = ShareKit.mount($("m-scope"), { scope: info.scope, people: info.people, meId: cx.meId, who: cx.who, api });
   $("m-ok").onclick = async () => {
     const pr = ctl.problem(); if (pr) { ctl.showProblem(pr); return; }
     const v = ctl.value(); $("m-ok").disabled = true;
-    try { await api(`/api/boards/${id}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(ShareKit.done(v), ShareKit.label(v).ic); load(); }
+    try { await api(`/api/boards/${id}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(ShareKit.done(v, cx.who), ShareKit.label(v).ic); load(); }
     catch (e) { $("m-msg").className = "msg err"; $("m-msg").textContent = "変えられませんでした：" + e.message; $("m-ok").disabled = false; }
   };
 }

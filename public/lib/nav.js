@@ -2,12 +2,15 @@
    1段目：⌂ Tunagu（一覧へ）。図の画面だけ（一覧の画面は public/index.html の .topbar が1段目）
    2段目：左はしに固定の「一覧」、その右に図のタブ（作った順）、いちばん右に「＋ 新しい図」
    いま開いている図のタブには ⋯（名前を変える・複製する・公開範囲を変える・バックアップを保存・この図を消す）
-   図の一覧は /api/boards から読む（開いたとき・画面に戻ったとき・30秒ごと。一覧の画面では public/index.html が読んだものを tg:boards で受け取る） */
+   図の一覧は /api/boards から読む（開いたとき・画面に戻ったとき・30秒ごと。一覧の画面では public/index.html が読んだものを tg:boards で受け取る）
+   管理者（/api/me の admin）には、1段目の右に「管理者｜管理画面」を出す（押すと /admin）。ほかの人には何も出さない
+   管理者が、ふだん見られない図を開いたときは、その図のタブも出す（/api/boards?with=<図>。タブに盾の印） */
 (() => {
   "use strict";
   const BRAND = "Tunagu";
   const m = location.pathname.match(/^\/b\/([^/]+)/);
-  const here = m ? decodeURIComponent(m[1]) : null; // null＝一覧の画面
+  const here = m ? decodeURIComponent(m[1]) : null; // null＝一覧の画面（管理画面も）
+  const onAdmin = location.pathname === "/admin"; // 管理画面
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const withAs = (u) => (window.erProfile ? window.erProfile.withAs(u) : u);
   const CSS = `
@@ -16,6 +19,14 @@
 .tg-top { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 16px; border-bottom: 1px solid #e4e6eb; }
 .tg-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: .04em; color: #15171c; text-decoration: none; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
 .tg-brand:hover { background: #f4f5f7; }
+.tg-admin { display: inline-flex; align-items: center; gap: 0; height: 30px; border-radius: 999px; background: #1d2540; color: #fff; text-decoration: none; font: 600 12.5px "Geist", "LINE Seed JP", "Hiragino Sans", system-ui, sans-serif; white-space: nowrap; flex: none; box-shadow: 0 1px 2px rgba(16,24,40,.18); }
+.tg-admin b { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 9px; font-weight: 700; letter-spacing: .04em; }
+.tg-admin b .ui-ic { width: 15px; height: 15px; color: #fbbf24; }
+.tg-admin span { padding: 0 12px 0 10px; border-left: 1px solid rgba(255,255,255,.28); color: #dfe4f3; font-weight: 500; }
+.tg-admin:hover { background: #2b3660; }
+.tg-admin[aria-current="page"] span { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.tg-row .vt .vt-adm { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: #1d2540; color: #fbbf24; flex: none; margin-right: -2px; }
+.tg-row .vt .vt-adm .ui-ic { width: 12px; height: 12px; }
 .tg-brand .ui-ic { width: 18px; height: 18px; color: #3b3f48; }
 .tg-row { display: flex; align-items: center; min-height: 46px; background: #fff; border-bottom: 1px solid #e4e6eb; }
 .tg-row .vt-pin { flex: none; display: flex; align-items: center; padding: 0 10px; height: 46px; border-right: 1px solid #e4e6eb; }
@@ -104,12 +115,28 @@
     if (topbar) { topbar.appendChild(row); wrap = topbar; } // 一覧の画面：.topbar（⌂ Tunagu・自分のアイコン）の下にくっつける
     else {
       wrap = document.createElement("div"); wrap.className = "tg";
-      wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ">${IC("home")}${esc(BRAND)}</a></div>`;
+      wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ">${IC("home")}${esc(BRAND)}</a><span style="flex:1"></span></div>`;
+      if (window.HelpKit) wrap.querySelector(".tg-top").appendChild(window.HelpKit.button()); // 使い方（絵つき。public/lib/help.js）
       wrap.appendChild(row);
       document.body.prepend(wrap);
       document.querySelectorAll("a.back").forEach((a) => { a.hidden = true; a.style.display = "none"; });
     }
     if (!here) document.querySelectorAll(".topbar a.brand").forEach((a) => a.setAttribute("href", withAs("/")));
+    if (topbar && window.HelpKit && !onAdmin) { const me = topbar.querySelector("#me"), b = window.HelpKit.button(); if (me) me.parentNode.insertBefore(b, me); else topbar.querySelector(".in").appendChild(b); } // 一覧の右上にも「使い方」
+
+    // ---- 管理者：1段目の右に「管理者｜管理画面」（押すと /admin）。/api/me の admin を見て出す（ほかの人には出さない） ----
+    function drawAdmin(me) {
+      if (!me || !me.admin || document.querySelector(".tg-admin")) return;
+      const a = document.createElement("a"); a.className = "tg-admin"; a.href = withAs("/admin");
+      a.title = "管理者としてログインしています。押すと、すべての図の一覧（管理画面）を開きます";
+      a.innerHTML = `<b>${IC("shield")}管理者</b><span>管理画面</span>`;
+      if (onAdmin) a.setAttribute("aria-current", "page");
+      const host = topbar ? topbar.querySelector(".in") : wrap.querySelector(".tg-top");
+      const before = host.querySelector(".hk-btn, #me"); // 「使い方」とアカウントの左
+      if (before) host.insertBefore(a, before); else host.appendChild(a);
+    }
+    window.addEventListener("tg:me", (ev) => drawAdmin(ev.detail));
+    if (window.erProfile && window.erProfile.me()) drawAdmin(window.erProfile.me());
 
     // ---- タブ ----
     let list = null, sig = "", centered = false;
@@ -119,10 +146,10 @@
       const keep = centered && row.querySelector(".vt-tabs") ? row.querySelector(".vt-tabs").scrollLeft : null;
       const tab = (b) => {
         const on = b.id === here, k = K[kindOf(b.type)], name = nameOf(b);
-        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span>${SK.badge(b)}<span class="nm">${esc(name)}</span></a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
+        return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）${b.adm ? "。管理者として開いています" : ""}"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span>${b.adm ? `<span class="vt-adm" role="img" aria-label="管理者として開いています">${IC("shield")}</span>` : ""}${SK.badge(b)}<span class="nm">${esc(name)}</span></a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
       };
       const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map(tab).join("");
-      row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
+      row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here || onAdmin ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
         + `<div class="vt-tabs">${tabs}<a class="vt add" href="${esc(withAs("/#new"))}" data-add="1">${IC("plus")}新しい図</a></div>`;
       const strip = row.querySelector(".vt-tabs");
       if (keep !== null) strip.scrollLeft = keep;
@@ -130,11 +157,11 @@
     }
     function setList(arr) {
       const next = (arr || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
-      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.scope, b.shareN, b.mine, b.claim]));
+      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.scope, b.shareN, b.mine, b.claim, b.adm, b.other]));
       if (s === sig && list) return; sig = s; list = next; render(); drawScope();
     }
     async function load() {
-      try { const res = await fetch(withAs("/api/boards")); if (res.ok) setList(await res.json()); else if (list === null) setList([]); }
+      try { const res = await fetch(withAs("/api/boards" + (here ? "?with=" + encodeURIComponent(here) : ""))); if (res.ok) setList(await res.json()); else if (list === null) setList([]); }
       catch (_) { if (list === null) setList([]); }
     }
     render(); load();
@@ -261,14 +288,15 @@
       const b = cur(); if (!b) return;
       let info = { scope: SK.label(b).scope, people: [] };
       try { info = await api(`/api/boards/${here}/share`); } catch (_) {}
-      openModal("公開範囲", "lock", `<p class="lead">「${esc(nameOf(b))}」を見られる人を選びます。変えられるのは、この図を作った人だけです。</p>
+      const cx = SK.ctx ? SK.ctx(info, myId()) : { meId: myId(), who: "" }; // ほかの人が作った図（管理者が変えるとき）は「作った人（名前）」の言い方にする
+      openModal("公開範囲", "lock", `<p class="lead">「${esc(nameOf(b))}」を見られる人を選びます。${cx.who ? `作った人：${esc(cx.who)}` : "変えられるのは、この図を作った人だけです。"}</p>
         ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
-        <div id="tg-scope">${SK.html(info.scope)}</div>${bar("check", "変える")}`);
-      const ctl = SK.mount($m("#tg-scope"), { scope: info.scope, people: info.people, meId: myId(), api });
+        <div id="tg-scope">${SK.html(info.scope, cx.who)}</div>${bar("check", "変える")}`);
+      const ctl = SK.mount($m("#tg-scope"), { scope: info.scope, people: info.people, meId: cx.meId, who: cx.who, api });
       $m("#tg-ok").onclick = async () => {
         const pr = ctl.problem(); if (pr) { ctl.showProblem(pr); return; }
         const v = ctl.value(); $m("#tg-ok").disabled = true;
-        try { await api(`/api/boards/${here}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(SK.done(v), SK.label(v).ic); load(); }
+        try { await api(`/api/boards/${here}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(SK.done(v, cx.who), SK.label(v).ic); load(); }
         catch (e) { fail("変えられませんでした", e); }
       };
     }

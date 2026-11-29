@@ -7,6 +7,7 @@
 const KK = window.KanbanKit;
 const ROOT = window.__kanbanRoot || document;
 const APP_VIEW = "kanban";
+if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: "kanban", auto: true }); // 使い方（絵つき。public/lib/help.js。アプリだけ）
 const KB_USE = (n) => (window.__kanbanUse ? window.__kanbanUse(n) : window.claude.use(n));
 const $ = (id) => ROOT.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -68,6 +69,8 @@ async function resolveProfiles() {
 function setStatus(kind, text) {
   const s = $("status"); s.classList.toggle("err", kind === "err");
   s.textContent = text || ({ saving: "保存中…", saved: "保存しました", ro: "見るだけの表示です", idle: "" })[kind] || "";
+  // 「保存しました」は2秒で消す（保存中・保存できなかったときは出したまま）
+  clearTimeout(setStatus.t); if (kind === "saved" && !text) setStatus.t = setTimeout(() => { if (s.textContent === "保存しました") s.textContent = ""; }, 2000);
 }
 function writeOne(c) {
   const ref = db.doc(`${c.coll}/${c.id}`);

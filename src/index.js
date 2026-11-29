@@ -17,6 +17,10 @@
 //   /api/b/<id>/history/<版> その版の中身（GET）／消す（DELETE）
 //   /api/me                 自分のアカウント（GET）／名前とアイコンを変える（PUT { name, icon }）
 //   /api/people?ids=a,b     ほかの人の名前とアイコン
+//   /admin                  管理画面（すべての図：作った人・作った日・公開範囲・見られる人。管理者だけ。ほかの人には 404）
+//   /api/admin/boards       管理画面の中身（GET。管理者だけ）
+//   管理者：wrangler のシークレット ADMIN_EMAILS（メールをカンマ区切り）に入っている人。どの図も見られて、公開範囲・名前を変えられる。
+//     ふだん見られない図を開いたときは、ほかの人の「今見ている人」に出さず、カンバンの担当の候補（members）や開いたときの自動の履歴にも残さない
 // ログインは入口の Cloudflare Access。メールアドレスで本人を確かめ、名前とアイコンはこのアプリで登録する
 import { DurableObject } from "cloudflare:workers";
 import { verifyAccess, tokenOf, teamOf, peek } from "./access.js";
@@ -60,7 +64,20 @@ async function whoAmI(request, env, ctx, url) {
   }
   if (!email && env.ALLOW_NO_ACCESS === "1") email = url.searchParams.get("as") || env.DEV_EMAIL || "dev@example.com";
   if (!email) return null;
-  return { id: await userIdOf(email), email: email.toLowerCase(), idpName };
+  const e = email.toLowerCase();
+  return { id: await userIdOf(e), email: e, idpName, admin: adminsOf(env).includes(e) };
+}
+// 管理者のメール（シークレット ADMIN_EMAILS。カンマ・空白区切り）
+function adminsOf(env) { return String((env && env.ADMIN_EMAILS) || "").toLowerCase().split(/[\s,;]+/).filter(Boolean); }
+// 図へのリクエストを Board に渡すときのヘッダー。x-er-* は画面からは受け取らない（ここで付けたものだけ使う）
+//   x-er-user：だれか／x-er-admin：管理者／x-er-quiet：管理者が、ふだん見られない図を開いている（ほかの人に出さない）
+function fwd(request, me, quiet) {
+  const h = new Headers(request.headers);
+  for (const k of [...h.keys()]) if (k.toLowerCase().startsWith("x-er-")) h.delete(k);
+  h.set("x-er-user", me.id);
+  if (me.admin) h.set("x-er-admin", "1");
+  if (quiet) h.set("x-er-quiet", "1");
+  return new Request(request, { headers: h });
 }
 // ログインを確かめられなかったときの説明（設定がまだなら、何を入れればよいかも出す）
 function loginHelp(request, env) {
@@ -114,9 +131,28 @@ export default {
     const registry = env.BOARDS.getByName("all"); // 図の一覧と、人（名前・アイコン）は1か所にまとめて持つ
     const me = await whoAmI(request, env, ctx, url);
     if (!me) return text(loginHelp(request, env), 401);
+    // 図を見られるか（管理者は、図があればいつも見られる）／ふだんは見られない図を管理者が開いているか
+    const see = async (id) => ID_RE.test(id) && (me.admin ? await registry.has(id) : await registry.canSee(id, me.id));
+    const quietOf = async (id) => me.admin && !(await registry.canSee(id, me.id));
+
+    // 管理画面（管理者だけ。ほかの人には、ないものとして 404）
+    if (p === "/admin" || p === "/admin.html" || p === "/admin/") {
+      if (!me.admin) return text("見つかりません", 404);
+      if (p !== "/admin") return Response.redirect(new URL("/admin" + url.search, url), 302);
+      const asset = await env.ASSETS.fetch(new Request(new URL("/admin", url), { method: "GET" }));
+      if (!asset.ok) return asset;
+      const res = new Response(asset.body, asset); res.headers.delete("etag"); res.headers.set("cache-control", "no-store");
+      return res;
+    }
+    if (p === "/api/admin/boards") {
+      if (!me.admin) return text("見つかりません", 404);
+      if (request.method !== "GET") return text("使えない操作です", 405);
+      return Response.json(await registry.adminList(me.id));
+    }
 
     if (p === "/api/me") {
-      if (request.method === "GET") return Response.json(await registry.touchPerson(me));
+      const withAdmin = (r) => (me.admin && r ? { ...r, admin: true } : r); // 管理者には admin: true（上の帯に「管理者」と出す）
+      if (request.method === "GET") return Response.json(withAdmin(await registry.touchPerson(me)));
       if (request.method === "PUT") {
         const body = await request.json().catch(() => ({}));
         const name = String(body.name || "").trim().slice(0, 40);
@@ -124,7 +160,7 @@ export default {
         if (!name) return text("名前を入れてください", 400);
         if (icon && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(icon) || icon.length > 300000)) return text("アイコンの画像を読めませんでした", 400);
         await registry.touchPerson(me);
-        return Response.json(await registry.setProfile(me.id, name, icon));
+        return Response.json(withAdmin(await registry.setProfile(me.id, name, icon)));
       }
       return text("使えない操作です", 405);
     }
@@ -135,7 +171,13 @@ export default {
     if (p === "/api/directory") return Response.json(await registry.directory());
 
     if (p === "/api/boards") {
-      if (request.method === "GET") return Response.json(await registry.list(me.id));
+      if (request.method === "GET") {
+        const out = await registry.list(me.id, me.admin);
+        // 管理者が、ふだん見られない図を開いているとき：上の帯のタブに、その図も足す（?with=<図の id>。adm: true）
+        const w = url.searchParams.get("with");
+        if (me.admin && w && ID_RE.test(w) && !out.some((b) => b.id === w)) { const x = await registry.one(w, me.id, true); if (x) out.push({ ...x, adm: true }); }
+        return Response.json(out);
+      }
       if (request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const name = String(body.name || "").trim().slice(0, 200) || "名前のない図";
@@ -149,22 +191,22 @@ export default {
 
     let m = p.match(/^\/api\/boards\/([^/]+)\/share$/);
     if (m) {
-      if (!ID_RE.test(m[1]) || !(await registry.canSee(m[1], me.id))) return text("図が見つかりません", 404);
-      return Response.json(await registry.shareInfo(m[1], me.id));
+      if (!(await see(m[1]))) return text("図が見つかりません", 404);
+      return Response.json(await registry.shareInfo(m[1], me.id, me.admin));
     }
 
     m = p.match(/^\/api\/boards\/([^/]+)$/);
     if (m) {
       const id = m[1];
-      if (!ID_RE.test(id) || !(await registry.canSee(id, me.id))) return text("図が見つかりません", 404);
+      if (!(await see(id))) return text("図が見つかりません", 404);
       if (request.method === "PATCH") {
         const body = await request.json().catch(() => ({}));
         const name = String(body.name || "").trim().slice(0, 200);
         const sc = await scopeFrom(body);
         if (sc && sc.error) return text(sc.error, 400);
-        if (sc) { // 公開範囲：作った人だけ。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人を作った人にする
+        if (sc) { // 公開範囲：作った人だけ（管理者はどの図も）。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人を作った人にする
           const owner = await registry.ownerOf(id);
-          if (owner && owner !== me.id) return text("この図を作った人だけが変えられます", 403);
+          if (owner && owner !== me.id && !me.admin) return text("この図を作った人だけが変えられます", 403);
         }
         if (name) await registry.rename(id, name);
         if (body.type !== undefined) {
@@ -191,11 +233,10 @@ export default {
     m = p.match(/^\/api\/b\/([^/]+)\/(ws|export|import)$/);
     if (m) {
       const [, id, what] = m;
-      if (!ID_RE.test(id) || !(await registry.canSee(id, me.id))) return text("図が見つかりません", 404);
+      if (!(await see(id))) return text("図が見つかりません", 404);
       if (what === "ws" && request.headers.get("Upgrade") !== "websocket") return text("WebSocket でつないでください", 426);
       if (what === "import") await registry.touch(id);
-      const h = new Headers(request.headers); h.set("x-er-user", me.id); // 図の中で、だれの書き込み・カーソルかを分かるようにする
-      const res = await env.BOARD.getByName(id).fetch(new Request(request, { headers: h }));
+      const res = await env.BOARD.getByName(id).fetch(fwd(request, me, await quietOf(id))); // 図の中で、だれの書き込み・カーソルかを分かるようにする
       if (what !== "export" || !res.ok) return res;
       // 書き出し：図の種類も入れておく（JSON から作るときに、ER図かフローチャートかを分かるように）
       const type = await registry.typeOf(id), out = { type, ...(await res.json()) };
@@ -204,29 +245,27 @@ export default {
 
     m = p.match(/^\/api\/b\/([^/]+)\/history(?:\/([A-Za-z0-9_-]{1,40}))?$/);
     if (m) {
-      if (!ID_RE.test(m[1]) || !(await registry.canSee(m[1], me.id))) return text("図が見つかりません", 404);
-      const h = new Headers(request.headers); h.set("x-er-user", me.id);
-      return env.BOARD.getByName(m[1]).fetch(new Request(request, { headers: h }));
+      if (!(await see(m[1]))) return text("図が見つかりません", 404);
+      return env.BOARD.getByName(m[1]).fetch(fwd(request, me, await quietOf(m[1])));
     }
 
     // 画像：保存（POST /img）と、返す（GET /img/<画像の id>）。どちらも図を見られる人だけ
     m = p.match(/^\/api\/b\/([^/]+)\/img(?:\/([^/]+))?$/);
     if (m) {
       const [, id, iid] = m;
-      if (!ID_RE.test(id) || !(await registry.canSee(id, me.id))) return text("図が見つかりません", 404);
+      if (!(await see(id))) return text("図が見つかりません", 404);
       if (iid ? request.method !== "GET" || !IMG_ID_RE.test(iid) : request.method !== "POST") return text("使えない操作です", 405);
       if (!iid) {
         const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
         if (!IMG_TYPES.includes(type)) return text("PNG・JPEG・WebP・GIF の画像を送ってください", 415);
         if (Number(request.headers.get("content-length") || 0) > IMG_MAX) return text("画像が大きすぎます（5MB まで）", 413);
       }
-      const h = new Headers(request.headers); h.set("x-er-user", me.id);
-      return env.BOARD.getByName(id).fetch(new Request(request, { headers: h }));
+      return env.BOARD.getByName(id).fetch(fwd(request, me, false));
     }
 
     m = p.match(/^\/b\/([^/]+)\/?$/);
     if (m) {
-      if (!ID_RE.test(m[1]) || !(await registry.canSee(m[1], me.id))) return text("図が見つかりません。図の一覧（/）から開いてください", 404);
+      if (!(await see(m[1]))) return text("図が見つかりません。図の一覧（/）から開いてください", 404);
       const type = await registry.typeOf(m[1]), page = PAGE_OF(type);
       // 図の画面のファイルを返す（種類ごと）。種類はあとから変わるので、ブラウザに残さない（If-None-Match を渡すと 304 で古い種類のまま開くため、条件なしで取る）
       const asset = await env.ASSETS.fetch(new Request(new URL(page, url), { method: "GET" }));
@@ -272,9 +311,27 @@ export class Boards extends DurableObject {
   static SEE = "(b.private = 0 OR b.owner = ? OR (b.private = 2 AND EXISTS (SELECT 1 FROM shares s WHERE s.board = b.id AND s.person = ?)))";
   // 一覧。mine は公開範囲を変えられるか（自分が作った図か、作った人が記録されていない図）。claim は作った人が記録されていない図（変えると自分が作った人になる）
   //   scope は公開範囲、shareN は「選んだ人だけ」で選ばれている人の数（作った人は入れない）。private は前からの形（みんな以外なら true）
-  list(me) {
-    return this.sql.exec(`SELECT b.id, b.name, b.type, b.owner, b.private, b.created_at AS createdAt, b.updated_at AS updatedAt, (SELECT COUNT(*) FROM shares s WHERE s.board = b.id) AS shareN FROM boards b WHERE ${Boards.SEE} ORDER BY b.created_at DESC`, me, me).toArray()
-      .map((r) => ({ id: r.id, name: r.name, type: r.type, createdAt: r.createdAt, updatedAt: r.updatedAt, private: r.private !== 0, scope: SCOPE_OF(r.private), shareN: r.private === 2 ? r.shareN : 0, mine: !r.owner || r.owner === me, claim: !r.owner }));
+  //   admin：管理者（どの図の公開範囲も変えられるので mine はいつも true。claim は作った人が記録されていない図のまま）
+  static ROW = "b.id, b.name, b.type, b.owner, b.private, b.created_at AS createdAt, b.updated_at AS updatedAt, (SELECT COUNT(*) FROM shares s WHERE s.board = b.id) AS shareN";
+  static shape(r, me, admin) { return { id: r.id, name: r.name, type: r.type, createdAt: r.createdAt, updatedAt: r.updatedAt, private: r.private !== 0, scope: SCOPE_OF(r.private), shareN: r.private === 2 ? r.shareN : 0, mine: !!admin || !r.owner || r.owner === me, claim: !r.owner, ...(admin && r.owner && r.owner !== me ? { other: true } : {}) }; }
+  list(me, admin = false) {
+    return this.sql.exec(`SELECT ${Boards.ROW} FROM boards b WHERE ${Boards.SEE} ORDER BY b.created_at DESC`, me, me).toArray().map((r) => Boards.shape(r, me, admin));
+  }
+  // 1枚だけ（見られるかは呼ぶ側で確かめる）
+  one(id, me, admin = false) { const r = this.sql.exec(`SELECT ${Boards.ROW} FROM boards b WHERE b.id = ?`, id).toArray()[0]; return r ? Boards.shape(r, me, admin) : null; }
+  // 管理画面：すべての図と、作った人・見られる人。人の名前・アイコンは people に1回だけ入れる（アイコンは大きいので）
+  //   see：管理者がふだんから見られる図か（みんな・自分が作った・自分が選ばれている）
+  adminList(me) {
+    const boards = this.sql.exec(`SELECT b.id, b.name, b.type, b.owner, b.private, b.created_at AS createdAt, b.updated_at AS updatedAt, ${Boards.SEE} AS see FROM boards b ORDER BY b.created_at DESC`, me, me).toArray();
+    const shares = new Map();
+    for (const r of this.sql.exec("SELECT board, person, email FROM shares").toArray()) { if (!shares.has(r.board)) shares.set(r.board, []); shares.get(r.board).push({ id: r.person, email: r.email || "" }); }
+    const people = {};
+    for (const r of this.sql.exec("SELECT id, email, name, icon, idp_name FROM people").toArray()) people[r.id] = { name: r.name || r.idp_name || "", email: r.email, icon: r.icon || "" };
+    return {
+      me,
+      boards: boards.map((b) => ({ id: b.id, name: b.name, type: b.type, createdAt: b.createdAt, updatedAt: b.updatedAt, scope: SCOPE_OF(b.private), owner: b.owner || null, share: b.private === 2 ? (shares.get(b.id) || []) : [], see: !!b.see })),
+      people,
+    };
   }
   has(id) { return this.sql.exec("SELECT 1 FROM boards WHERE id = ?", id).toArray().length > 0; }
   canSee(id, me) { return this.sql.exec(`SELECT 1 FROM boards b WHERE b.id = ? AND ${Boards.SEE}`, id, me, me).toArray().length > 0; }
@@ -292,11 +349,11 @@ export class Boards extends DurableObject {
     return [owner, ...(scope === "some" ? this.sql.exec("SELECT person FROM shares WHERE board = ?", id).toArray().map((r) => r.person) : [])].filter(Boolean);
   }
   // 公開範囲と、見られる人（名前・アイコン・メール。まだログインしたことのない人は、足したときのメール）
-  shareInfo(id, me) {
+  shareInfo(id, me, admin = false) {
     const b = this.sql.exec("SELECT owner, private FROM boards WHERE id = ?", id).toArray()[0]; if (!b) return null;
     const person = (pid, email) => { const r = this.personRow(pid); return r ? { id: pid, name: r.name, icon: r.icon, email: r.email, joined: true } : { id: pid, name: "", icon: "", email: email || "", joined: false }; };
     const people = this.sql.exec("SELECT person, email FROM shares WHERE board = ?", id).toArray().map((r) => person(r.person, r.email));
-    return { scope: SCOPE_OF(b.private), owner: b.owner ? person(b.owner, "") : null, people: b.private === 2 ? people : [], mine: !b.owner || b.owner === me };
+    return { scope: SCOPE_OF(b.private), owner: b.owner ? person(b.owner, "") : null, people: b.private === 2 ? people : [], mine: !!admin || !b.owner || b.owner === me };
   }
   typeOf(id) { const r = this.sql.exec("SELECT type FROM boards WHERE id = ?", id).toArray()[0]; return r ? r.type : null; }
   create(name, type = "er", owner = "", scope = "all", entries = []) {
@@ -326,10 +383,10 @@ export class Board extends DurableObject {
     this.pres = { day: "", n: 0, saved: 0 };
   }
 
-  // 公開範囲が変わったとき：もう見られない人のつなぎを切る（4003。画面は一覧に戻る）
+  // 公開範囲が変わったとき：もう見られない人のつなぎを切る（4003。画面は一覧に戻る）。管理者は切らない
   kick(allowed) {
     const ok = new Set(allowed || []);
-    for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (!a || !ok.has(a.by)) { try { ws.close(4003, "forbidden"); } catch (_) {} } }
+    for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (!a || (!a.admin && !ok.has(a.by))) { try { ws.close(4003, "forbidden"); } catch (_) {} } }
   }
 
   // ---- 画像 ----
@@ -395,7 +452,7 @@ export class Board extends DurableObject {
   }
   peersExcept(ws) {
     const out = [];
-    for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = w.deserializeAttachment(); if (a) out.push({ peer: a.peer, by: a.by, presence: a.pres || {} }); }
+    for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = w.deserializeAttachment(); if (a && !a.quiet) out.push({ peer: a.peer, by: a.by, presence: a.pres || {} }); } // quiet（管理者がふだん見られない図を開いている）は出さない
     return out;
   }
   sendOthers(ws, msg) { const t = JSON.stringify(msg); for (const w of this.ctx.getWebSockets()) if (w !== ws) { try { w.send(t); } catch (_) {} } }
@@ -416,6 +473,7 @@ export class Board extends DurableObject {
     if (!hid && request.method === "POST") {
       let body; try { body = await request.json(); } catch (_) { return text("JSON として読めません", 400); }
       if (!body || !body.data || typeof body.data !== "object") return text("中身がありません", 400);
+      if (body.auto && request.headers.get("x-er-quiet") === "1") return Response.json({ skipped: true }); // 管理者がふだん見られない図を開いたとき：開いたときの自動の版は残さない
       const data = Object.fromEntries(Object.entries(body.data).filter(([c, v]) => CONTENT.includes(c) && v && typeof v === "object"));
       if (JSON.stringify(data).length > 8000000) return text("中身が大きすぎて残せません", 413);
       return Response.json(this.histAdd({ label: body.label, auto: !!body.auto, h: body.h, data }, by));
@@ -479,10 +537,12 @@ export class Board extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     const att = { peer: crypto.randomUUID().replace(/-/g, "").slice(0, 12), by: request.headers.get("x-er-user") || null, pres: {} };
+    if (request.headers.get("x-er-admin") === "1") att.admin = true; // 管理者（公開範囲が変わっても切らない）
+    if (request.headers.get("x-er-quiet") === "1") att.quiet = true; // 管理者が、ふだん見られない図を開いている：ほかの人の「今見ている人」に出さない
     server.serializeAttachment(att);
     server.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() }));
     server.send(JSON.stringify({ type: "hello", peer: att.peer, by: att.by, peers: this.peersExcept(server) }));
-    this.sendOthers(server, { type: "pres", peer: att.peer, by: att.by, presence: {} });
+    if (!att.quiet) this.sendOthers(server, { type: "pres", peer: att.peer, by: att.by, presence: {} });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -493,7 +553,8 @@ export class Board extends DurableObject {
     const att = ws.deserializeAttachment() || {};
     if (m && m.type === "resync") { ws.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() })); return; }
     if (m && m.type === "pres") {
-      // カーソル：形を確かめて、ほかの人に配るだけ（保存しない）
+      // カーソル：形を確かめて、ほかの人に配るだけ（保存しない）。quiet の人のカーソルは配らない
+      if (att.quiet) return;
       if (!this.countPres()) { ws.send(JSON.stringify({ type: "pres-off" })); return; }
       const c = m.presence && Array.isArray(m.presence.c) && m.presence.c.length === 2 && m.presence.c.every((v) => typeof v === "number" && isFinite(v)) ? [Math.round(m.presence.c[0]), Math.round(m.presence.c[1])] : null;
       const k = m.presence && typeof m.presence.k === "string" && ID_RE.test(m.presence.k) ? m.presence.k : null; // カンバン：開いているカード
@@ -505,6 +566,7 @@ export class Board extends DurableObject {
     const reply = (ok, code) => ws.send(JSON.stringify({ type: "ack", req: m.req, ok, code }));
     if (!m || !COLLS.includes(m.coll) || typeof m.id !== "string" || !m.id || m.id.length > 200) return reply(false, "invalid_argument");
     if ((m.type === "set" && (!m.data || typeof m.data !== "object")) || ((m.type === "set" || m.type === "delete") && !this.mayWrite(m, att.by))) return reply(false, "invalid_argument");
+    if (att.quiet && m.coll === "members") return reply(true); // quiet の人は、図を開いた人（カンバンの担当の候補）に入れない
     if (m.type === "set") {
       this.sql.exec("INSERT INTO docs (coll, id, data) VALUES (?, ?, ?) ON CONFLICT (coll, id) DO UPDATE SET data = excluded.data", m.coll, m.id, JSON.stringify(m.data));
       this.broadcast({ type: "change", coll: m.coll, id: m.id, data: m.data });
@@ -517,6 +579,6 @@ export class Board extends DurableObject {
 
   async webSocketClose(ws, code, reason, wasClean) {
     const a = ws.deserializeAttachment();
-    if (a) this.sendOthers(ws, { type: "left", peer: a.peer });
+    if (a && !a.quiet) this.sendOthers(ws, { type: "left", peer: a.peer });
   }
 }

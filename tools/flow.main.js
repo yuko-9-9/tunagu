@@ -35,6 +35,7 @@ UI.styleInto(ROOT); UI.decorate(ROOT); // アイコンの関数 IC はコメン�
 UI.panelToggle({ panel, btn: $("pn-tog"), key: "flow", onChange: () => placeStk() }); // 右の欄を開け閉めする（人ごとに覚える）
 const isBoard = () => kind() === "board", isScreen = () => kind() === "screen";
 const stickyFirst = () => isBoard() || kind() === "free"; // 付箋が主役の種類（付箋の ＋・Tab は「となりに付箋」）
+if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: () => kind(), auto: true }); // 使い方（絵つき。public/lib/help.js。アプリだけ）
 
 /* ---------- アイコン（24×24 の線の絵。どれもこのアプリのために描いたもの） ---------- */
 const ICONS = {
@@ -127,7 +128,17 @@ function shapePath(shape, w, h, v) {
     case "prepare": { const s = Math.min(20, w / 6); return `M${s},0H${w - s}L${w},${h / 2}L${w - s},${h}H${s}L0,${h / 2}Z`; }
     case "circle": { const rad = Math.min(w, h) / 2; return `M${w / 2 - rad},${h / 2}A${rad},${rad} 0 1 1 ${w / 2 + rad},${h / 2}A${rad},${rad} 0 1 1 ${w / 2 - rad},${h / 2}Z`; }
     case "sticky": return `M2,0H${w - 2}Q${w},0 ${w},2V${h - 18}L${w - 18},${h}H2Q0,${h} 0,${h - 2}V2Q0,0 2,0Z`;
-    case "screen": return rr(0, 0, w, h, v === "sp" ? 16 : 8);
+    case "screen": return rr(0, 0, w, h, v === "sp" ? 16 : v === "tb" ? 14 : 8);
+    case "modal": return rr(0, 0, w, h, 10);
+    case "mail": return rr(0, 0, w, h, 6);
+    case "cloud": { // 雲（0〜1 の形を、幅・高さに合わせて広げる）
+      const P = [[0.24, 0.97], ["C", 0.08, 0.97, 0.0, 0.83, 0.05, 0.68], ["C", 0.0, 0.52, 0.1, 0.38, 0.25, 0.4], ["C", 0.27, 0.18, 0.47, 0.04, 0.62, 0.15], ["C", 0.75, 0.02, 0.96, 0.11, 0.94, 0.34], ["C", 1.0, 0.43, 1.0, 0.66, 0.94, 0.75], ["C", 0.97, 0.9, 0.86, 0.98, 0.76, 0.97]];
+      const f = (x, y) => `${(x * w).toFixed(1)},${(y * h).toFixed(1)}`;
+      return `M${f(...P[0])}` + P.slice(1).map((c) => `C${f(c[1], c[2])} ${f(c[3], c[4])} ${f(c[5], c[6])}`).join("") + "Z"; }
+    case "person": { // 人：頭（円）と、上の丸い体
+      const hr = Math.min(w * 0.26, h * 0.19), cx = w / 2, bt = hr * 2 + 6, R = Math.min(22, w / 2, (h - bt) / 2); // 肩は小さく丸める（横の矢印が体にくっつくように）
+      return `M0,${h - 6}V${bt + R}A${R},${R} 0 0 1 ${R},${bt}H${w - R}A${R},${R} 0 0 1 ${w},${bt + R}V${h - 6}Q${w},${h} ${w - 6},${h}H6Q0,${h} 0,${h - 6}Z`
+        + `M${cx - hr},${hr + 1}A${hr},${hr} 0 1 1 ${cx + hr},${hr + 1}A${hr},${hr} 0 1 1 ${cx - hr},${hr + 1}Z`; }
     case "subprocess": return rr(0, 0, w, h, 6);
     case "text": return `M0,0H${w}V${h}H0Z`;
     default: return rr(0, 0, w, h, r);
@@ -137,7 +148,20 @@ function shapePath(shape, w, h, v) {
 function shapeExtras(g, shape, w, h, th, n) {
   if (shape === "database") { const ry = Math.min(10, h / 6); el("path", { d: `M0,${ry}A${w / 2},${ry} 0 0 0 ${w},${ry}A${w / 2},${ry} 0 0 0 0,${ry}Z`, fill: th.soft, stroke: th.stroke, "stroke-width": 1.6 }, g); }
   else if (shape === "subprocess") { el("path", { d: `M12,0V${h}M${w - 12},0V${h}`, stroke: th.stroke, "stroke-width": 1.4, fill: "none" }, g); }
-  else if (shape === "screen" && n && n.dev === "sp") {
+  else if (shape === "modal") {
+    // モーダル：上の帯と、右上の ×（閉じる）
+    el("path", { d: `M10,0H${w - 10}A10,10 0 0 1 ${w},10V20H0V10A10,10 0 0 1 10,0Z`, fill: th.soft, stroke: "none" }, g);
+    el("path", { d: `M0,20H${w}`, stroke: th.stroke, "stroke-width": 1.2, opacity: 0.55 }, g);
+    el("path", { d: `M${w - 15},6.5l7,7M${w - 8},6.5l-7,7`, stroke: th.stroke, "stroke-width": 1.5, "stroke-linecap": "round", opacity: 0.8 }, g);
+  } else if (shape === "mail") {
+    // メール：封筒のふた
+    el("path", { d: `M1.5,2L${w / 2},22L${w - 1.5},2`, fill: "none", stroke: th.stroke, "stroke-width": 1.3, "stroke-linejoin": "round", opacity: 0.75 }, g);
+  } else if (shape === "screen" && n && n.dev === "tb") {
+    // タブレット：上の帯と、まん中のカメラ
+    el("path", { d: `M14,0H${w - 14}A14,14 0 0 1 ${w},14V20H0V14A14,14 0 0 1 14,0Z`, fill: th.soft, stroke: "none" }, g);
+    el("path", { d: `M0,20H${w}`, stroke: th.stroke, "stroke-width": 1.2, opacity: 0.55 }, g);
+    if (!n.code) el("circle", { cx: w / 2, cy: 10, r: 2.6, fill: th.stroke, opacity: 0.4 }, g);
+  } else if (shape === "screen" && n && n.dev === "sp") {
     // スマホ：丸い角の帯と、まん中の受話口（画面ID があれば、そこに出す）
     el("path", { d: `M16,0H${w - 16}A16,16 0 0 1 ${w},16V22H0V16A16,16 0 0 1 16,0Z`, fill: th.soft, stroke: "none" }, g);
     el("path", { d: `M0,22H${w}`, stroke: th.stroke, "stroke-width": 1.2, opacity: 0.55 }, g);
@@ -457,10 +481,11 @@ function renderNodes() {
     const on = SEL.has("n:" + id);
     const g = el("g", { class: "node" + (on ? " sel" : "") + (editing && editing.kind === "n" && editing.id === id ? " editing" : "") + (drag && drag.target === id ? " target" : ""), "data-tid": id, transform: `translate(${n.x},${n.y})` }, gN);
     if (n.shape === "image") { drawImage(g, n, on); drawDeco(g, n, th, id); drawPorts(g, n); continue; } // 画像
+    if (n.shape === "icon") { drawIconNode(g, n, id); drawDeco(g, n, th, id); drawPorts(g, n); continue; } // アイコン
     const body = el("g", { class: "body", filter: n.shape === "text" ? null : n.shape === "sticky" ? "url(#sh2)" : "url(#sh)" }, g);
     const isText = n.shape === "text";
     const tBg = isText && n.bg && STICKY_C[n.bg]; // テキストの背景（なければ透明）
-    el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? (tBg ? tBg.fill : "transparent") : th.fill, stroke: isText ? (on && !tBg ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
+    el("path", { class: "shape", d: shapePath(n.shape, n.w, n.h, n.dev), fill: isText ? (tBg ? tBg.fill : "transparent") : th.fill, stroke: isText ? (on && !tBg ? "#9db5ef" : "none") : n.shape === "sticky" ? "none" : th.stroke, "stroke-width": n.shape === "screen" || n.shape === "modal" ? 1.4 : 1.6, "stroke-dasharray": isText ? "4 3" : null, "stroke-linejoin": "round" }, body);
     shapeExtras(g, n.shape, n.w, n.h, th, n);
     drawLabel(g, n, th);
     drawDeco(g, n, th, id);
@@ -483,6 +508,18 @@ function drawImage(g, n, on) {
   el("path", { class: "shape", d: `M0,0H${n.w}V${n.h}H0Z`, fill: has ? "transparent" : "#f3f4f6", stroke: has || on ? "none" : "#e2e4e9", "stroke-width": 1 }, body);
   if (has) el("image", { class: "pic", href: IMGS.url(n.img), "data-img": n.img, x: 0, y: 0, width: n.w, height: n.h, preserveAspectRatio: "xMidYMid meet" }, body);
   else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（この画面では表示できません）" : "画像を読み込み中…"; }
+}
+// アイコン（アイコンの窓 public/lib/icons.js から置いたもの）。n.svg は安全な形だけ残した SVG の中身。描くときにもう一度確かめる
+const ICON_INK = { dark: "#1a1a1a", gray: "#6b7080", blue: "#1f4fd1", teal: "#1f9a9c", green: "#16794a", yellow: "#d09a12", orange: "#e2762a", red: "#c8102e", purple: "#7d58e6", white: "#ffffff" };
+const ICON_INKS = [["dark", "黒"], ["gray", "灰"], ["blue", "青"], ["teal", "青緑"], ["green", "緑"], ["yellow", "黄"], ["orange", "橙"], ["red", "赤"], ["purple", "紫"], ["white", "白"]];
+function drawIconNode(g, n, id) {
+  const body = el("g", { class: "body" }, g);
+  el("path", { class: "shape", d: `M0,0H${n.w}V${n.h}H0Z`, fill: "transparent", stroke: "none" }, body); // 当たり（透明な所も選べるように）
+  const pic = window.IconKit && typeof n.svg === "string" ? window.IconKit.build(n.svg, n.vb, "ic" + id + "-") : null;
+  if (!pic) { el("rect", { width: n.w, height: n.h, rx: 8, fill: "#f3f4f6", stroke: "#e2e4e9" }, body); const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 11, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = "アイコン"; return; }
+  pic.setAttribute("width", n.w); pic.setAttribute("height", n.h); pic.setAttribute("preserveAspectRatio", "xMidYMid meet"); pic.setAttribute("pointer-events", "none");
+  if (n.mono !== false) pic.setAttribute("color", ICON_INK[n.ink] || ICON_INK.dark); // 1色のアイコンは currentColor を色にする
+  body.appendChild(pic);
 }
 // 付箋ボードの付箋は、下に「書いた人」と票を出すので、文字の場所を少し上に
 const boxOf = (n, hasIcon) => { const ib = FK.innerBox(n.shape, n.w, n.h, hasIcon); return n.shape === "sticky" && (isBoard() || n.by) ? { ...ib, h: Math.max(14, ib.h - 14) } : ib; };
@@ -516,8 +553,10 @@ function drawLabel(g, n, th) {
 const votesOf = (nid) => { const out = []; for (const v of S.votes.values()) if (v.n === nid && !out.includes(v.by)) out.push(v.by); return out; };
 const canVote = () => canWrite && !!(typeof me !== "undefined" && me && me.id);
 function drawDeco(g, n, th, id) {
-  if (n.shape === "screen" && n.code) {
-    const sp = n.dev === "sp", t = el("text", { x: sp ? n.w / 2 : n.w - (n.url ? 18 : 9), y: sp ? 15 : 12.5, "text-anchor": sp ? "middle" : "end", "font-size": 10.5, "font-weight": 700, "letter-spacing": "0.02em", fill: th.ink, "pointer-events": "none" }, g);
+  if ((n.shape === "screen" || n.shape === "modal") && n.code) {
+    // 画面ID：スマホ・タブレットは帯のまん中、パソコンは右、モーダルは左（右は ×）
+    const md = n.shape === "modal", mid = !md && (n.dev === "sp" || n.dev === "tb"), sp = n.dev === "sp";
+    const t = el("text", { x: md ? 10 : mid ? n.w / 2 : n.w - (n.url ? 18 : 9), y: sp ? 15 : 13.5 - (md || mid ? 0 : 1), "text-anchor": md ? "start" : mid ? "middle" : "end", "font-size": 10.5, "font-weight": 700, "letter-spacing": "0.02em", fill: th.ink, "pointer-events": "none" }, g);
     t.textContent = n.code;
   }
   if (n.url) {

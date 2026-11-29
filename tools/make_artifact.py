@@ -23,6 +23,23 @@ rep('<script src="/lib/history.js"></script>', "<script>\n" + hist + "\n</script
 uikit = open(f"{root}/public/lib/ui-kit.js", encoding="utf-8").read()  # アイコン・付箋の色・付箋のバー（ER図・フローチャート系・カンバンで使う）
 assert "</script" not in uikit.lower()
 rep('<script src="/lib/ui-kit.js"></script>', "<script>\n" + uikit + "\n</script>")
+# 使い方（絵つき）とアイコンの窓。アーティファクトからは外のサイトに届かないので、アイコン集はページと一緒に出す（ICONPACK=tools/make_iconpack.py で作ったファイル）
+import os
+helpjs = open(f"{root}/public/lib/help.js", encoding="utf-8").read()
+iconsjs = open(f"{root}/public/lib/icons.js", encoding="utf-8").read()
+assert "</script" not in helpjs.lower() and "</script" not in iconsjs.lower()
+# アイコン集は大きい（約 1MB）ので、ページの横に iconpack.json として置き、窓を初めて開いたときに読む（出すときは index.html と一緒に）
+ipack_info = None
+if os.environ.get("ICONPACK"):
+    import shutil
+    ip = json.load(open(os.environ["ICONPACK"], encoding="utf-8"))
+    names = []
+    for g in ip["groups"].values():
+        for st in g:
+            if st["name"] not in names: names.append(st["name"])
+    shutil.copyfile(os.environ["ICONPACK"], os.path.join(os.path.dirname(os.path.abspath(dst)), "iconpack.json"))
+    ipack_info = "window.__iconPackUrl = \"iconpack.json\"; window.__iconPackNames = " + json.dumps("・".join(names), ensure_ascii=False) + ";"
+rep('<script src="/lib/help.js"></script>', "<script>\n" + helpjs + "\n</script>\n" + ("<script>" + ipack_info + "</script>\n" if ipack_info else "") + "<script>\n" + iconsjs + "\n</script>")
 rep('showMsg("保存先につながりません。図の一覧から開き直してください。")', 'showMsg("この表示では保存先が使えません。claude.ai で開いてください。")')
 if not ats_src:
     WS = "ボードエディタ（汎用版）"  # ER図だけでなく、いろいろな図をまとめて扱うので（アプリの名前は「つなぐ」）
@@ -37,7 +54,7 @@ else:
         sch = json.loads(re.search(r"^const SCH = (.*);$", old, re.M).group(1))
         meta = json.loads(re.search(r"^const META = (.*);$", old, re.M).group(1))
         fc_old = re.search(r"^const FRAME_COLORS = \[.*?^\];", old, re.M | re.S).group(0)
-    rep('<title>ER図</title>', '<title>図工室</title>')  # 会社で使うページの名前（このページの ER図の題名は「ATS Console ER図」のまま）
+    rep('<title>ER図</title>', '<title>設計ボードツール</title>')  # 会社で使うページの名前（このページの ER図の題名は「ATS Console ER図」のまま）
     rep('value="ER図"', 'value="ATS Console ER図"')
     rep('value="" placeholder="説明（クリックで書けます）"', f'value="{sub}" placeholder="説明（クリックで書けます）"')
     sch["file"] = f"shirushi-inc/ats-console の packages/database/prisma/schema.prisma（dev・{meta['head']}、schema の最終変更 {meta['schemaCommit']}）"
@@ -107,7 +124,7 @@ VIEWS_CSS = """
 rep("</style>", VIEWS_CSS + "</style>") if s.count("</style>") == 1 else None
 assert VIEWS_CSS in s, "</style> が1つではない"
 erdb = (tools / "artifact_erdb.js").read_text(encoding="utf-8")  # ER図の保存先を切りかえる入れ物（ER図の画面より先に読む）
-rep('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>window.__view = "er"; window.__viewKey = "er"; // 今出ている図（er・home・flow・kanban）\n' + ('window.__hasEmbedSchema = true; window.__wsName = "図工室"; // ATS の schema が入っている。ページの名前\n' if ats_src else 'window.__homeFirst = true; window.__wsName = "ボードエディタ（汎用版）"; // 汎用版は図の一覧から。ページの名前\n') + '</script>\n<script>\n' + erdb + '\n</script>')
+rep('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>window.__view = "er"; window.__viewKey = "er"; // 今出ている図（er・home・flow・kanban）\n' + ('window.__hasEmbedSchema = true; window.__wsName = "設計ボードツール"; // ATS の schema が入っている。ページの名前\n' if ats_src else 'window.__homeFirst = true; window.__wsName = "ボードエディタ（汎用版）"; // 汎用版は図の一覧から。ページの名前\n') + '</script>\n<script>\n' + erdb + '\n</script>')
 # 図の部品（フローチャート・カンバン）とサンプルは、ER図の画面の頭で読み込む（サンプル入りで作る・ER図のサンプルで使う）
 samples = open(f"{root}/public/lib/samples.js", encoding="utf-8").read()
 assert "</script" not in samples.lower()

@@ -49,6 +49,7 @@
     user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5a7 7 0 0 1 14 0"/>',
     users: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 6.2a3 3 0 0 1 0 5.8M17 14.2a5.5 5.5 0 0 1 3.5 4.8"/>',
     tag: '<path d="M4 12.6V5a1 1 0 0 1 1-1h7.6l7.4 7.4-7.6 7.6z"/><circle cx="8.6" cy="8.6" r="1.4"/>',
+    shield: '<path d="M12 3.2 5 5.8v5.6c0 4.3 2.9 7.8 7 9.4 4.1-1.6 7-5.1 7-9.4V5.8z"/><path d="m9 12.2 2.1 2.1 4-4.2"/>',
     lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
     unlock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2"/>',
     panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/>',

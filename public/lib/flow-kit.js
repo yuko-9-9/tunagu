@@ -30,6 +30,11 @@
     database:   { label: "データベース", w: 150, h: 84,  color: "teal",   mm: ["[(", ")]"] },
     subprocess: { label: "定義済み処理", w: 176, h: 64,  color: "blue",   mm: ["[[", "]]"] },
     screen:     { label: "画面",         w: 176, h: 104, color: "white",  mm: "curv-trap" },
+    // 画面遷移図で使う形（2026-11-28）。人・外部サービス・メールは Mermaid に近い形がないので、角の丸い四角で書き出す
+    modal:      { label: "モーダル・ダイアログ", w: 168, h: 112, color: "white", mm: "win-pane" },
+    person:     { label: "人・利用者",   w: 104, h: 120, color: "gray",   mm: ["(", ")"] },
+    cloud:      { label: "外部サービス", w: 184, h: 108, color: "teal",   mm: ["(", ")"] },
+    mail:       { label: "メール・通知", w: 168, h: 84,  color: "orange", mm: ["(", ")"] },
     delay:      { label: "待ち・時間",   w: 156, h: 60,  color: "red",    mm: "delay" },
     prepare:    { label: "準備",         w: 172, h: 60,  color: "purple", mm: ["{{", "}}"] },
     circle:     { label: "結合子",       w: 64,  h: 64,  color: "gray",   mm: ["((", "))"] },
@@ -37,6 +42,8 @@
     text:       { label: "テキスト",     w: 160, h: 40,  color: "white",  mm: "text" },
     // 画像：貼り付け・ドラッグで置く（アプリだけ）。形のボタンには出さない（hidden）。Mermaid では文字だけの四角にする
     image:      { label: "画像",         w: 240, h: 160, color: "white",  mm: ["[", "]"], hidden: true },
+    // アイコン：アイコンの窓（public/lib/icons.js）から置く。形のボタンには出さない。Mermaid には書き出さない
+    icon:       { label: "アイコン",     w: 64,  h: 64,  color: "white",  mm: ["[", "]"], hidden: true },
   };
   const SHAPE_KEYS = Object.keys(SHAPES).filter((k) => !SHAPES[k].hidden); // 形のボタンに出すもの
 
@@ -76,6 +83,10 @@
     else if (shape === "prepare") { l = r = 22; }
     else if (shape === "database") { t = 22; b = 12; }
     else if (shape === "screen") { t = 24; }
+    else if (shape === "modal") { t = 26; }
+    else if (shape === "mail") { t = 28; b = 8; }
+    else if (shape === "cloud") { l = r = w * 0.15; t = h * 0.3; b = h * 0.1; }
+    else if (shape === "person") { const hr = Math.min(w * 0.26, h * 0.19); l = r = 10; t = hr * 2 + 12; b = 8; }
     else if (shape === "document") { b = 18; }
     else if (shape === "subprocess") { l = r = 20; }
     else if (shape === "delay") { r = 24; }
@@ -109,7 +120,8 @@
     doc: "document", document: "document", docs: "document", "lin-doc": "document", "tag-doc": "document",
     cyl: "database", cylinder: "database", database: "database", db: "database", "h-cyl": "database", "lin-cyl": "database",
     "fr-rect": "subprocess", "framed-rectangle": "subprocess", subproc: "subprocess", subprocess: "subprocess", subroutine: "subprocess",
-    "curv-trap": "screen", "curved-trapezoid": "screen", display: "screen",
+    "curv-trap": "screen", "curved-trapezoid": "screen", display: "screen", browser: "screen", console: "screen",
+    "win-pane": "modal", "window-pane": "modal", "internal-storage": "modal", cloud: "cloud", person: "person",
     delay: "delay", "half-rounded-rectangle": "delay",
     hex: "prepare", hexagon: "prepare", prepare: "prepare",
     circle: "circle", circ: "circle", "sm-circ": "circle", "f-circ": "circle", "dbl-circ": "circle", "framed-circle": "circle",
@@ -387,7 +399,7 @@
 
   // ---- Mermaid に書き出す ----
   function toMermaid(board, opt = {}) {
-    const nodes = board.nodes || {}, links = board.links || {}, frames = board.frames || {};
+    const nodes = Object.fromEntries(Object.entries(board.nodes || {}).filter(([, n]) => n && n.shape !== "icon")), links = board.links || {}, frames = board.frames || {}; // アイコンは Mermaid に入れない
     const dir = opt.dir || "TD";
     const ids = new Map(); let k = 0;
     for (const id of Object.keys(nodes)) ids.set(id, "n" + ++k);
@@ -450,7 +462,7 @@
   // ---- 画面遷移図：Mermaid の四角（処理）を画面にする／画面ID を上から・左から振る（from 番から） ----
   function asScreens(g) { for (const n of g.nodes) if (n.shape === "process" || n.shape === "subprocess") n.shape = "screen"; return g; }
   function codeScreens(nodes, from = 1, pre = "S") {
-    Object.values(nodes).filter((n) => n.shape === "screen" && !n.code).sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x).forEach((n, i) => (n.code = pre + "-" + String(from + i).padStart(2, "0")));
+    Object.values(nodes).filter((n) => (n.shape === "screen" || n.shape === "modal") && !n.code).sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x).forEach((n, i) => (n.code = pre + "-" + String(from + i).padStart(2, "0")));
     return nodes;
   }
 

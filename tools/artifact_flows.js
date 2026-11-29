@@ -22,6 +22,9 @@
   bar.after(home);
   document.body.appendChild(pop); document.body.appendChild(modal);
   const erParts = [...document.querySelectorAll("body > header, body > main")];
+  // 使い方（絵つき。public/lib/help.js）：今出ている図の種類のカードと「どの図でも共通」。ボタンは上の帯の右はし
+  if (window.HelpKit) window.HelpKit.setup({ env: "artifact", auto: true, seenKeys: ["er-help-seen"],
+    kind: () => (window.__view === "er" ? "er" : window.__view === "kanban" ? "kanban" : window.__view === "flow" ? window.__flowKind || "flow" : null) });
   const SUBS = ["nodes", "links", "frames", "meta", "comments", "reactions", "votes", "members", "cols", "cards", "tables", "edges", "notes", "history"]; // tables・edges・notes はあとから作った ER図
   // 図の種類（er は このページの ER図。作れるのは er 以外）
   const KINDS = window.UIKit.KINDS; // 名前・アイコン・色（public/lib/ui-kit.js）
@@ -47,6 +50,7 @@
   const st = document.createElement("style");
   st.textContent = `
 #views { gap: 2px; }
+#views .vt-help { flex: none; display: flex; align-items: center; padding: 0 12px; border-left: 1px solid var(--rule); height: 46px; }
 #views .vt.home { padding-left: 10px; padding-right: 12px; }
 #views .vt .ui-ic { width: 15px; height: 15px; }
 #views .vt.add { display: inline-flex; align-items: center; gap: 5px; }
@@ -231,6 +235,7 @@
       rn.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === "Enter") rn.blur(); if (ev.key === "Escape") { renaming = null; render(); } };
       rn.onblur = () => { if (!rn.isConnected) return; const id = renaming; renaming = null; const v = rn.value.trim(); if (id && v && flows.get(id) && v !== flows.get(id).name) rename(id, v); render(); };
     }
+    if (window.HelpKit) { const w = document.createElement("div"); w.className = "vt-help"; w.appendChild(window.HelpKit.button()); bar.appendChild(w); }
     if (cur === "home") renderHome();
     drawScopeBtn();
   }

@@ -55,7 +55,8 @@
       img.src = url;
     });
   }
-  async function load() { const r = await fetch(withAs("/api/me")); if (!r.ok) throw new Error(await r.text()); me = await r.json(); return me; }
+  // 読んだら tg:me で知らせる（public/lib/nav.js が、管理者なら上の帯に「管理者」を出す）
+  async function load() { const r = await fetch(withAs("/api/me")); if (!r.ok) throw new Error(await r.text()); me = await r.json(); try { window.dispatchEvent(new CustomEvent("tg:me", { detail: me })); } catch (_) {} return me; }
   async function open() {
     build();
     if (!me) await load();

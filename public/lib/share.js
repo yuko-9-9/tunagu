@@ -1,6 +1,8 @@
 /* 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。一覧の画面（public/index.html）と、図の画面の上の帯（public/lib/nav.js）で使う（アプリだけ）
-   ShareKit.html(今の公開範囲)        選ぶボタン3つと、「選んだ人だけ」のときに出す人の選び方
-   ShareKit.mount(根, { scope, people, meId, api, onChange })  動きを付ける。戻り値の value() で { scope, share, emails }、problem() で足りないことの説明
+   ShareKit.html(今の公開範囲, who)   選ぶボタン3つと、「選んだ人だけ」のときに出す人の選び方
+   ShareKit.mount(根, { scope, people, meId, who, api, onChange })  動きを付ける。戻り値の value() で { scope, share, emails }、problem() で足りないことの説明
+   ShareKit.ctx(/api/boards/<id>/share の答え, 自分の id)  → { meId, who }。ほかの人が作った図を変えるとき（管理者）は、meId に作った人の id、who に作った人の名前が入る
+     who があるときは「あなた」ではなく「作った人（who）」の言い方にする（mount の meId は、人の一覧から外す人＝作った人）
    ShareKit.label(図)                 一覧・メニューに出す言葉とアイコン（{ text, ic }）
    ShareKit.badge(図)                 題名の前に出す、公開範囲のアイコン（みんな＝灰の人たち・選んだ人だけ＝青の人＋・自分だけ＝橙の鍵）
    人の選び方：一度ログインしたことのある人（/api/directory）から選ぶ。まだログインしたことのない人は、メールで足す
@@ -59,15 +61,18 @@
   function label(b) {
     const sc = b && (b.scope || (b.private ? "me" : "all"));
     if (sc === "some") return { scope: sc, text: `選んだ人だけ（${(b.shareN || 0) + 1}人）`, short: "選んだ人だけ", ic: "userplus" };
-    if (sc === "me") return { scope: sc, text: "自分だけ", short: "自分だけ", ic: "lock" };
+    if (sc === "me") return b.other ? { scope: sc, text: "作った人だけ", short: "作った人だけ", ic: "lock" } : { scope: sc, text: "自分だけ", short: "自分だけ", ic: "lock" }; // other：ほかの人が作った図（管理者の一覧だけに付く）
     return { scope: "all", text: "みんな", short: "みんな", ic: "users" };
   }
   function badge(b) { style(); const L = label(b); return `<span class="sk-badge sk-${L.scope}" title="公開範囲：${esc(L.text)}" role="img" aria-label="公開範囲：${esc(L.text)}">${IC(L.ic)}</span>`; }
-  function html(cur) {
+  // 作った人がほかの人のとき（who）の言い方
+  const OPTS_OTHER = [["all", "users", "みんな", "一覧を開ける人全員"], ["some", "userplus", "選んだ人だけ", "選んだ人と作った人"], ["me", "lock", "作った人だけ", "作った人だけ"]];
+  function ctx(info, myId) { const o = info && info.owner; return o && o.id && o.id !== myId ? { meId: o.id, who: o.name || o.email || "作った人" } : { meId: myId, who: "" }; }
+  function html(cur, who) {
     style();
-    return `<div class="scope sk3" role="radiogroup" aria-label="公開範囲">${OPTS.map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${(cur || "all") === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>
+    return `<div class="scope sk3" role="radiogroup" aria-label="公開範囲">${(who ? OPTS_OTHER : OPTS).map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${(cur || "all") === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>
       <div class="sk-pick" ${cur === "some" ? "" : "hidden"}>
-        <div class="sk-h">見られる人<small>作った人（あなた）は、いつも見られます</small><span class="sk-n"></span></div>
+        <div class="sk-h">見られる人<small>${who ? `作った人（${esc(who)}）` : "作った人（あなた）"}は、いつも見られます</small><span class="sk-n"></span></div>
         <input type="search" class="sk-q" placeholder="名前・メールでさがす" aria-label="人をさがす">
         <div class="sk-list" role="group" aria-label="見られる人を選ぶ"><div class="sk-none">読み込み中…</div></div>
         <div class="sk-add"><input type="email" class="sk-mail" placeholder="まだ一覧にいない人のメール" aria-label="メールで足す" autocomplete="off"><button type="button" class="sk-add-b">足す</button></div>
@@ -104,7 +109,7 @@
       if (!e) return;
       if (!EMAIL_RE.test(e)) { err.textContent = "メールアドレスの形になっていません"; return; }
       const hit = others().find((p) => String(p.email).toLowerCase() === e);
-      if (hit) chosen.add(hit.id); else if ((dir || []).some((p) => p.id === o.meId && String(p.email).toLowerCase() === e)) { err.textContent = "あなた（作った人）は、いつも見られます"; return; } else emails.set(e, null);
+      if (hit) chosen.add(hit.id); else if ((dir || []).some((p) => p.id === o.meId && String(p.email).toLowerCase() === e)) { err.textContent = o.who ? `${o.who}（作った人）は、いつも見られます` : "あなた（作った人）は、いつも見られます"; return; } else emails.set(e, null);
       mail.value = ""; drawList(); drawChips(); if (o.onChange) o.onChange();
     }
     function sync() { const on = scope() === "some"; pick.hidden = !on; if (on) load(); }
@@ -121,11 +126,11 @@
     return {
       scope,
       value: () => { const sc = scope(); return sc === "some" ? { scope: sc, share: [...chosen], emails: [...emails.keys()] } : { scope: sc }; },
-      problem: () => (scope() === "some" && !chosen.size && !emails.size ? "見られる人を1人以上選んでください（あなただけなら「自分だけ」）" : ""),
+      problem: () => (scope() === "some" && !chosen.size && !emails.size ? (o.who ? "見られる人を1人以上選んでください（作った人だけなら「作った人だけ」）" : "見られる人を1人以上選んでください（あなただけなら「自分だけ」）") : ""),
       showProblem(t) { err.textContent = t || ""; },
     };
   }
   // 変えたあとに出す知らせ
-  const done = (v) => (v.scope === "some" ? `選んだ人だけに見せるようにしました（${(v.share || []).length + (v.emails || []).length + 1}人）` : v.scope === "me" ? "自分だけに見せるようにしました" : "みんなに見せるようにしました");
-  window.ShareKit = { OPTS, html, mount, label, badge, style, done };
+  const done = (v, who) => (v.scope === "some" ? `選んだ人だけに見せるようにしました（${(v.share || []).length + (v.emails || []).length + 1}人）` : v.scope === "me" ? (who ? "作った人だけに見せるようにしました" : "自分だけに見せるようにしました") : "みんなに見せるようにしました");
+  window.ShareKit = { OPTS, html, mount, label, badge, style, done, ctx };
 })();

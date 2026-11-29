@@ -11,6 +11,7 @@
 <script src="/lib/samples.js"></script>
 <script src="/lib/links.js"></script>
 <script src="/lib/history.js"></script>
+<script src="/lib/help.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ER図</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -479,7 +480,7 @@ aside h3.hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: cur
           <li><b>表を探す</b>上の「表を探す」に名前を入れる</li>
           <li><b>コメント</b>上の <span class="ui">💬 コメント</span>（<kbd>C</kbd>）→ 表・線・枠や図の上をクリック。吹き出しを押すとやりとりと絵文字。吹き出しはドラッグで動かせる。右の欄の「コメント」タブに返信も含めた一覧（検索できる）</li>
           <li><b>列の論理名</b>上の <span class="ui">列の論理名</span> で出す・出さないを切り替え（自分の画面だけ）。書きかえは表をクリック → 右の欄の各行の下</li>
-          <li><b>保存</b>自動です（右上に「保存しました」）</li></ol></section>
+          <li><b>保存</b>自動です（右上に少しの間「保存しました」）</li></ol></section>
       </div>
     </div></div>
   </div>
@@ -1313,6 +1314,8 @@ function setStatus(kind, text) {
   const s = $("status");
   s.classList.toggle("err", kind === "err");
   s.textContent = text || ({ saving: "保存中…", saved: "保存しました", ro: "見るだけの表示です", idle: "" })[kind] || "";
+  // 「保存しました」は2秒で消す（保存中・保存できなかったときは出したまま）
+  clearTimeout(setStatus.t); if (kind === "saved" && !text) setStatus.t = setTimeout(() => { if (s.textContent === "保存しました") s.textContent = ""; }, 2000);
 }
 function writeOne(c) {
   const ref = db.doc(`${c.coll}/${c.id}`);
@@ -1995,14 +1998,17 @@ function updateHint() {
   if (h.textContent !== t) h.textContent = t;
 }
 // 使い方（絵つき）: 「？ 使い方」ボタン、右の欄のボタン、初めて開いたときに出す
+//   どの画面とも同じ窓（public/lib/help.js）に、ER図のカードと「どの図でも共通」を出す。HelpKit がないときは、この画面の中の窓
 const helpEl = $("help");
-function openHelp() { helpEl.classList.add("open"); $("help-close").focus(); }
+const HK = window.HelpKit || null;
+if (HK) { const cs = helpEl.querySelector(".cards"), ld = helpEl.querySelector(".lead"); HK.addCards("er", cs ? cs.innerHTML : null, ld ? ld.innerHTML : null); if (!window.__view) HK.setup({ kind: "er", auto: true, seenKeys: ["er-help-seen"] }); } // アーティファクトでは、ページの上の帯（tools/artifact_flows.js）が setup する
+function openHelp() { if (HK) return HK.open("kind"); helpEl.classList.add("open"); $("help-close").focus(); }
 function closeHelp() { helpEl.classList.remove("open"); try { localStorage.setItem("er-help-seen", "1"); } catch (_) {} }
-$("help-btn").onclick = openHelp;
+$("help-btn").onclick = () => openHelp();
 $("help-close").onclick = closeHelp;
 helpEl.addEventListener("click", (ev) => { if (ev.target === helpEl) closeHelp(); });
 document.addEventListener("keydown", (ev) => { if (window.__view && window.__view !== APP_VIEW) return; if (ev.key === "Escape" && helpEl.classList.contains("open")) { ev.stopImmediatePropagation(); closeHelp(); } }, true);
-try { if (!localStorage.getItem("er-help-seen")) setTimeout(openHelp, 600); } catch (_) {}
+try { if (!HK && !localStorage.getItem("er-help-seen")) setTimeout(openHelp, 600); } catch (_) {}
 function howbox(rows) { return `<div class="howbox">${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join("")}</div>`; }
 panel.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("#open-help")) openHelp(); });
 // 右の欄のタブ（選んだタブは描き直しても残る）

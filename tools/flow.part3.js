@@ -29,6 +29,27 @@ function imagePanel(n, ro) {
     ${LAYER_SEC()}
     <div class="pn-foot"><button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
 }
+// アイコンを1つ選んだとき：色（1色のアイコンだけ）・大きさ・替える・出どころ
+const ICON_SIZES = [["s", "小", 32], ["m", "中", 64], ["l", "大", 96], ["xl", "特大", 160]];
+function iconPanel(n, ro) {
+  const name = String(n.src || "").split(":").pop() || "アイコン";
+  const cur = Math.round(Math.max(n.w, n.h));
+  return `<div class="pn-head"><span class="pn-kind">${IC("sparkle")}アイコン</span></div>
+    <h2>${esc(name)}</h2>
+    <p class="sub">角をドラッグすると、比率を保ったまま大きさを変えられます。ダブルクリックで別のアイコンに替えられます。</p>
+    ${n.mono !== false ? `<section class="pn-sec"><h3>${IC("sticky")}色</h3><div class="swatches" id="p-iink">${ICON_INKS.map(([k, t]) => `<button type="button" data-iink="${k}" aria-pressed="${(n.ink || "dark") === k}" title="${t}" aria-label="アイコンの色：${t}" style="background:${ICON_INK[k]};box-shadow:0 0 0 1px ${k === "white" ? "#c9c9c2" : ICON_INK[k]}${(n.ink || "dark") === k ? ",0 0 0 3px #2563eb" : ""}" ${ro ? "disabled" : ""}></button>`).join("")}</div></section>`
+      : `<section class="pn-sec"><h3>${IC("sticky")}色</h3><p class="note" style="margin:0">色つきのアイコンなので、色は変えられません。</p></section>`}
+    <section class="pn-sec"><h3>${IC("resize")}大きさ</h3>
+      <div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="アイコンの大きさ">${ICON_SIZES.map(([k, t, z]) => `<button type="button" data-isz="${z}" aria-pressed="${cur === z}" title="${z}px" ${ro ? "disabled" : ""}>${t}</button>`).join("")}</span></div>
+      <div class="row"><label>幅 <input type="number" id="p-w" value="${Math.round(n.w)}" min="16" step="8"></label><label>高さ <input type="number" id="p-h" value="${Math.round(n.h)}" min="16" step="8"></label></div></section>
+    <section class="pn-sec"><h3>${IC("sparkle")}アイコン</h3>
+      ${ro ? "" : `<div class="row"><button class="btn small" type="button" id="p-ireplace">${IC("search")}別のアイコンに替える</button></div>`}
+      <p class="note">${esc(n.set || String(n.src || "").split(":")[0])}${n.lic ? `・ライセンス ${esc(n.lic)}` : ""}${window.IconKit && window.IconKit.local && window.IconKit.local() ? "" : "（Iconify から）"}</p></section>
+    <section class="pn-sec"><h3>${IC("link")}リンク</h3>
+      <div class="lbl">URL<small>Figma・資料など。角の印から開けます</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="p-url" value="${esc(n.url || "")}" placeholder="https://www.figma.com/…" ${ro ? "readonly" : ""}>${n.url ? `<button class="btn small" type="button" id="p-url-open" style="flex:none;white-space:nowrap">${IC("open")}開く</button>` : ""}</div></section>
+    ${LAYER_SEC()}
+    <div class="pn-foot"><button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
+}
 function renderPanel(force) {
   const ae = ROOT.activeElement;
   if (!force && ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
@@ -37,9 +58,9 @@ function renderPanel(force) {
   let h = "";
   if (nIds.length === 1 && SEL.size === 1) {
     const n = S.nodes.get(nIds[0]); if (!n) return;
-    if (n.shape === "image") h = imagePanel(n, ro); else {
-    const st = n.shape === "sticky", scr = n.shape === "screen", bst = isBoard() && st;
-    const title = scr ? (n.dev === "sp" ? "画面（スマホ）" : isScreen() ? "画面（パソコン）" : SHAPES.screen.label) : st ? "付箋" : SHAPES[n.shape].label;
+    if (n.shape === "image") h = imagePanel(n, ro); else if (n.shape === "icon") h = iconPanel(n, ro); else {
+    const st = n.shape === "sticky", scr = SCREEN_LIKE.includes(n.shape), bst = isBoard() && st;
+    const title = n.shape === "modal" ? SHAPES.modal.label : scr ? (n.dev === "sp" ? "画面（スマホ）" : n.dev === "tb" ? "画面（タブレット）" : isScreen() ? "画面（パソコン）" : SHAPES.screen.label) : st ? "付箋" : SHAPES[n.shape].label;
     const first = String(n.text || "").split("\n")[0].trim(), sk = UI.sizeKey(n.w, n.h);
     const fsSeg = `<span class="seg" role="group" aria-label="文字の大きさ">${UI.FS.map(([v, t]) => `<button type="button" data-fs="${v}" aria-pressed="${(n.fs || 13.5) === v}">${t}</button>`).join("")}</span>`;
     const shapes = `<div class="grid-shapes" id="p-shapes">${SHAPE_BTNS(n.shape)}</div>`;
@@ -47,7 +68,7 @@ function renderPanel(force) {
       <h2>${esc(first ? (first.length > 30 ? first.slice(0, 30) + "…" : first) : st ? "（まだ何も書いていません）" : title)}</h2>
       <p class="sub">${st ? "文字は付箋の上で直接書きます（ダブルクリック・Enter）。色・文字・大きさ・消すは、付箋の上のバーからもできます。" + (bst ? "書いている途中の Tab で右、⇧Tab で下に付箋を足せます。" : "") : "ダブルクリックか Enter で、図の上で文字を直せます。Tab で下に次の" + (isScreen() && scr ? "画面" : "図形") + "。"}</p>
       ${scr ? `<section class="pn-sec"><h3>${IC("screen")}画面</h3><div class="lbl">画面ID</div><input type="text" id="p-code" value="${esc(n.code || "")}" maxlength="20" placeholder="例: S-01" ${ro ? "readonly" : ""}>
-        <div class="lbl">端末</div><div class="row"><span class="seg" role="group">${[["", "パソコン"], ["sp", "スマホ"]].map(([v, t]) => `<button type="button" data-dev="${v}" aria-pressed="${(n.dev || "") === v}">${t}</button>`).join("")}</span></div></section>` : ""}
+        ${n.shape === "screen" ? `<div class="lbl">端末</div><div class="row"><span class="seg" role="group">${[["", "パソコン"], ["sp", "スマホ"], ["tb", "タブレット"]].map(([v, t]) => `<button type="button" data-dev="${v}" aria-pressed="${(n.dev || "") === v}">${t}</button>`).join("")}</span></div>` : ""}</section>` : ""}
       <section class="pn-sec"><h3>${IC("textsize")}文字</h3>
         ${st ? "" : `<textarea id="p-text" aria-label="${scr ? "画面の名前" : "文字"}" ${ro ? "readonly" : ""}>${esc(n.text || "")}</textarea>`}
         <div class="row" style="margin-top:${st ? 0 : 8}px">${fsSeg}<span class="seg"><button type="button" id="p-bold" aria-pressed="${!!n.bold}"><b>B</b> 太字</button></span></div>
@@ -102,9 +123,9 @@ function renderPanel(force) {
     const curTab = tabs.some(([k]) => k === ovTab) ? ovTab : defTab();
     if (loaded.nodes && loaded.frames) ovTab = curTab; // 読み込みが終わってから決める（空に見えている間に決めない）
     const tab = (k, t, n) => `<button type="button" role="tab" data-tabgroup="ov" data-tab="${k}" aria-selected="${curTab === k}"${t ? "" : ' title="使い方" aria-label="使い方"'}>${t || IC("help")}${n ? `<span class="n">${n}</span>` : ""}</button>`;
-    const stickies = [...S.nodes.values()].filter((n) => n.shape === "sticky").length, screens = [...S.nodes.values()].filter((n) => n.shape === "screen").length;
+    const stickies = [...S.nodes.values()].filter((n) => n.shape === "sticky").length, screens = [...S.nodes.values()].filter((n) => SCREEN_LIKE.includes(n.shape)).length;
     const stats = isBoard() ? [[stickies, "付箋"], [validVotes().length, "票"], [S.frames.size, "レーン・箱"]] : isScreen() ? [[screens, "画面"], [S.links.size, "遷移の矢印"], [S.frames.size, "グループ・レーン"]] : [[S.nodes.size, "図形"], [S.links.size, "矢印"], [S.frames.size, "レーン・グループ"]];
-    const body = { help: helpHtml, mm: mermaidHtml, ex: exportHtml, cm: commentListHtml, tpl: tplHtml, vote: voteHtml, scr: screensHtml };
+    const body = { help: () => (window.HelpKit ? `<div class="row" style="margin-top:12px"><button class="btn small" type="button" id="open-help-pic">${IC("help")}使い方を絵で見る</button></div>` : "") + helpHtml(), mm: mermaidHtml, ex: exportHtml, cm: commentListHtml, tpl: tplHtml, vote: voteHtml, scr: screensHtml };
     h = `<h2>${esc(pageTitle())}</h2>
       <div class="stats">${stats.map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>
       <div class="tabs" role="tablist">${tabs.map(([k, t]) => tab(k, t, k === "cm" ? openCount() || null : null)).join("")}</div>
@@ -129,7 +150,66 @@ function defTab() {
   if (k === "free") return empty ? "tpl" : "cm";
   return empty ? "mm" : "cm";
 }
-function helpHtml() {
+/* 右の欄の「？」：ER図の「記号の見方」のように、絵で見せる（形・矢印・区切り・印）。その下に操作の一覧（helpOps） */
+const HD = (c, ic, t) => `<h3 class="hd" style="--hc:${c}"><svg viewBox="0 0 16 16" aria-hidden="true">${ic}</svg>${t}</h3>`;
+const HD_IC = {
+  shapes: '<rect x="1.5" y="2" width="6" height="5" rx="1.2"/><path d="M12 1.8l3 3-3 3-3-3z"/><rect x="1.5" y="9.5" width="6" height="5" rx="2.5"/><path d="M9.2 14.2l2-4.6h3.6l-2 4.6z"/>',
+  screen: '<rect x="1" y="2" width="9.5" height="7" rx="1.2"/><path d="M1 4.2h9.5"/><rect x="11.5" y="4" width="3.8" height="7.5" rx="1"/>',
+  out: '<circle cx="5" cy="4.2" r="2.2"/><path d="M1.5 12c0-2.1 1.6-3.5 3.5-3.5s3.5 1.4 3.5 3.5"/><path d="M10 12h4.3a1.7 1.7 0 0 0 .2-3.4 2.4 2.4 0 0 0-4.6.6 1.4 1.4 0 0 0 .1 2.8z"/>',
+  arrow: '<path d="M1.5 8h11"/><path d="M10 5l3 3-3 3"/>',
+  lane: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.2"/><path d="M1.5 8h13M4.5 2.5v11"/>',
+  badge: '<circle cx="8" cy="8" r="6"/><path d="M6.4 9.6a1.6 1.6 0 0 0 2.3 0l1.4-1.4a1.6 1.6 0 0 0-2.3-2.3l-.4.4"/>',
+  sticky: '<path d="M2 2h12v8.5L10.5 14H2z"/><path d="M14 10.5h-3.5V14"/>',
+  vote: '<rect x="1.5" y="5" width="13" height="6.5" rx="3.25"/><circle cx="5" cy="8.25" r="1.3"/>',
+  tpl: '<rect x="1.5" y="2" width="4" height="12" rx="1"/><rect x="6" y="2" width="4" height="12" rx="1"/><rect x="10.5" y="2" width="4" height="12" rx="1"/>',
+  kind: '<path d="M2 4.5h12M2 8h8M2 11.5h5"/><path d="M11 10l2 2 2-2"/>',
+  key: '<rect x="1.5" y="4" width="13" height="8.5" rx="1.6"/><path d="M4 7h1M7 7h1M10 7h1M5 10h6"/>',
+};
+const PIC = (inner) => `<span class="pic">${inner}</span>`;
+const LROW = (pic, name, desc) => `<div class="row">${PIC(pic)}<div><b>${name}</b>${desc ? `<small>${desc}</small>` : ""}</div></div>`;
+const ARR = (o = {}) => { const c = "#4a5568", w = o.bold ? 3 : 1.7, hd = o.bold ? 6 : 4.5;
+  return `<svg viewBox="0 0 46 30" aria-hidden="true"><path d="M${o.both ? 9 : 4} 15H${o.none ? 42 : 36}" stroke="${c}" stroke-width="${w}" ${o.dash ? 'stroke-dasharray="5 4"' : ""} fill="none"/>${o.none ? "" : `<path d="M42 15l-8-${hd}v${hd * 2}z" fill="${c}"/>`}${o.both ? `<path d="M4 15l8-${hd}v${hd * 2}z" fill="${c}"/>` : ""}${o.label ? `<rect x="10" y="8" width="26" height="14" rx="7" fill="#fff" stroke="#d8d8d1"/><text x="23" y="18.3" font-size="8" text-anchor="middle" fill="#333">文言</text>` : ""}</svg>`; };
+const BADGE = (kindB) => kindB === "url" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><rect x="2" y="7" width="34" height="21" rx="4" fill="#fff" stroke="#3c3c38" stroke-width="1.2"/><circle cx="36" cy="8" r="7" fill="#fff" stroke="#2563eb" stroke-width="1.3"/><g transform="translate(31.5,3.5) scale(.375)" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round">${ICONS.link[1]}</g></svg>`
+  : kindB === "ref" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><rect x="10" y="7" width="34" height="21" rx="4" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.2"/><circle cx="10" cy="8" r="7" fill="#fff" stroke="#7d58e6" stroke-width="1.3"/><path d="M8.8,5H6.8V11H12.8V9M9.8,4.6H13V7.8M13,4.6L9.4,8.2" fill="none" stroke="#7d58e6" stroke-width="1.1" stroke-linecap="round"/></svg>`
+  : kindB === "code" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><rect x="2" y="3" width="42" height="25" rx="4" fill="#fff" stroke="#3c3c38" stroke-width="1.2"/><path d="M6 3h34a4 4 0 0 1 4 4v3H2V7a4 4 0 0 1 4-4z" fill="#ecece7"/><text x="41" y="9.2" font-size="6.5" font-weight="700" text-anchor="end" fill="#1a1a1a">S-01</text></svg>`
+  : kindB === "icon" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><rect x="3" y="5" width="40" height="20" rx="3" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.2"/><circle cx="12" cy="15" r="6" fill="#d3e2ff"/><g transform="translate(8,11) scale(.33)" fill="none" stroke="#1c3f8c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS.user[1]}</g><rect x="21" y="13" width="16" height="4" rx="2" fill="#1c3f8c" opacity=".5"/></svg>`
+  : kindB === "face" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><path d="M6 2h34v20l-6 6H6z" fill="#fff3a8"/><circle cx="13" cy="20" r="5.5" fill="#fff" stroke="#e2762a" stroke-width="1.2"/><circle cx="13" cy="18.6" r="1.8" fill="#e2762a"/><path d="M9.6 23.2c.9-1.6 2-2.2 3.4-2.2s2.5.6 3.4 2.2" fill="#e2762a"/></svg>`
+  : kindB === "vote" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="6.5" fill="#fff" stroke="#c9c9c2"/><circle cx="9" cy="14.5" r="2.4" fill="#2563eb"/><text x="16" y="17.6" font-size="8" font-weight="700" fill="#1f3f8a">3</text><rect x="25" y="8" width="18" height="13" rx="6.5" fill="#2563eb"/><circle cx="31" cy="14.5" r="2.4" fill="#fff"/><text x="38" y="17.6" font-size="8" font-weight="700" fill="#fff">4</text></svg>`
+  : kindB === "kind" ? `<svg viewBox="0 0 46 30" aria-hidden="true"><rect x="2" y="8" width="42" height="14" rx="5" fill="#eceef2"/><text x="6" y="18" font-size="7" font-weight="700" fill="#33373d">自由 ▾</text><path d="M30 15h10M37 12l3 3-3 3" stroke="#8a8f99" stroke-width="1.2" fill="none"/></svg>` : "";
+const MS = (k, color, dev) => miniShape(k, color, dev);
+const SHAPE_MEAN = { terminal: "流れのはじめと終わり", process: "作業・手順", decision: "はい／いいえで分かれる", data: "データを入れる・出す", document: "紙・PDF・帳票", database: "保存しておく所", subprocess: "別の所で決めた手順", screen: "人が見る画面", delay: "待つ・時間がたつ", prepare: "前もってすること", circle: "離れた所をつなぐ印", person: "だれがするか" };
+const LANES_LEGEND = () => HD("#4a78e0", HD_IC.lane, "区切り") + `<div class="legend">${LROW(LANE_ICON.lane, "レーン（横）", "名前の帯をドラッグすると中の物ごと動く")}${LROW(LANE_ICON.vlane, "レーン（縦）", "担当ごと・段階ごとに分ける")}${LROW(LANE_ICON.group, "グループ", "点線で囲んでまとめる")}</div>`;
+const ARROW_LEGEND = (screen) => HD("#4a5568", HD_IC.arrow, screen ? "遷移の矢印" : "矢印") + `<div class="legend two">${LROW(ARR(), "実線")}${LROW(ARR({ dash: true }), "点線")}${LROW(ARR({ bold: true }), "太線")}${LROW(ARR({ both: true }), "両向き")}</div>
+  <div class="legend">${LROW(ARR({ label: true }), "文言", screen ? "「ログインを押す」など。矢印をダブルクリックで書く" : "矢印をダブルクリックで書く。分岐からは「はい」「いいえ」")}</div><p class="note" style="margin:2px 0 0">線の種類・矢印の向き・つなぐ辺は、矢印をクリック → 右の欄で変えられます。</p>`;
+const ICON_ROW = () => (window.IconKit && window.IconKit.available() ? LROW(ICONS_PAL, "アイコン", "パレットの「アイコンを探す」から。無料のアイコンを置ける") : "");
+const BADGE_LEGEND = (screen) => HD("#2563eb", HD_IC.badge, "図形の印") + `<div class="legend">${screen ? LROW(BADGE("code"), "画面ID", "置くと S-01 から順に付く。右の欄で直す。「画面一覧」タブで振り直し") : ""}${LROW(BADGE("url"), "リンク", "右の欄の「リンク」に Figma などの URL。押すと開く")}${LROW(BADGE("ref"), "ほかの図へ", "ER図など、ほかの図とつなぐ。押すとその図へ")}${screen ? "" : LROW(BADGE("icon"), "図形のアイコン", "図形をクリック → 右の欄の「アイコン」")}</div>`;
+function helpLegend() {
+  const k = kind();
+  if (k === "board") {
+    const sw = Object.keys(STICKY_C).filter((c) => c !== "white").map((c) => `<span class="sw" style="background:${STICKY_C[c].fill}" title="${esc(STICKY_NAME[c])}"></span>`).join("");
+    return HD("#b8860b", HD_IC.sticky, "付箋") + `<div class="stk-sws-help">${sw}</div><p class="note" style="margin:6px 0 0">色に決まりはありません。左のパレットか、付箋を選ぶと出る上のバーの色から選べます（やさしい色・こい色・蛍光）。</p>
+      <div class="legend">${LROW(BADGE("face"), "書いた人", "付箋の左下の顔。マウスを乗せると名前")}${LROW(BADGE("vote"), "票", "押すと投票（V）、もう一度で取り消し。自分が入れた票は青")}${ICON_ROW()}</div>`
+      + HD("#2e9a68", HD_IC.tpl, "テンプレ") + `<div class="legend">${Object.values(FK.TEMPLATES).map((t) => LROW(tplMini(t), esc(t.name), esc(t.desc))).join("")}</div><p class="note" style="margin:2px 0 0">右の欄の「テンプレ」タブから足せます。</p>`
+      + LANES_LEGEND();
+  }
+  if (k === "screen") {
+    return HD("#1c3f8c", HD_IC.screen, "画面") + `<div class="legend">${LROW(MS("screen"), "パソコン")}${LROW(MS("screen", null, "sp"), "スマホ")}${LROW(MS("screen", null, "tb"), "タブレット", "端末は右の欄で切りかえ")}${LROW(MS("modal"), "モーダル・ダイアログ", "画面の上に出る小さな窓（確認・入力）。画面ID も付く")}</div>`
+      + HD("#1f9a9c", HD_IC.out, "外とのやりとり") + `<div class="legend">${LROW(MS("person"), "人・利用者", "だれが使うか（会員・管理者など）")}${LROW(MS("cloud"), "外部サービス", "決済・SNS ログイン・ほかのシステム")}${LROW(MS("mail"), "メール・通知", "送るメール・プッシュ通知")}${LROW(MS("document"), "書類・帳票", "出力する PDF・CSV")}${LROW(MS("database"), "データベース", "保存しておく所")}${ICON_ROW()}</div>`
+      + HD("#7a5600", HD_IC.shapes, "動き") + `<div class="legend">${["terminal", "process", "decision", "circle"].map((s) => LROW(MS(s), esc(SHAPES[s].label), SHAPE_MEAN[s])).join("")}</div>`
+      + ARROW_LEGEND(true) + BADGE_LEGEND(true);
+  }
+  if (k === "free") {
+    const items = [["sticky", "付箋"], ["process", "処理"], ["decision", "分岐"], ["terminal", "開始・終了"], ["database", "データベース"], ["document", "書類・帳票"], ["person", "人・利用者"], ["cloud", "外部サービス"], ["screen", "画面"], ["modal", "モーダル"]];
+    return HD("#33373d", HD_IC.shapes, "置ける物") + `<div class="legend two">${items.map(([s, t]) => LROW(MS(s, s === "sticky" ? "yellow" : null), t)).join("")}</div><div class="legend">${LROW(miniShape("text"), "テキスト", "背景なしの文字")}${ICON_ROW()}</div>`
+      + HD("#5c6270", HD_IC.kind, "種類を決める") + `<div class="legend">${LROW(BADGE("kind"), "自由ボード ▾", "左上から、フローチャート・付箋ボード・画面遷移図に変えられる（中身はそのまま）")}</div>`
+      + ARROW_LEGEND(false) + LANES_LEGEND();
+  }
+  // フローチャート
+  return HD("#7a5600", HD_IC.shapes, "図形の意味") + `<div class="legend">${["terminal", "process", "decision", "data", "document", "database", "subprocess", "screen", "delay", "prepare", "circle", "person"].map((s) => LROW(MS(s), esc(SHAPES[s].label), SHAPE_MEAN[s])).join("")}${ICON_ROW()}</div>`
+    + ARROW_LEGEND(false) + LANES_LEGEND() + BADGE_LEGEND(false);
+}
+function helpHtml() { return helpLegend() + HD("#4b5563", HD_IC.key, "操作") + helpOps(); }
+function helpOps() {
   const k = (s) => `<kbd class="k">${s}</kbd>`, mod = isMac ? "⌘" : "Ctrl";
   const other = `<li><b>その他</b><span>${k(mod + "Z")} 元に戻す・${k("⇧" + mod + "Z")} やり直す・${k(mod + "C")}／${k(mod + "V")}／${k(mod + "D")}・${k("Delete")} 消す・${k("C")} コメント</span></li>`;
   const pasteLi = `<li><b>貼り付け</b><span>ほかのアプリでコピーした文字は ${k(mod + "V")} でテキストに（背景・文字の色・大きさは上のバーから）${IMGS === false ? "" : `、画像は ${k(mod + "V")} かファイルをドラッグで置けます`}（マウスの位置）。文字の位置（左・中央・右、上・中央・下）は上のバーか右の欄で</span></li>
@@ -146,18 +226,20 @@ function helpHtml() {
     ${pasteLi}${view}${other}
   </ul>`;
   if (kind() === "free") return `<ul class="help">
-    <li><b>置く</b><span>左のパレットから、付箋・図形・画面・枠をなんでも置けます。何もない所をダブルクリックで付箋</span></li>
+    <li><b>置く</b><span>左のパレットから、付箋・図形・画面・枠・アイコンをなんでも置けます。何もない所をダブルクリックで付箋</span></li>
     <li><b>付箋</b><span>付箋を選ぶと上にバーが出ます（色・書く・消す）。書いている途中の ${k("Tab")} で次の図形</span></li>
     <li><b>つなぐ</b><span>図形にマウスを乗せると出る青い丸から、相手へドラッグ</span></li>
     <li><b>種類を決める</b><span>左上の「自由ボード ▾」から、フローチャート・付箋ボード・画面遷移図に変えられます（中身はそのまま）</span></li>
     ${pasteLi}${view}${other}
   </ul>`;
   if (isScreen()) return `<ul class="help">
-    <li><b>画面を置く</b><span>左の「画面」（パソコン・スマホ）を押すかドラッグ。何もない所をダブルクリックでも置けます</span></li>
-    <li><b>画面ID</b><span>置くと S-01 から順に付きます。右の欄で直せます。「一覧」タブで、並び順に振り直せます</span></li>
+    <li><b>画面を置く</b><span>左の「画面」（パソコン・スマホ・タブレット・モーダル）を押すかドラッグ。何もない所をダブルクリックでも置けます</span></li>
+    <li><b>外とのやりとり</b><span>人・利用者、外部サービス、メール・通知、書類・帳票、データベースを左の「外とのやりとり」から</span></li>
+    <li><b>画面ID</b><span>置くと S-01 から順に付きます（モーダルにも）。右の欄で直せます。「画面一覧」タブで、並び順に振り直せます</span></li>
     <li><b>遷移</b><span>画面にマウスを乗せると出る青い丸から、次の画面へドラッグ。何もない所で離すと新しい画面。矢印には「ログインを押す」のような文言を</span></li>
     <li><b>次の画面</b><span>画面を選ぶと出る ＋（${k("Tab")} で下、${k("⇧Tab")} で右）</span></li>
     <li><b>Figma</b><span>右の欄の「リンク」に Figma の URL を入れると、画面の角にリンクの印が出て、押すと開きます</span></li>
+    <li><b>アイコン</b><span>左の「アイコンを探す」から、無料のアイコンを探して置けます</span></li>
     <li><b>文字</b><span>ダブルクリックか ${k("Enter")}。${k("Esc")} か外をクリックで決定</span></li>
     ${pasteLi}${view}${other}
   </ul>`;
@@ -234,7 +316,7 @@ function voteHtml() {
 // 画面遷移図：画面一覧
 const natural = (a, b) => String(a || "").localeCompare(String(b || ""), "ja", { numeric: true });
 function screensHtml() {
-  const list = [...S.nodes].filter(([, n]) => n.shape === "screen").sort((a, b) => (a[1].code ? 0 : 1) - (b[1].code ? 0 : 1) || natural(a[1].code, b[1].code) || a[1].y - b[1].y || a[1].x - b[1].x);
+  const list = [...S.nodes].filter(([, n]) => SCREEN_LIKE.includes(n.shape)).sort((a, b) => (a[1].code ? 0 : 1) - (b[1].code ? 0 : 1) || natural(a[1].code, b[1].code) || a[1].y - b[1].y || a[1].x - b[1].x);
   const cnt = (id, end) => [...S.links.values()].filter((l) => l[end].t === id).length;
   return `<p class="sub" style="margin-top:12px">画面ID の順。押すとその画面へ移ります。→ は出ていく遷移、← は入ってくる遷移の数。</p>
     ${list.length ? `<ol class="rank">${list.map(([id, n]) => { const t = String(n.text || "").split("\n")[0].trim() || "（名前なし）"; return `<li><button type="button" data-go="${esc(id)}"><span class="code-chip">${esc(n.code || "—")}</span><span class="t">${esc(t)}</span><small>→${cnt(id, "a")} ←${cnt(id, "b")}</small>${n.url ? `<span class="lk" title="リンクあり">${iconSvg("link")}</span>` : ""}${n.dev === "sp" ? `<span class="lk" title="スマホ">${iconSvg("phone")}</span>` : ""}</button></li>`; }).join("")}</ol>` : `<p class="note">まだ画面がありません。</p>`}
@@ -243,7 +325,7 @@ function screensHtml() {
 }
 function renumberScreens() {
   if (!canWrite) return;
-  const list = [...S.nodes].filter(([, n]) => n.shape === "screen").map(([id, n]) => ({ id, ...n })).sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
+  const list = [...S.nodes].filter(([, n]) => SCREEN_LIKE.includes(n.shape)).map(([id, n]) => ({ id, ...n })).sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
   const pre = ((list.map((n) => String(n.code || "").match(/^([A-Za-z]+)/)).find(Boolean) || [])[1]) || "S";
   const ch = list.map((n, i) => { const code = pre + "-" + String(i + 1).padStart(2, "0"); return n.code === code ? null : putN(n.id, { ...strip(n), code }); }).filter(Boolean);
   if (ch.length) apply(ch);
@@ -271,13 +353,14 @@ function exportHtml() {
 function wirePanel() {
   const one = selOne(), nIds = selIds("n");
   const q = (s) => panel.querySelector(s), qa = (s) => panel.querySelectorAll(s);
+  const ohp = q("#open-help-pic"); if (ohp) ohp.onclick = () => window.HelpKit.open("kind"); // 使い方（絵つき）
   const editNodes = (fn) => { if (!canWrite) return; const ch = nIds.map((id) => { const n = S.nodes.get(id); return n ? putN(id, fn({ ...n })) : null; }).filter(Boolean); if (ch.length) apply(ch); renderPanel(true); };
   qa("[data-tabgroup=ov]").forEach((b) => (b.onclick = () => { ovTab = b.dataset.tab; renderPanel(true); }));
   const selTab = q('[data-tabgroup=ov][aria-selected="true"]'); if (selTab && selTab.dataset.tab === "cm" && !SEL.size) wireCommentList();
   const del = q("#p-del"); if (del) del.onclick = deleteSel;
   // 図形
   const pt = q("#p-text"); if (pt) pt.onchange = () => editNodes((n) => { const sz = FK.fitSize(n.shape, pt.value, n.w, n.h, { fs: n.fs, icon: n.icon }); n.text = pt.value; n.h = Math.max(n.h, sz.h); return n; });
-  qa("#p-shapes [data-shape]").forEach((b) => (b.onclick = () => editNodes((n) => { if (n.shape === "image") return n; /* 画像はほかの形にしない */ const old = SHAPES[n.shape], nw = SHAPES[b.dataset.shape]; if (n.w === old.w && n.h === old.h) { n.x += (n.w - nw.w) / 2; n.y += (n.h - nw.h) / 2; n.w = nw.w; n.h = nw.h; } if (n.color === old.color) n.color = nw.color; n.shape = b.dataset.shape; return n; })));
+  qa("#p-shapes [data-shape]").forEach((b) => (b.onclick = () => editNodes((n) => { if (n.shape === "image" || n.shape === "icon") return n; /* 画像・アイコンはほかの形にしない */ const old = SHAPES[n.shape], nw = SHAPES[b.dataset.shape]; if (n.w === old.w && n.h === old.h) { n.x += (n.w - nw.w) / 2; n.y += (n.h - nw.h) / 2; n.w = nw.w; n.h = nw.h; } if (n.color === old.color) n.color = nw.color; n.shape = b.dataset.shape; return n; })));
   qa("#p-colors [data-color]").forEach((b) => (b.onclick = () => editNodes((n) => ({ ...n, color: b.dataset.color }))));
   qa("#p-icons [data-icon]").forEach((b) => (b.onclick = () => editNodes((n) => { if (b.dataset.icon) n.icon = b.dataset.icon; else delete n.icon; const sz = FK.fitSize(n.shape, n.text, n.w, n.h, { fs: n.fs, icon: n.icon }); n.h = Math.max(n.h, sz.h); return n; })));
   qa("[data-fs]").forEach((b) => (b.onclick = () => editNodes((n) => { n.fs = +b.dataset.fs; if (n.fs === 13.5) delete n.fs; if (n.shape === "text") return fitText(n); const sz = FK.fitSize(n.shape, n.text, n.w, n.h, { fs: n.fs, icon: n.icon }); n.h = Math.max(n.h, sz.h); return n; })));
@@ -296,11 +379,20 @@ function wirePanel() {
   const pd = q("#p-dup"); if (pd) pd.onclick = () => { copySel(false); paste(); };
   const pc = q("#p-code"); if (pc) { pc.onchange = () => editNodes((n) => { const v = pc.value.trim().slice(0, 20); if (v) n.code = v; else delete n.code; return n; }); pc.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); pc.blur(); } }; }
   qa("[data-dev]").forEach((b) => (b.onclick = () => editNodes((n) => {
-    const sp = b.dataset.dev === "sp", big = SHAPES.screen;
-    if (sp) { n.dev = "sp"; if (n.w === big.w && n.h === big.h) { n.x += (n.w - SP.w) / 2; n.w = SP.w; n.h = SP.h; } }
-    else { delete n.dev; if (n.w === SP.w && n.h === SP.h) { n.x -= (big.w - n.w) / 2; n.w = big.w; n.h = big.h; } }
+    // 端末を変える。大きさを変えていなければ、その端末の大きさに（まん中はそのまま）
+    const v = b.dataset.dev, std = (d) => devSize("screen", d) || SHAPES.screen, was = std(n.dev), to = std(v);
+    if (v) n.dev = v; else delete n.dev;
+    if (n.w === was.w && n.h === was.h) { n.x += (n.w - to.w) / 2; n.w = to.w; n.h = to.h; }
     return n;
   })));
+  // アイコン：色・大きさ・替える
+  qa("[data-iink]").forEach((b) => (b.onclick = () => editNodes((n) => (n.shape === "icon" ? { ...n, ink: b.dataset.iink } : n))));
+  qa("[data-isz]").forEach((b) => (b.onclick = () => editNodes((n) => {
+    if (n.shape !== "icon") return n;
+    const z = +b.dataset.isz, r = n.w / n.h, w = r >= 1 ? z : Math.round(z * r), h = r >= 1 ? Math.round(z / r) : z;
+    return { ...n, x: Math.round(n.x + (n.w - w) / 2), y: Math.round(n.y + (n.h - h) / 2), w, h };
+  })));
+  const pir = q("#p-ireplace"); if (pir) pir.onclick = () => { const id = [...SEL].find((k) => k.startsWith("n:")); if (id) openIconPicker(id.slice(2)); };
   const pu = q("#p-url"); if (pu) { pu.onchange = () => editNodes((n) => { let v = pu.value.trim().slice(0, 2000); if (v && !/^https?:\/\//i.test(v) && /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(v)) v = "https://" + v; if (v && /^https?:\/\//i.test(v)) n.url = v; else delete n.url; return n; }); pu.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); pu.blur(); } }; }
   const puo = q("#p-url-open"); if (puo && nIds.length === 1) puo.onclick = () => openUrl(nIds[0]);
   const prf = q("#p-refs"); if (prf && LINKS && nIds.length === 1) { const nid = nIds[0]; LINKS.wire(prf, (S.nodes.get(nid) || {}).refs, (refs) => { const n = S.nodes.get(nid); if (!n || !canWrite) return; const d = { ...n }; if (refs.length) d.refs = refs; else delete d.refs; apply([putN(nid, d)]); renderPanel(true); }, () => renderPanel()); }
