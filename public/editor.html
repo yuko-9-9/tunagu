@@ -2742,6 +2742,7 @@ window.__erApp = {
   reset() {
     if (noteEdit) { noteEdit = null; $("nted").hidden = true; }
     sel = null; act = null; fitted = false; stkPal = false; stkDel = false; pendingFocus = null; seenIds = null;
+    NEWT.clear(); newQueue = []; newIdx = 0; $("newtoast").hidden = true; // 前の ER図の「表が追加されました」と NEW の印を持ちこさない（複製した ER図は表の id が同じなので）
     undoStack.length = 0;
     loaded.tables = loaded.edges = loaded.frames = false;
     for (const c of ["tables", "edges", "frames", "meta", "notes"]) S[c] = new Map();

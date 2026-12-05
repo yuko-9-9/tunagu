@@ -30,6 +30,8 @@
   const KINDS = window.UIKit.KINDS; // 名前・アイコン・色（public/lib/ui-kit.js）
   const NEW_KINDS = ["free", "er", "flow", "board", "screen", "kanban"]; // ER図もいくつでも作れる（ページの ER図は1枚目）
   const kindOf = (f) => (f && KINDS[f.kind] ? f.kind : "flow");
+  // mainGone：最初の ER図（ページの直下）を一覧・タブに出さない（保存先の pageopts/er に { hidden: true }。中身は消さずに残す。戻すときはその文書を消す）
+  let mainGone = false, loadedP = false;
   let raw = null, uid = null, shared = new Map(), mine = new Map(), loadedS = false, loadedM = false, canWrite = false, flows = new Map(), cur = null, renaming = null, popFor = null, delArm = null, loadedOnce = false;
   let homeQ = "", homeKind = "", newKind = "free";
   const fresh = new Set(); // 作った直後で、まだ保存先から届いていない図
@@ -166,7 +168,8 @@
   // ---- 表示の切りかえ ----
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function show(v, fromHash) {
-    if (v !== "er" && v !== "home" && !flows.has(v)) v = "er";
+    if (v !== "er" && v !== "home" && !flows.has(v)) v = mainGone ? "home" : "er";
+    if (v === "er" && mainGone) { v = "home"; if (location.hash !== "#home") location.hash = "home"; } // 出さないことにした最初の ER図（#er）は一覧へ。アドレスも #home に
     if (v === cur) { render(); return; }
     // 書いている途中の変更があれば、書き終わるまで待つ（別の図に書かないように）
     const busy = () => (window.__flowApp && window.__flowApp.busy()) || (window.__kanbanApp && window.__kanbanApp.busy()) || (window.__erApp && window.__erApp.busy && window.__erApp.busy());
@@ -211,7 +214,7 @@
   let mainTitle = null; // ページの ER図の題名（保存先の meta/page）
   const erTitle = () => mainTitle || ER_DEFAULT;
   document.querySelector("title").dataset.orig = document.title;
-  const fromHash = () => { const h = location.hash.replace(/^#/, ""), m = h.match(/^flow-([A-Za-z0-9_-]+)$/); show(m ? m[1] : h === "home" ? "home" : h === "er" ? "er" : window.__homeFirst ? "home" : "er", true); };
+  const fromHash = () => { const h = location.hash.replace(/^#/, ""), m = h.match(/^flow-([A-Za-z0-9_-]+)$/); show(m ? m[1] : h === "home" ? "home" : h === "er" ? "er" : window.__homeFirst || mainGone ? "home" : "er", true); };
   window.addEventListener("hashchange", fromHash);
 
   // ---- タブ ----
@@ -222,12 +225,12 @@
     const tab = (v, name, k) => {
       const on = cur === v, icon = IC(KINDS[k].ic);
       if (renaming === v) return `<span class="vt-grp on"><span class="vt on"><span class="ic">${icon}</span><input id="views-rn" value="${esc(name)}" aria-label="図の名前" maxlength="200"></span></span>`;
-      const more = on && v !== "er" && canWrite ? `<button type="button" class="vt-more" data-more="${esc(v)}" aria-label="この図の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button>` : "";
+      const more = on && canWrite ? `<button type="button" class="vt-more" data-more="${esc(v)}" aria-label="この図の操作" title="${v === "er" ? "複製・バックアップ" : "名前を変える・複製・バックアップ・消す"}">${IC("more")}</button>` : ""; // 最初の ER図は、複製とバックアップだけ
       return `<span class="vt-grp${on ? " on" : ""}"><button type="button" class="vt" data-v="${esc(v)}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${KINDS[k].name}）"><span class="ic" style="--kc:${KINDS[k].fg};--kb:${KINDS[k].bg}">${icon}</span>${badge(v)}<span class="nm">${esc(name)}</span></button>${more}</span>`;
     };
     // 左はしの「一覧」はいつもここ（横にスクロールしても動かない）。図のタブとは見た目を分ける
     bar.innerHTML = `<div class="vt-pin"><button type="button" class="vt home" data-v="home" ${cur === "home" ? 'aria-current="page"' : ""} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></button></div>`
-      + `<div class="vt-tabs">${tab("er", "ER図", "er") + sorted().map(([id, f]) => tab(id, f.name || KINDS[kindOf(f)].name, kindOf(f))).join("")}`
+      + `<div class="vt-tabs">${(mainGone ? "" : tab("er", "ER図", "er")) + sorted().map(([id, f]) => tab(id, f.name || KINDS[kindOf(f)].name, kindOf(f))).join("")}`
       + (canWrite ? `<button type="button" class="vt add" data-add="1" title="新しい図を作る">${IC("plus")}新しい図</button>` : "") + `</div>`;
     const rn = $("views-rn");
     if (rn) {
@@ -251,7 +254,7 @@
   function renderHome() {
     const keep = document.activeElement && document.activeElement.id === "hm-q" ? document.activeElement.selectionStart : null;
     const when = (iso) => { try { return new Date(iso).toLocaleDateString("ja-JP", { year: "numeric", month: "numeric", day: "numeric" }); } catch (_) { return ""; } };
-    const items = [{ id: "er", name: erTitle(), kind: "er", at: null }, ...sorted().reverse().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, kind: kindOf(f), at: f.at, priv: !!f.priv }))];
+    const items = [...(mainGone ? [] : [{ id: "er", name: erTitle(), kind: "er", at: null }]), ...sorted().reverse().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, kind: kindOf(f), at: f.at, priv: !!f.priv }))];
     const q = homeQ.trim().toLowerCase(), shown = items.filter((x) => (!homeKind || x.kind === homeKind) && (!q || x.name.toLowerCase().includes(q)));
     const cnt = {}; for (const x of items) cnt[x.kind] = (cnt[x.kind] || 0) + 1;
     const chip = (k, label, icon) => `<button type="button" class="hm-chip" data-hk="${k}" aria-pressed="${homeKind === k}">${icon ? IC(icon) : ""}${label} <span class="n">${k ? cnt[k] : items.length}</span></button>`;
@@ -262,7 +265,7 @@
       <div class="hm-grid">${canWrite ? (() => { const nk = homeKind && NEW_KINDS.includes(homeKind) ? homeKind : ""; return `<button type="button" class="hm-new" data-new="1"${nk ? ` data-nk="${nk}"` : ""}>${IC("plus")}<span>${nk ? KINDS[nk].name + "を作る" : "新しい図を作る"}<small>${nk ? KINDS[nk].sub : "迷ったら自由ボード。種類はあとで決められます"}</small></span></button>`; })() : ""}${shown.map((x) => { const K = KINDS[x.kind]; return `<article class="hm-card" data-open="${esc(x.id)}" tabindex="0" role="link" aria-label="${esc(x.name)}（${K.name}）を開く">
           <div class="hm-thumb" style="background:${K.bg};color:${K.fg}">${IC(K.ic)}</div>
           <div class="hm-body"><div class="hm-name">${badge(x.id)}${esc(x.name)}</div><div class="hm-meta"><span class="hm-kind" style="background:${K.bg};color:${K.fg}">${K.name}</span>${x.priv ? `<span class="hm-priv">${IC("lock")}自分だけ</span>` : ""}${moving.has(x.id) ? "<span>切りかえ中…</span>" : x.at ? `<span>作成 ${esc(when(x.at))}</span>` : x.id === "er" ? "<span>このページの ER図</span>" : ""}</div></div>
-          <button type="button" class="hm-more" data-more="${esc(x.id)}" aria-label="${esc(x.name)} の操作" title="名前を変える・複製・バックアップ・消す">${IC("more")}</button></article>`; }).join("")}</div>
+          <button type="button" class="hm-more" data-more="${esc(x.id)}" aria-label="${esc(x.name)} の操作" title="${x.id === "er" ? "複製・バックアップ" : "名前を変える・複製・バックアップ・消す"}">${IC("more")}</button></article>`; }).join("")}</div>
       ${shown.length ? "" : `<p class="hm-empty">当てはまる図がありません。</p>`}</div>`;
     const qi = $("hm-q"); qi.oninput = () => { homeQ = qi.value; renderHome(); };
     if (keep != null) { qi.focus(); qi.setSelectionRange(keep, keep); }
@@ -288,7 +291,7 @@
     const id = popFor, isEr = id === "er";
     pop.innerHTML = (cur !== id ? `<button type="button" data-p="open">${IC("open")}開く</button>` : "")
       + (!isEr && canWrite ? `<button type="button" data-p="rename">${IC("rename")}名前を変える</button>` : "")
-      + (!isEr && canWrite ? `<button type="button" data-p="dup">${IC("copy")}複製する</button>` : "")
+      + (canWrite ? `<button type="button" data-p="dup">${IC("copy")}複製する</button>` : "") // 最初の ER図も複製できる（新しい ER図として flows/<id>/ に作る）
       + (!isEr && canWrite && isMine(flows.get(id)) ? `<button type="button" data-p="scope">${IC((flows.get(id) || {}).priv ? "lock" : "users")}<span>公開範囲を変える<small>今：${(flows.get(id) || {}).priv ? "自分だけ" : "みんな"}</small></span></button>` : "")
       + `<hr><button type="button" data-p="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></button>`
       + (!isEr && canWrite ? `<hr><button type="button" data-p="del" class="danger">${IC("trash")}この図を消す</button>` : "");
@@ -349,7 +352,7 @@
       <div class="vm-top"><h2 id="vm-h">${IC("copy")}複製する</h2><button type="button" class="vm-x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>
       <p class="vm-lead">「${esc(nameOfBoard(id))}」と同じ中身の図をもう1つ作ります。変更の履歴は引き継ぎません。</p>
       <label class="vm-name">新しい図の名前<input id="vm-name" maxlength="200" value="${esc(nameOfBoard(id) + " のコピー")}"></label>
-      <label class="vm-check"><input type="checkbox" id="vm-cm"><span><b>コメントも引き継ぐ</b><small>返信・リアクション・投票も一緒に写します</small></span></label>
+      <label class="vm-check"><input type="checkbox" id="vm-cm"><span><b>コメントも引き継ぐ</b><small>${id === "er" || kindOf(flows.get(id)) === "er" ? "返信・リアクションも一緒に写します" : "返信・リアクション・投票も一緒に写します"}</small></span></label>
       <div class="vm-bar"><button type="button" class="hm-btn" data-x="1">やめる</button><button type="button" class="hm-btn primary" data-dup="${esc(id)}">${IC("copy")}複製する</button></div></div>`;
     modal.hidden = false; setTimeout(() => { const n = $("vm-name"); if (n) { n.focus(); n.select(); } }, 20);
   }
@@ -462,16 +465,19 @@
   };
   const once = (path) => new Promise((res) => { if (!raw) return res({}); let un = null, done = false; un = raw.collection(path).onSnapshot((snap) => { if (done) return; done = true; const o = {}; for (const d of snap.docs) o[d.id] = d.data(); res(o); setTimeout(() => un && un(), 0); }, () => res({})); });
   // 複製：中身（図形・矢印・枠・題名・列・カード・メンバー）を新しい図に写す。コメントを選んだら、返信・リアクション・投票も
+  //   最初の ER図（id "er"。中身はページの直下）は、表・線・枠・題名・付箋（コメントを選んだら、コメント・リアクションも）を、新しい ER図（みんな）に写す
   async function duplicate(id, name, withComments) {
-    const f = flows.get(id); if (!f || !raw || !canWrite) return;
+    const isEr = id === "er", f = isEr ? { kind: "er" } : flows.get(id); if (!f || !raw || !canWrite) return;
     const kind = kindOf(f), nid = "f" + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4), at = new Date().toISOString();
     name = (name || "").slice(0, 200) || nameOfBoard(id) + " のコピー";
-    const priv = !!f.priv, meta = { name, at, kind, ...(uid ? { by: uid } : {}) }, from = B(id), to = priv ? privBase(nid) : `flows/${nid}`;
+    const priv = !!f.priv, meta = { name, at, kind, ...(uid ? { by: uid } : {}) }, from = isEr ? "" : B(id), to = priv ? privBase(nid) : `flows/${nid}`;
+    const src = (c) => (isEr ? c : `${from}/${c}`);
     flows.set(nid, { ...meta, ...(priv ? { priv: true } : {}) }); fresh.add(nid); render();
-    const colls = ["nodes", "links", "frames", "meta", "cols", "cards", "members", "tables", "edges", "notes", ...(withComments ? ["comments", "reactions", "votes"] : [])];
+    const colls = isEr ? ["tables", "edges", "frames", "meta", "notes", ...(withComments ? ["comments", "reactions"] : [])]
+      : ["nodes", "links", "frames", "meta", "cols", "cards", "members", "tables", "edges", "notes", ...(withComments ? ["comments", "reactions", "votes"] : [])];
     try {
       await raw.doc(to).set(meta);
-      for (const c of colls) for (const [did, d] of Object.entries(await once(`${from}/${c}`))) await raw.doc(`${to}/${c}/${did}`).set(c === "meta" && did === "page" ? { ...d, title: name } : d);
+      for (const c of colls) for (const [did, d] of Object.entries(await once(src(c)))) await raw.doc(`${to}/${c}/${did}`).set(c === "meta" && did === "page" ? { ...d, title: name } : d);
       if (!(await once(`${to}/meta`)).page) await raw.doc(`${to}/meta/page`).set({ title: name, sub: "" });
     } catch (e) { flows.delete(nid); fresh.delete(nid); render(); try { await raw.doc(to).delete(); } catch (_) {} }
   }
@@ -518,7 +524,7 @@
 
   // ---- 図どうしのリンク（public/lib/links.js が使う）：図の一覧・図の中身・その図のその物へ移る ----
   window.__boardHere = () => cur;
-  window.__boards = async () => [{ id: "er", name: erTitle(), type: "er" }, ...sorted().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, type: kindOf(f) }))];
+  window.__boards = async () => [...(mainGone ? [] : [{ id: "er", name: erTitle(), type: "er" }]), ...sorted().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, type: kindOf(f) }))];
   window.__boardItems = async (id, type) => {
     if (id === "er") return { tables: await once("tables") };
     if (type === "kanban") return { cards: await once(`${B(id)}/cards`), cols: await once(`${B(id)}/cols`) };
@@ -540,13 +546,14 @@
     if (!raw) { if (!loadedOnce) { loadedOnce = true; fromHash(); } return; }
     const rowOf = (v, priv) => ({ name: typeof v.name === "string" ? v.name : "", at: v.at, ...(KINDS[v.kind] ? { kind: v.kind } : {}), ...(typeof v.by === "string" ? { by: v.by } : {}), ...(priv ? { priv: true } : {}) });
     const merge = () => {
-      if (!loadedS || !loadedM) return;
+      if (!loadedS || !loadedM || !loadedP) return;
       const m = new Map([...shared, ...mine]);
       for (const id of [...fresh]) { const want = flows.get(id); if (m.has(id) && want && !!m.get(id).priv === !!want.priv) fresh.delete(id); else if (want) m.set(id, want); }
       flows = m;
       if (!loadedOnce) { loadedOnce = true; fromHash(); return; }
-      if (cur !== "er" && cur !== "home" && !flows.has(cur)) show("home"); else render();
+      if ((cur !== "er" && cur !== "home" && !flows.has(cur)) || (cur === "er" && mainGone)) show("home"); else render();
     };
+    raw.collection("pageopts").onSnapshot((snap) => { const d = snap.docs.find((x) => x.id === "er"); mainGone = !!(d && d.data() && d.data().hidden); loadedP = true; merge(); }, () => { loadedP = true; merge(); });
     raw.collection("meta").onSnapshot((snap) => { const pg = snap.docs.find((d) => d.id === "page"); const t = pg && pg.data() && pg.data().title; mainTitle = typeof t === "string" && t.trim() ? t : null; render(); }, () => {});
     raw.collection("flows").onSnapshot((snap) => {
       const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (v && typeof v === "object") m.set(d.id, rowOf(v, false)); }

@@ -3,24 +3,29 @@
 //   それが本当に自分の Access（チームのドメイン）が、このアプリ（AUD）向けに出したものかを、署名・期限で確かめる。
 //   設定は wrangler.jsonc の vars：ACCESS_TEAM_DOMAIN（例 xxxx.cloudflareaccess.com）、ACCESS_AUD（Access のアプリの AUD タグ）
 
-const KEYS = { url: "", at: 0, list: [], imported: new Map() }; // 署名を確かめる鍵（1時間覚えておく）
+interface Jwk { kid: string; kty: string; n: string; e: string }
+interface JwtHead { alg?: string; kid?: string }
+interface JwtBody { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: unknown; name?: unknown }
+export interface AccessEnv { ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string }
 
-function bytesOf(b64url) {
+const KEYS: { url: string; at: number; list: Jwk[]; imported: Map<string, CryptoKey> } = { url: "", at: 0, list: [], imported: new Map() }; // 署名を確かめる鍵（1時間覚えておく）
+
+function bytesOf(b64url: string): Uint8Array<ArrayBuffer> {
   const s = b64url.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(s + "=".repeat((4 - (s.length % 4)) % 4));
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-const jsonOf = (b64url) => JSON.parse(new TextDecoder().decode(bytesOf(b64url)));
+const jsonOf = <T>(b64url: string): T => JSON.parse(new TextDecoder().decode(bytesOf(b64url))) as T;
 
 // "https://xxxx.cloudflareaccess.com/" → "xxxx.cloudflareaccess.com"
-export function teamOf(v) {
+export function teamOf(v: unknown): string {
   return String(v || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase();
 }
 
 // リクエストからログイン証明を取り出す（ヘッダーが無いときはクッキー）
-export function tokenOf(request) {
+export function tokenOf(request: Request): string | null {
   const h = request.headers.get("cf-access-jwt-assertion");
   if (h) return h.trim();
   const m = (request.headers.get("cookie") || "").match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
@@ -28,10 +33,10 @@ export function tokenOf(request) {
 }
 
 // 署名を確かめずに中身だけ見る（設定がまだのとき、何を入れればよいかを画面に出すためだけに使う）
-export function peek(token) {
+export function peek(token: string | null): { team: string; aud: string[] } | null {
   try {
     const [, b] = String(token || "").split(".");
-    const body = jsonOf(b);
+    const body = jsonOf<JwtBody>(b);
     const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
     return { team: teamOf(body.iss), aud: aud.filter(Boolean).map(String) };
   } catch (_) {
@@ -39,33 +44,33 @@ export function peek(token) {
   }
 }
 
-async function keysOf(team, fresh) {
+async function keysOf(team: string, fresh: boolean): Promise<Jwk[]> {
   const url = `https://${team}/cdn-cgi/access/certs`;
   if (!fresh && KEYS.url === url && Date.now() - KEYS.at < 3600e3) return KEYS.list;
   const r = await fetch(url);
   if (!r.ok) throw new Error(`鍵を読めませんでした（${r.status}）`);
-  const j = await r.json();
+  const j = (await r.json()) as { keys?: Jwk[] };
   KEYS.url = url; KEYS.at = Date.now(); KEYS.list = Array.isArray(j.keys) ? j.keys : []; KEYS.imported.clear();
   return KEYS.list;
 }
-async function keyFor(team, kid) {
+async function keyFor(team: string, kid: string): Promise<CryptoKey | null> {
   let jwk = (await keysOf(team, false)).find((k) => k.kid === kid);
   if (!jwk) jwk = (await keysOf(team, true)).find((k) => k.kid === kid); // 鍵が入れかわった直後
   if (!jwk || jwk.kty !== "RSA") return null;
   if (!KEYS.imported.has(kid)) {
     KEYS.imported.set(kid, await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]));
   }
-  return KEYS.imported.get(kid);
+  return KEYS.imported.get(kid) ?? null;
 }
 
 // 確かめられたら { email, name }、だめなら null
-export async function verifyAccess(token, env, now = Date.now()) {
+export async function verifyAccess(token: string | null, env: AccessEnv, now = Date.now()): Promise<{ email: string; name: string } | null> {
   const team = teamOf(env.ACCESS_TEAM_DOMAIN), aud = String(env.ACCESS_AUD || "").trim();
   if (!team || !aud || !token) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
-  let head, body;
-  try { head = jsonOf(parts[0]); body = jsonOf(parts[1]); } catch (_) { return null; }
+  let head: JwtHead, body: JwtBody;
+  try { head = jsonOf<JwtHead>(parts[0]); body = jsonOf<JwtBody>(parts[1]); } catch (_) { return null; }
   if (head.alg !== "RS256" || !head.kid) return null;
   const key = await keyFor(team, head.kid);
   if (!key) return null;

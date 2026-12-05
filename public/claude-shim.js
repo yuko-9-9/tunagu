@@ -10,7 +10,7 @@
   const AS = new URLSearchParams(location.search).get("as");
   const withAs = (u) => (AS ? u + (u.includes("?") ? "&" : "?") + "as=" + encodeURIComponent(AS) : u);
 
-  const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions", "nodes", "links", "votes", "members", "cols", "cards", "notes"]; // src/index.js の COLLS と同じ
+  const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions", "nodes", "links", "votes", "members", "cols", "cards", "notes"]; // src/worker/shared.ts の COLLS と同じ
   const store = new Map(COLLS.map((c) => [c, new Map()])); // 手元に持つ図の中身
   const subs = new Map(COLLS.map((c) => [c, new Set()])); // 変更を知らせる相手
   const pending = new Map(); // 返事待ちの保存

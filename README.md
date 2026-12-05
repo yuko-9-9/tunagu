@@ -2,6 +2,8 @@
 
 みんなで同時に直せる ER 図・フローチャート・付箋ボード・画面遷移図・カンバンのアプリ。プロジェクトを問わず使える。図はいくつでも作れて、一覧の「新しい図を作る」で種類を選ぶ。
 
+**使っている技術**：TypeScript ／ Svelte 5（画面）／ Vite 8（組み立て）／ Hono（サーバーの道の振り分け）／ Cloudflare Workers ＋ Durable Objects（SQLite）／ Cloudflare Access（ログイン）。素の JavaScript から段階的に置き換えている途中（下の「構成」の「置き換えの進み具合」）。
+
 ## ER図
 
 作り方は3つ。
@@ -119,29 +121,76 @@ ER図の表・フローチャート系の図形・カンバンのカードに、
 
 Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけで動く。
 
-## しくみ
+## 構成
 
-| ファイル | やること |
+### 全体
+
+```
+ブラウザ ──(HTTPS)──▶ Cloudflare Access（ログイン。入ってよい人だけ通す）
+                         │
+                         ▼
+               Worker（src/worker。Hono で道を振り分ける）
+               ├─ /, /lib/…, /editor など ……… 画面のファイル（dist/client）をそのまま返す
+               ├─ /admin ………………………… 管理画面（管理者だけ。ほかの人には 404）
+               ├─ /b/<図> ………………………… 図の種類に合った画面を返す（上の帯 nav.js を差し込む）
+               ├─ /api/… ………………………… 一覧・人・公開範囲 → Durable Object「Boards」（1つだけ。SQLite）
+               └─ /api/b/<図>/ws など ………… 図の中身・同時に直す接続・履歴・画像 → Durable Object「Board」（図1枚ごと。SQLite）
+```
+
+- 同時に直す：図の画面は `/api/b/<図>/ws` と WebSocket でつなぎっぱなしにする。変更・コメント・カーソルは Board がつないでいる全員に配る（Cloudflare の WebSocket Hibernation の形。`ctx.acceptWebSocket`）
+- 画面と保存先のつなぎ：図の画面は claude.ai のアーティファクトと同じ形（`window.claude.use("db")` など）で保存先を使う。アプリでは `public/claude-shim.js` がそれを WebSocket と API に置きかえる。だから同じ画面が、アプリと設計ボードツール（アーティファクト）の両方で動く
+- 型は `src/shared/types.ts` に置いて、サーバーと画面で同じものを使う（API が返す JSON の形）
+
+### フォルダ
+
+| 場所 | やること |
 |---|---|
-| `public/index.html` | 図の一覧と「新しい図を作る」 |
-| `public/editor.html` | ER図の画面（表・線・枠・グループの編集） |
-| `public/kanban.html` | カンバンの画面。`tools/make_kanban.py` で作る（元は `tools/kanban.src.html`・`tools/kanban.js`） |
-| `public/lib/kanban-kit.js` | カンバンの色・最初の4列とラベル・CSV |
-| `public/lib/history.js` | 変更の履歴の画面（残す・違い・戻す・書き出す）と自動保存。ER図・フローチャート系・カンバンで同じものを使う |
-| `public/lib/links.js` | 図どうしのリンク（リンク先を選ぶ画面・一覧・たどる）。ER図・フローチャート系・カンバンで同じものを使う |
-| `public/flow.html` | フローチャート・付箋ボード・画面遷移図の画面（種類は `window.__flowKind`。図を開くとき `src/index.js` が入れる）。`tools/make_flow.py` で作る（元は `tools/flow.src.html`・`flow.main.js`・`flow.part2.js`・`flow.part3.js`、コメントの部分は `tools/collab_block.js`）。直すときは元を直して `python3 tools/make_flow.py .` |
-| `public/lib/flow-kit.js` | フローチャートの図形と色の決まり、付箋の色、付箋ボードのテンプレート、Mermaid の読み書き、自動で並べる |
-| `public/lib/prisma-er.js` | schema.prisma を読んで、表・列・線にする。表を自動で並べる |
+| `src/worker/index.ts` | サーバーの入口。Hono で道を振り分ける（ログインの確認 → 各 API）。道の一覧はファイルの頭に書いてある |
+| `src/worker/boards.ts` | Durable Object「Boards」：図の一覧・人（名前とアイコン）・「選んだ人だけ」の人 |
+| `src/worker/board.ts` | Durable Object「Board」：図1枚の中身・同時に直す接続（WebSocket）・変更の履歴・画像 |
+| `src/worker/auth.ts`・`access.ts` | だれのリクエストか（Cloudflare Access のログイン証明を確かめる）・管理者か |
+| `src/worker/shared.ts` | サーバーで使う決まり（図の種類・公開範囲・画像の上限など） |
+| `src/shared/types.ts` | サーバーと画面で共通の型 |
+| `index.html`・`src/client/list/` | 図の一覧（Svelte）。作る・名前・複製・公開範囲・バックアップ・消す・アップデート情報 |
+| `admin.html`・`src/client/admin/` | 管理画面（Svelte）。すべての図・作った人・公開範囲・見られる人 |
+| `src/client/lib/` | Svelte の画面で共通の部品（アイコン・ダイアログの枠・知らせ・公開範囲を選ぶ部品・API）。`legacy.ts` は、まだ置き換えていない `public/lib` の部品を型つきで使う入口 |
+| `public/editor.html` | ER図の画面（まだ素の JavaScript） |
+| `public/flow.html` | フローチャート・付箋ボード・画面遷移図・自由ボードの画面（まだ素の JavaScript）。`tools/make_flow.py` で作る（元は `tools/flow.src.html`・`flow.main.js`・`flow.part2.js`・`flow.part3.js`、コメントの部分は `tools/collab_block.js`） |
+| `public/kanban.html` | カンバンの画面（まだ素の JavaScript）。`tools/make_kanban.py` で作る（元は `tools/kanban.src.html`・`tools/kanban.js`） |
+| `public/lib/` | 画面で共通の部品（まだ素の JavaScript）：`ui-kit.js`（アイコン・色）、`nav.js`（上の帯）、`share.js`（公開範囲を選ぶ部品）、`profile.js`（名前とアイコン）、`help.js`（使い方）、`icons.js`（アイコンの窓）、`history.js`（変更の履歴）、`links.js`（図どうしのリンク）、`flow-kit.js`・`kanban-kit.js`・`prisma-er.js`・`samples.js`・`releases.js` |
 | `public/claude-shim.js` | 図の画面と保存先・人・カーソル・履歴・画像（Cloudflare）をつなぐ |
-| `public/lib/share.js` | 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品と、題名の前のアイコン。一覧の画面と上の帯（`public/lib/nav.js`）で使う |
-| `public/lib/releases.js` | アップデート情報の中身（日付と増えた機能） |
-| `public/lib/profile.js` | 名前とアイコンの登録画面 |
-| `.dev.vars` | 手元で試すときだけ使う設定（Access なしで動かす）。公開には使われない |
-| `src/access.js` | Cloudflare Access のログイン証明を確かめて、メールを取り出す |
-| `src/index.js` | 裏側。図の一覧には種類（er・flow・board・screen・kanban）を持ち、`/b/<id>` で種類に合った画面を返す。図の一覧と人と「選んだ人だけ」の人（Boards）、図1枚ごとの中身・コメント・画像（Board）を SQLite に保存し、変更とカーソルをつないでいる全員に配る |
-| `wrangler.jsonc` | アプリの名前（URL になる）など |
+| `tools/make_artifact.py` ほか `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）を1枚の HTML に組み立てる |
+| `vite.config.ts` | 組み立ての設定（Svelte と Cloudflare の Vite プラグイン） |
+| `wrangler.jsonc` | Worker の設定（名前＝URL・Durable Object・Access の値・どの道を先にサーバーが受け取るか） |
+| `tsconfig.json`・`tsconfig.worker.json` | 型の決まり（画面／サーバー） |
+| `worker-configuration.d.ts` | Cloudflare の型（`npm run types` で作り直す。wrangler.jsonc を変えたら作り直す） |
+| `.dev.vars` | 手元で試すときだけ使う設定（Access なしで動かす・管理者）。公開には使われず、GitHub にも上げない |
 
-URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）。
+URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管理画面は `/admin`。
+
+### コマンド
+
+| コマンド | やること |
+|---|---|
+| `npm run dev` | 手元で動かす（http://localhost:8787）。画面を直すとすぐ反映。※ この形では、公開範囲を変えたときに見られなくなった人の接続が切れない（Cloudflare の Vite プラグインの手元のサーバーが、サーバーから閉じた WebSocket を画面に伝えないため。2026-12 に確認） |
+| `npm run dev:full` | 組み立ててから `wrangler dev` で動かす（http://localhost:8787）。本番とまったく同じ通り道。画面を直したら、止めてもう一度 |
+| `npm run check` | 型を確かめる（画面は svelte-check、サーバーは tsc） |
+| `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker） |
+| `npm run deploy` | 組み立てて、Cloudflare に公開する |
+| `npm run types` | Cloudflare の型（`worker-configuration.d.ts`）を作り直す |
+
+### 置き換えの進み具合（素の JavaScript → TypeScript ＋ Svelte）
+
+| 段階 | 中身 | 状態 |
+|---|---|---|
+| 1 | サーバーを TypeScript ＋ Hono に。組み立てを Vite に。一覧と管理画面を Svelte に | 済み（2026-12-05） |
+| 2 | 共通の部品（`public/lib`）を TypeScript に。図の画面の組み立て（`make_flow.py`・`make_kanban.py`）を Vite に | これから |
+| 3 | カンバンの画面を Svelte に | これから |
+| 4 | フローチャート系の画面の枠（パレット・右の欄・ダイアログ）を Svelte に。描く部分は TypeScript | これから |
+| 5 | ER図の画面の枠を Svelte に。描く部分は TypeScript | これから |
+| 6 | 設計ボードツール（アーティファクト）の組み立てを Vite に（`make_artifact.py` をやめる）。上の帯（`nav.js`）を Svelte に | これから |
+
+置き換えるときの決まり：見た目と動きは変えない（id・class も同じにして、前からの確認の道具がそのまま通るようにする）。図を描く部分（表・線・図形・付箋）は、細かく速く動かすので Svelte にせず TypeScript で書く。
 
 ### schema.prisma の読み方
 - `model` → 表（`@@map` があればその名前）、`view` → 表（黒）、`enum` → 列の型の選択肢
@@ -164,7 +213,7 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）。
    ```bash
    node -v
    ```
-   `v22.12.0` 以上なら OK（同梱の wrangler 4.163.0 の条件）。それより古いときは Node.js を新しくする
+   `v22.12.0` 以上なら OK（wrangler 4.171・Vite 8 の条件）。それより古いときは Node.js を新しくする
 
 ### 2. フォルダを置いて、部品を入れる
 
@@ -180,7 +229,8 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）。
 ```bash
 npm run dev
 ```
-- ブラウザで http://localhost:8787 を開くと、図の一覧が出る
+- ブラウザで http://localhost:8787 を開くと、図の一覧が出る（一覧・管理画面は、ファイルを直すとすぐ画面に反映される）
+- 公開範囲を変えたときの動き（見られなくなった人が一覧に戻される）まで確かめるときは `npm run dev:full`（上の「コマンド」）
 - 「新しい図を作る」で、空から・schema.prisma から作ってみる
 - 手元では Access がないので、URL の後ろに `?as=メールアドレス` を付けると人を切りかえられる（例：http://localhost:8787/?as=a@example.com と、別のウィンドウで ?as=b@example.com）。公開したアプリでは使えない
 - 2人で同じ図を開いて、片方で表を足す・コメントを書く・マウスを動かすと、もう片方にすぐ出る
@@ -192,6 +242,7 @@ npm run dev
 ```bash
 npm run deploy
 ```
+- 先に `dist/` へ組み立ててから（Vite）、それを公開する（wrangler は `dist/tunagu/wrangler.json` を使う）
 - 初めてのときは、ブラウザが開いて Cloudflare へのログインと許可を求められる → 許可する
 - workers.dev のサブドメインをまだ決めていないときは、ここで決めるよう案内される
 - 終わると `https://tunagu.<サブドメイン>.workers.dev` の URL が出る（今は `https://tunagu.nyarumi.workers.dev`）
@@ -221,7 +272,7 @@ npm run deploy
 - 人を足す・外すのは 2 の決まりの Emails。保存した時点で効く（deploy は要らない）
 - deploy し直しが要るのは、3 の鍵を作り直したとき（AUD が変わる）と、チーム名を変えたとき（ACCESS_TEAM_DOMAIN が変わる）だけ。どちらも開いたときに新しい値が画面に出る
 - Workers の Domains タブの workers.dev の行の「Preview」は切っておく（鍵は本番の URL にだけかけてあるため）
-- アプリは、Access が付けてくるログイン証明（`Cf-Access-Jwt-Assertion`）の署名・期限・チーム・AUD を確かめて、メールを取り出す（`src/access.js`）
+- アプリは、Access が付けてくるログイン証明（`Cf-Access-Jwt-Assertion`）の署名・期限・チーム・AUD を確かめて、メールを取り出す（`src/worker/access.ts`）
 
 ### 6. 使う
 
@@ -233,8 +284,8 @@ npm run deploy
 
 ### 7. 直したくなったら
 
-- 画面を直す → `public/editor.html`／一覧 → `public/index.html`／schema の読み方 → `public/lib/prisma-er.js`／保存のしくみ → `src/index.js`
-- 直したら、もう一度 `npm run deploy`
+- 一覧 → `src/client/list/`／管理画面 → `src/client/admin/`／ER図 → `public/editor.html`／schema の読み方 → `public/lib/prisma-er.js`／サーバー・保存のしくみ → `src/worker/`
+- 直したら `npm run check` で型を確かめて、もう一度 `npm run deploy`
 - 図の中身は Durable Object 側に保存されていて、画面のファイルとは別
 
 ### 8. アーティファクト（claude.ai）にも同じ画面を入れる
@@ -286,3 +337,7 @@ ER図の画面と同じものは、claude.ai のアーティファクト（汎�
 - One-time PIN：https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/
 - Mermaid の flowchart の書き方：https://mermaid.js.org/syntax/flowchart.html
 - Durable Objects の上限：https://developers.cloudflare.com/durable-objects/platform/limits
+- Cloudflare の Vite プラグイン：https://developers.cloudflare.com/workers/vite-plugin/ （静的ファイル：https://developers.cloudflare.com/workers/vite-plugin/reference/static-assets/ 、wrangler dev からの移り方：https://developers.cloudflare.com/workers/vite-plugin/reference/migrating-from-wrangler-dev/ ）
+- Hono を Durable Objects と使う：https://hono.dev/examples/cloudflare-durable-objects
+- Svelte：https://svelte.dev/docs/svelte/overview
+- 型の作り方（wrangler types）：https://developers.cloudflare.com/workers/languages/typescript/

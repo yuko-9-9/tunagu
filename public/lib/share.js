@@ -1,4 +1,4 @@
-/* 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。一覧の画面（public/index.html）と、図の画面の上の帯（public/lib/nav.js）で使う（アプリだけ）
+/* 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。一覧の画面（src/client/list/ の ScopePicker.svelte）と、図の画面の上の帯（public/lib/nav.js）で使う（アプリだけ）
    ShareKit.html(今の公開範囲, who)   選ぶボタン3つと、「選んだ人だけ」のときに出す人の選び方
    ShareKit.mount(根, { scope, people, meId, who, api, onChange })  動きを付ける。戻り値の value() で { scope, share, emails }、problem() で足りないことの説明
    ShareKit.ctx(/api/boards/<id>/share の答え, 自分の id)  → { meId, who }。ほかの人が作った図を変えるとき（管理者）は、meId に作った人の id、who に作った人の名前が入る

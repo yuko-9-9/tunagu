@@ -1,0 +1,17 @@
+{
+  // 画面（src/client。Svelte ＋ TypeScript）の型の決まり。npm run check（svelte-check）で確かめる
+  "extends": "@tsconfig/svelte/tsconfig.json",
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "types": ["svelte", "vite/client"]
+  },
+  "include": ["src/client/**/*.ts", "src/client/**/*.svelte", "src/shared/**/*.ts"]
+}

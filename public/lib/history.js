@@ -2,7 +2,7 @@
 //   ErHistory.open(opt)   履歴の画面を開く（ページの上に重ねる。アーティファクトでも Shadow DOM の外に出す）
 //   ErHistory.auto(opt)   開いたときの自動保存（前の版から3時間たっていて、中身が変わっていたら）
 //   opt = { store, snapshot(), restore(data), kind, title, me, nameOf, canWrite, save(filename, blob) }
-//     store：保存先。アプリは window.claude.use("history")（src/index.js の /api/b/<id>/history）、
+//     store：保存先。アプリは window.claude.use("history")（src/worker/index.ts の /api/b/<id>/history）、
 //            アーティファクトは ErHistory.dbStore(db)（db の history に一覧、histv/<版の id>/z に中身を gzip＋base64 で）
 //     snapshot()：今の中身 { 入れ物: { id: 中身 } }。restore(data)：その中身に戻す（画面の「元に戻す」で戻せるように、画面側の保存で）
 (function () {

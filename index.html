@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunagu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">
+<!-- まだ置き換えていない共通の部品（public/lib。図の画面・設計ボードツールでも使う）。画面（Svelte）より先に読み込む -->
+<script src="/lib/ui-kit.js"></script>
+<script src="/lib/prisma-er.js"></script>
+<script src="/lib/flow-kit.js"></script>
+<script src="/lib/kanban-kit.js"></script>
+<script src="/lib/samples.js"></script>
+<script src="/lib/profile.js"></script>
+<script src="/lib/share.js"></script>
+<script src="/lib/releases.js"></script>
+<script src="/lib/help.js"></script>
+</head>
+<body>
+<!-- 図の一覧（src/client/list）。上の帯の図のタブ（public/lib/nav.js）は、画面を出したあとに main.ts が読み込む -->
+<div id="app"></div>
+<script type="module" src="/src/client/list/main.ts"></script>
+</body>
+</html>

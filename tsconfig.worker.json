@@ -1,0 +1,17 @@
+{
+  // サーバー（src/worker）の型の決まり。npm run check で確かめる（Cloudflare の型は npm run types で作る worker-configuration.d.ts）
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUnusedLocals": true
+  },
+  "include": ["worker-configuration.d.ts", "src/worker/**/*.ts", "src/shared/**/*.ts"]
+}

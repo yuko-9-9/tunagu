@@ -2,16 +2,17 @@
   // このアプリの設定ファイル。name がそのまま URL の一部になる（https://tunagu.<あなたのサブドメイン>.workers.dev）
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "tunagu",
-  "main": "src/index.js",
+  "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
   // workers.dev の URL だけで公開し、版ごとの Preview の URL は出さない（鍵をかけていない URL を作らないため）
   "workers_dev": true,
   "preview_urls": false,
 
-  // public フォルダの中身（一覧と図の画面）をそのまま配る。/api/ と /b/ で始まる道と、管理画面（/admin）だけ、先に src/index.js が受け取る
+  // 画面のファイルを配る。中身は npm run build（Vite）で作る dist/client（一覧・管理画面は Svelte で組み立てたもの、public フォルダの中身はそのまま）。
+  //   置き場所（directory）は Cloudflare の Vite プラグインが入れるので、ここには書かない。
+  //   /api/ と /b/ で始まる道と、管理画面（/admin）だけ、先に src/worker/index.ts が受け取る
   //   管理画面は管理者だけ（ほかの人には 404）。管理者はシークレット ADMIN_EMAILS で決める（npx wrangler secret put ADMIN_EMAILS。メールはここには書かない）
   "assets": {
-    "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*", "/b/*", "/admin", "/admin/", "/admin.html"]
   },
