@@ -662,7 +662,7 @@ function addTextSticky(text, [cx, cy]) {
 }
 // 画像 → 縮めて保存して、図に置く（いくつかなら横に並べる）
 const IMG_MAXD = 2000, IMG_SEND_MAX = 4.5 * 1024 * 1024;
-// アイコンの窓（public/lib/icons.js）。replaceId があれば、そのアイコンを替える（大きさの高さはそのまま、幅は比率で）
+// アイコンの窓（src/kit/icons.ts）。replaceId があれば、そのアイコンを替える（大きさの高さはそのまま、幅は比率で）
 function openIconPicker(replaceId) {
   if (!canWrite) return;
   if (!window.IconKit) { setStatus("err", "アイコンの窓が使えません（ページを開き直してください）"); return; }

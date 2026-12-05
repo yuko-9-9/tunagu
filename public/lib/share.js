@@ -1,4 +1,4 @@
-/* 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。一覧の画面（src/client/list/ の ScopePicker.svelte）と、図の画面の上の帯（public/lib/nav.js）で使う（アプリだけ）
+/* 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。一覧の画面（src/client/list/ の ScopePicker.svelte）と、図の画面の上の帯（src/kit/nav.ts）で使う（アプリだけ）
    ShareKit.html(今の公開範囲, who)   選ぶボタン3つと、「選んだ人だけ」のときに出す人の選び方
    ShareKit.mount(根, { scope, people, meId, who, api, onChange })  動きを付ける。戻り値の value() で { scope, share, emails }、problem() で足りないことの説明
    ShareKit.ctx(/api/boards/<id>/share の答え, 自分の id)  → { meId, who }。ほかの人が作った図を変えるとき（管理者）は、meId に作った人の id、who に作った人の名前が入る
@@ -11,7 +11,7 @@
   "use strict";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const IC = (n) => (window.UIKit ? window.UIKit.icon(n) : "");
-  const OPTS = [["all", "users", "みんな", "一覧を開ける人全員"], ["some", "userplus", "選んだ人だけ", "選んだ人とあなた"], ["me", "lock", "自分だけ", "あなただけ"]];
+  const OPTS                                     = [["all", "users", "みんな", "一覧を開ける人全員"], ["some", "userplus", "選んだ人だけ", "選んだ人とあなた"], ["me", "lock", "自分だけ", "あなただけ"]];
   const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
   const PALETTE = ["#c2410c", "#1d4ed8", "#047857", "#7c3aed", "#b45309", "#be123c", "#0e7490", "#4d7c0f", "#a21caf", "#334155"];
   const colorFor = (id) => { let h = 0; for (const ch of String(id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
@@ -68,7 +68,7 @@
   // 作った人がほかの人のとき（who）の言い方
   const OPTS_OTHER = [["all", "users", "みんな", "一覧を開ける人全員"], ["some", "userplus", "選んだ人だけ", "選んだ人と作った人"], ["me", "lock", "作った人だけ", "作った人だけ"]];
   function ctx(info, myId) { const o = info && info.owner; return o && o.id && o.id !== myId ? { meId: o.id, who: o.name || o.email || "作った人" } : { meId: myId, who: "" }; }
-  function html(cur, who) {
+  function html(cur, who ) {
     style();
     return `<div class="scope sk3" role="radiogroup" aria-label="公開範囲">${(who ? OPTS_OTHER : OPTS).map(([v, ic, t, d]) => `<button type="button" role="radio" data-scope="${v}" aria-checked="${(cur || "all") === v}">${IC(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div>
       <div class="sk-pick" ${cur === "some" ? "" : "hidden"}>
@@ -82,13 +82,13 @@
       </div>`;
   }
   // root：html() を入れた要素。o = { scope, people（/api/boards/<id>/share の people）, meId, api（JSON を取る関数） }
-  function mount(root, o = {}) {
+  function mount(root             , o       = {}) {
     style();
-    const pick = root.querySelector(".sk-pick"), list = root.querySelector(".sk-list"), qIn = root.querySelector(".sk-q"), mail = root.querySelector(".sk-mail"), chips = root.querySelector(".sk-chips"), err = root.querySelector(".sk-err"), nEl = root.querySelector(".sk-n");
-    const chosen = new Set(), emails = new Map(); // emails：まだログインしたことのない人 { メール → 人の id（分かれば） }
+    const pick = root.querySelector             (".sk-pick"), list = root.querySelector             (".sk-list"), qIn = root.querySelector                  (".sk-q"), mail = root.querySelector                  (".sk-mail"), chips = root.querySelector             (".sk-chips"), err = root.querySelector             (".sk-err"), nEl = root.querySelector             (".sk-n");
+    const chosen = new Set        (), emails = new Map                (); // emails：まだログインしたことのない人 { メール → 人の id（分かれば） }
     for (const p of o.people || []) { if (p.joined) chosen.add(p.id); else if (p.email) emails.set(p.email, p.id); }
     let dir = null, loading = null;
-    const scope = () => ((root.querySelector('[data-scope][aria-checked="true"]') || {}).dataset || {}).scope || "all";
+    const scope = () => ((root.querySelector             ('[data-scope][aria-checked="true"]') || {}        ).dataset || {}).scope || "all";
     const others = () => (dir || []).filter((p) => p.id !== o.meId);
     function count() { const n = chosen.size + emails.size; nEl.textContent = n ? `${n}人を選んでいます` : ""; }
     function drawList() {
@@ -101,7 +101,7 @@
     function drawChips() { chips.innerHTML = [...emails.keys()].map((e) => `<span class="sk-chip">${esc(e)}<small>まだログインしていない人</small><button type="button" data-unmail="${esc(e)}" aria-label="${esc(e)} を外す">${IC("close")}</button></span>`).join(""); count(); }
     async function load() {
       if (dir || loading) return loading;
-      loading = (async () => { try { dir = await o.api("/api/directory"); } catch (e) { dir = []; list.innerHTML = `<div class="sk-none">人の一覧を読めませんでした：${esc(e.message || e)}</div>`; return; } drawList(); })();
+      loading = (async () => { try { dir = await o.api("/api/directory"); } catch (e     ) { dir = []; list.innerHTML = `<div class="sk-none">人の一覧を読めませんでした：${esc(e.message || e)}</div>`; return; } drawList(); })();
       return loading;
     }
     function addMail() {
@@ -114,12 +114,12 @@
     }
     function sync() { const on = scope() === "some"; pick.hidden = !on; if (on) load(); }
     root.addEventListener("click", (ev) => {
-      const sc = ev.target.closest("[data-scope]");
-      if (sc) { sc.parentElement.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc))); sync(); if (scope() === "some") setTimeout(() => qIn.focus(), 0); return; }
-      const um = ev.target.closest("[data-unmail]"); if (um) { emails.delete(um.dataset.unmail); drawChips(); return; }
-      if (ev.target.closest(".sk-add-b")) addMail();
+      const sc = (ev.target           ).closest             ("[data-scope]");
+      if (sc) { sc.parentElement.querySelectorAll             ("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc))); sync(); if (scope() === "some") setTimeout(() => qIn.focus(), 0); return; }
+      const um = (ev.target           ).closest             ("[data-unmail]"); if (um) { emails.delete(um.dataset.unmail); drawChips(); return; }
+      if ((ev.target           ).closest             (".sk-add-b")) addMail();
     });
-    list.addEventListener("change", (ev) => { const cb = ev.target.closest('input[type="checkbox"]'); if (!cb) return; if (cb.checked) chosen.add(cb.value); else chosen.delete(cb.value); count(); err.textContent = ""; if (o.onChange) o.onChange(); });
+    list.addEventListener("change", (ev) => { const cb = (ev.target           ).closest                  ('input[type="checkbox"]'); if (!cb) return; if (cb.checked) chosen.add(cb.value); else chosen.delete(cb.value); count(); err.textContent = ""; if (o.onChange) o.onChange(); });
     qIn.addEventListener("input", drawList);
     mail.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); addMail(); } });
     drawChips(); sync();
@@ -131,6 +131,6 @@
     };
   }
   // 変えたあとに出す知らせ
-  const done = (v, who) => (v.scope === "some" ? `選んだ人だけに見せるようにしました（${(v.share || []).length + (v.emails || []).length + 1}人）` : v.scope === "me" ? (who ? "作った人だけに見せるようにしました" : "自分だけに見せるようにしました") : "みんなに見せるようにしました");
+  const done = (v, who ) => (v.scope === "some" ? `選んだ人だけに見せるようにしました（${(v.share || []).length + (v.emails || []).length + 1}人）` : v.scope === "me" ? (who ? "作った人だけに見せるようにしました" : "自分だけに見せるようにしました") : "みんなに見せるようにしました");
   window.ShareKit = { OPTS, html, mount, label, badge, style, done, ctx };
 })();

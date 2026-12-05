@@ -581,7 +581,7 @@ const APP_VIEW = "er"; // この画面の種類（アーティファクトで ER
 function validTable(v) { return v && typeof v.name === "string" && num(v.x) && num(v.y) && Array.isArray(v.rows) && v.rows.every((r) => r && typeof r.id === "string" && typeof r.n === "string"); }
 function validEdge(v) { return v && v.a && v.b && typeof v.a.t === "string" && typeof v.b.t === "string"; }
 function validFrame(v) { return v && num(v.x) && num(v.y) && num(v.w) && num(v.h); }
-const VALID = { tables: validTable, edges: validEdge, frames: validFrame, meta: (v) => v && typeof v === "object", notes: (v) => v && num(v.x) && num(v.y) && num(v.w) && num(v.h) && v.w > 0 && v.h > 0 && (v.text == null || typeof v.text === "string") && (v.fs == null || (num(v.fs) && v.fs >= 8 && v.fs <= 120)) }; // 文字の大きさは 8〜120px（public/lib/ui-kit.js の FS_MIN・FS_MAX）
+const VALID = { tables: validTable, edges: validEdge, frames: validFrame, meta: (v) => v && typeof v === "object", notes: (v) => v && num(v.x) && num(v.y) && num(v.w) && num(v.h) && v.w > 0 && v.h > 0 && (v.text == null || typeof v.text === "string") && (v.fs == null || (num(v.fs) && v.fs >= 8 && v.fs <= 120)) }; // 文字の大きさは 8〜120px（src/kit/ui-kit.ts の FS_MIN・FS_MAX）
 function normTable(v) { return { ...v, label: typeof v.label === "string" && v.label.trim() ? v.label : undefined, kind: KIND[v.kind] ? v.kind : "transaction", rows: v.rows.map((r) => ({ id: r.id, k: typeof r.k === "string" ? r.k : "", n: r.n, t: typeof r.t === "string" ? r.t : "", ...(typeof r.l === "string" && r.l.trim() ? { l: r.l } : {}) })) }; }
 
 /* ---------- rendering ---------- */
@@ -1035,7 +1035,7 @@ function renderTables() {
   }
 }
 /* ---------- 付箋（ER図の上のメモ。保存先は notes：{ x, y, w, h, text, color, by? }。色は付箋ボードと同じ） ---------- */
-const NOTE_C = Object.fromEntries(Object.entries(window.UIKit.STICKY).map(([k, v]) => [k, [v.fill, v.ink, v.name]])); // 付箋の色（public/lib/ui-kit.js。こい色・蛍光も）
+const NOTE_C = Object.fromEntries(Object.entries(window.UIKit.STICKY).map(([k, v]) => [k, [v.fill, v.ink, v.name]])); // 付箋の色（src/kit/ui-kit.ts。こい色・蛍光も）
 let stkPal = false, stkDel = false; // 付箋の上のバー：色を選ぶ欄・消すかの確かめ
 const overN = new Map(); // ドラッグ中の付箋の位置・大きさ
 const NT = (id) => { const n = S.notes.get(id); if (!n) return null; const o = overN.get(id); return { ...n, ...(o || {}), id }; };
@@ -1998,7 +1998,7 @@ function updateHint() {
   if (h.textContent !== t) h.textContent = t;
 }
 // 使い方（絵つき）: 「？ 使い方」ボタン、右の欄のボタン、初めて開いたときに出す
-//   どの画面とも同じ窓（public/lib/help.js）に、ER図のカードと「どの図でも共通」を出す。HelpKit がないときは、この画面の中の窓
+//   どの画面とも同じ窓（src/kit/help.ts）に、ER図のカードと「どの図でも共通」を出す。HelpKit がないときは、この画面の中の窓
 const helpEl = $("help");
 const HK = window.HelpKit || null;
 if (HK) { const cs = helpEl.querySelector(".cards"), ld = helpEl.querySelector(".lead"); HK.addCards("er", cs ? cs.innerHTML : null, ld ? ld.innerHTML : null); if (!window.__view) HK.setup({ kind: "er", auto: true, seenKeys: ["er-help-seen"] }); } // アーティファクトでは、ページの上の帯（tools/artifact_flows.js）が setup する
@@ -2329,7 +2329,7 @@ function goComment(id) {
   markListCurrent();
 }
 const CM_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（public/lib/ui-kit.js）
+const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（src/kit/ui-kit.ts）
 function msgHtml(id, c, isRoot) {
   if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
@@ -2755,7 +2755,7 @@ if (!window.__boards) window.__focusHere = (id) => window.__erApp.focus(id);
 if (window.ErLinks) ErLinks.styleInto(document);
 if (window.UIKit) { window.UIKit.styleInto(document); window.UIKit.decorate(document); }
 if (window.UIKit) window.UIKit.panelToggle({ panel, btn: $("pn-tog"), key: "er", onChange: () => { if (typeof placeStk === "function") placeStk(); } }); // 右の欄を開け閉めする（人ごとに覚える）
-/* ---------- 変更の履歴（public/lib/history.js） ---------- */
+/* ---------- 変更の履歴（src/kit/history.ts） ---------- */
 const CONTENT = ["tables", "edges", "frames", "meta", "notes"];
 const snapshotNow = () => Object.fromEntries(CONTENT.map((c) => [c, Object.fromEntries([...S[c]].map(([id, v]) => [id, clone(v)]))]));
 let histStore = null;

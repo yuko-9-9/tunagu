@@ -1,4 +1,4 @@
-<!-- アップデート情報（public/lib/releases.js の TG_RELEASES。新しい順） -->
+<!-- アップデート情報（src/kit/releases.ts の TG_RELEASES。新しい順） -->
 <script lang="ts">
   import Modal from "../../lib/Modal.svelte";
   import Icon from "../../lib/Icon.svelte";

@@ -1,32 +1,32 @@
-"""public/editor.html → claude.ai のアーティファクト用の1枚の HTML（保存先はアーティファクトの db。prisma-er.js を中に入れる）
-   python3 make_artifact.py <er-app> <出力> [--ats <ats_extra.json か、ATS の旧ページ index.html>]   … --ats は ATS 用（題名・説明・埋め込みの schema・Figma の色の注記）
+"""アプリの組み立てた画面（dist/client）→ claude.ai のアーティファクト用の1枚の HTML（保存先はアーティファクトの db。共通の部品を中に入れる）
+   npm run build のあとで：python3 tools/make_artifact.py <アプリのフォルダ> <出力> [--ats <ats_extra.json か、ATS の旧ページ index.html>]   … --ats は ATS 用（題名・説明・埋め込みの schema・Figma の色の注記）
    ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html（ATS の schema が入っているので、リポジトリには入れない）
-   フローチャート・付箋ボード・画面遷移図（public/flow.html と同じ画面）、カンバン（public/kanban.html と同じ画面）も同じページに入る。
-   先に python3 tools/make_flow.py <er-app> と python3 tools/make_kanban.py <er-app> で public/flow.html・public/kanban.html を作っておく"""
+   ER図の画面（dist/client/editor.html）に、フローチャート・付箋ボード・画面遷移図（dist/client/flow.html と同じ画面）、カンバン（dist/client/kanban.html と同じ画面）も入れる。
+   共通の部品は dist/client/lib/*.js（元は src/kit/*.ts）、flow.html・kanban.html は vite/plugin.ts が作ったもの"""
 import sys, re, json
 root, dst = sys.argv[1], sys.argv[2]
 ats_src = sys.argv[4] if len(sys.argv) > 4 and sys.argv[3] == "--ats" else None
-s = open(f"{root}/public/editor.html", encoding="utf-8").read()
-lib = open(f"{root}/public/lib/prisma-er.js", encoding="utf-8").read()
+s = open(f"{root}/dist/client/editor.html", encoding="utf-8").read()
+lib = open(f"{root}/dist/client/lib/prisma-er.js", encoding="utf-8").read()
 def rep(a, b):
     global s
     assert s.count(a) == 1, (a[:60], s.count(a)); s = s.replace(a, b)
 rep('<script src="/claude-shim.js"></script>\n', "")
 rep('<script src="/lib/profile.js"></script>\n', "")
 rep('<script src="/lib/prisma-er.js"></script>', "<script>\n" + lib + "\n</script>")
-links = open(f"{root}/public/lib/links.js", encoding="utf-8").read()  # 図どうしのリンク（ER図・フローチャート系・カンバンで使う）
+links = open(f"{root}/dist/client/lib/links.js", encoding="utf-8").read()  # 図どうしのリンク（ER図・フローチャート系・カンバンで使う）
 assert "</script" not in links.lower()
 rep('<script src="/lib/links.js"></script>', "<script>\n" + links + "\n</script>")
-hist = open(f"{root}/public/lib/history.js", encoding="utf-8").read()  # 変更の履歴（ER図・フローチャート系・カンバンで使う）
+hist = open(f"{root}/dist/client/lib/history.js", encoding="utf-8").read()  # 変更の履歴（ER図・フローチャート系・カンバンで使う）
 assert "</script" not in hist.lower()
 rep('<script src="/lib/history.js"></script>', "<script>\n" + hist + "\n</script>")
-uikit = open(f"{root}/public/lib/ui-kit.js", encoding="utf-8").read()  # アイコン・付箋の色・付箋のバー（ER図・フローチャート系・カンバンで使う）
+uikit = open(f"{root}/dist/client/lib/ui-kit.js", encoding="utf-8").read()  # アイコン・付箋の色・付箋のバー（ER図・フローチャート系・カンバンで使う）
 assert "</script" not in uikit.lower()
 rep('<script src="/lib/ui-kit.js"></script>', "<script>\n" + uikit + "\n</script>")
 # 使い方（絵つき）とアイコンの窓。アーティファクトからは外のサイトに届かないので、アイコン集はページと一緒に出す（ICONPACK=tools/make_iconpack.py で作ったファイル）
 import os
-helpjs = open(f"{root}/public/lib/help.js", encoding="utf-8").read()
-iconsjs = open(f"{root}/public/lib/icons.js", encoding="utf-8").read()
+helpjs = open(f"{root}/dist/client/lib/help.js", encoding="utf-8").read()
+iconsjs = open(f"{root}/dist/client/lib/icons.js", encoding="utf-8").read()
 assert "</script" not in helpjs.lower() and "</script" not in iconsjs.lower()
 # アイコン集は大きい（約 1MB）ので、ページの横に iconpack.json として置き、窓を初めて開いたときに読む（出すときは index.html と一緒に）
 ipack_info = None
@@ -63,11 +63,11 @@ else:
     # 枠の色の Figma の注記（ATS だけ）
     fc_new = re.search(r"^const FRAME_COLORS = \[.*?^\];", s, re.M | re.S).group(0)
     s = s.replace(fc_new, fc_old)
-# ---- フローチャート：同じページの上にタブを出し、フローチャートの画面（public/flow.html と同じもの）を Shadow DOM の中に入れる ----
+# ---- フローチャート：同じページの上にタブを出し、フローチャートの画面（dist/client/flow.html と同じもの）を Shadow DOM の中に入れる ----
 import pathlib
 tools = pathlib.Path(__file__).resolve().parent
-flow = open(f"{root}/public/flow.html", encoding="utf-8").read()
-kit = open(f"{root}/public/lib/flow-kit.js", encoding="utf-8").read()
+flow = open(f"{root}/dist/client/flow.html", encoding="utf-8").read()
+kit = open(f"{root}/dist/client/lib/flow-kit.js", encoding="utf-8").read()
 fcss = re.search(r"<style>\n(.*?)</style>", flow, re.S).group(1)
 fmarkup = re.search(r"<body>\n(.*?)<script>\n", flow, re.S).group(1)
 fjs = re.search(r"<script>\n(.*?)</script>\n</body>", flow, re.S).group(1)
@@ -79,8 +79,8 @@ def shadow_css(css):  # :root → :host、body → .app（Shadow DOM の中で�
     css, n = re.subn(r"^body \{", ".app { height: 100%;", css, count=1, flags=re.M); assert n == 1
     return css
 fcss = shadow_css(fcss)
-kb = open(f"{root}/public/kanban.html", encoding="utf-8").read()
-kkit = open(f"{root}/public/lib/kanban-kit.js", encoding="utf-8").read()
+kb = open(f"{root}/dist/client/kanban.html", encoding="utf-8").read()
+kkit = open(f"{root}/dist/client/lib/kanban-kit.js", encoding="utf-8").read()
 kcss = shadow_css(re.search(r"<style>\n(.*?)</style>", kb, re.S).group(1))
 kmarkup = re.search(r"<body>\n(.*?)<script>\n", kb, re.S).group(1)
 kjs = re.search(r"<script>\n(.*?)</script>\n</body>", kb, re.S).group(1)
@@ -126,7 +126,7 @@ assert VIEWS_CSS in s, "</style> が1つではない"
 erdb = (tools / "artifact_erdb.js").read_text(encoding="utf-8")  # ER図の保存先を切りかえる入れ物（ER図の画面より先に読む）
 rep('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>window.__view = "er"; window.__viewKey = "er"; // 今出ている図（er・home・flow・kanban）\n' + ('window.__hasEmbedSchema = true; window.__wsName = "設計ボードツール"; // ATS の schema が入っている。ページの名前\n' if ats_src else 'window.__homeFirst = true; window.__wsName = "ボードエディタ（汎用版）"; // 汎用版は図の一覧から。ページの名前\n') + '</script>\n<script>\n' + erdb + '\n</script>')
 # 図の部品（フローチャート・カンバン）とサンプルは、ER図の画面の頭で読み込む（サンプル入りで作る・ER図のサンプルで使う）
-samples = open(f"{root}/public/lib/samples.js", encoding="utf-8").read()
+samples = open(f"{root}/dist/client/lib/samples.js", encoding="utf-8").read()
 assert "</script" not in samples.lower()
 rep('<script src="/lib/flow-kit.js"></script>', "<script>\n" + kit + "\n</script>")
 rep('<script src="/lib/kanban-kit.js"></script>', "<script>\n" + kkit + "\n</script>")

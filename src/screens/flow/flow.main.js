@@ -28,14 +28,14 @@ const KINDS = {
   screen: { name: "画面遷移図", sub: "画面ID・Figma のリンク付き", dbl: "screen", bg: "#e3edff", fg: "#1c3f8c", icon: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="1" y="1.5" width="8" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="10.5" y="7.5" width="4.5" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 8v3.8h3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m7.6 10.6 1.4 1.2-1.4 1.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>' },
 };
 const kind = () => (KINDS[window.__flowKind] ? window.__flowKind : "flow");
-const LINKS = window.ErLinks || null; // 図どうしのリンク（public/lib/links.js）
+const LINKS = window.ErLinks || null; // 図どうしのリンク（src/kit/links.ts）
 if (LINKS) LINKS.styleInto(ROOT);
-const UI = window.UIKit; // アイコン・付箋の色・付箋の上のバー（public/lib/ui-kit.js）
-UI.styleInto(ROOT); UI.decorate(ROOT); // アイコンの関数 IC はコメントの部分（tools/collab_block.js）にある
+const UI = window.UIKit; // アイコン・付箋の色・付箋の上のバー（src/kit/ui-kit.ts）
+UI.styleInto(ROOT); UI.decorate(ROOT); // アイコンの関数 IC はコメントの部分（src/screens/collab_block.js）にある
 UI.panelToggle({ panel, btn: $("pn-tog"), key: "flow", onChange: () => placeStk() }); // 右の欄を開け閉めする（人ごとに覚える）
 const isBoard = () => kind() === "board", isScreen = () => kind() === "screen";
 const stickyFirst = () => isBoard() || kind() === "free"; // 付箋が主役の種類（付箋の ＋・Tab は「となりに付箋」）
-if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: () => kind(), auto: true }); // 使い方（絵つき。public/lib/help.js。アプリだけ）
+if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: () => kind(), auto: true }); // 使い方（絵つき。src/kit/help.ts。アプリだけ）
 
 /* ---------- アイコン（24×24 の線の絵。どれもこのアプリのために描いたもの） ---------- */
 const ICONS = {
@@ -509,7 +509,7 @@ function drawImage(g, n, on) {
   if (has) el("image", { class: "pic", href: IMGS.url(n.img), "data-img": n.img, x: 0, y: 0, width: n.w, height: n.h, preserveAspectRatio: "xMidYMid meet" }, body);
   else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（この画面では表示できません）" : "画像を読み込み中…"; }
 }
-// アイコン（アイコンの窓 public/lib/icons.js から置いたもの）。n.svg は安全な形だけ残した SVG の中身。描くときにもう一度確かめる
+// アイコン（アイコンの窓 src/kit/icons.ts から置いたもの）。n.svg は安全な形だけ残した SVG の中身。描くときにもう一度確かめる
 const ICON_INK = { dark: "#1a1a1a", gray: "#6b7080", blue: "#1f4fd1", teal: "#1f9a9c", green: "#16794a", yellow: "#d09a12", orange: "#e2762a", red: "#c8102e", purple: "#7d58e6", white: "#ffffff" };
 const ICON_INKS = [["dark", "黒"], ["gray", "灰"], ["blue", "青"], ["teal", "青緑"], ["green", "緑"], ["yellow", "黄"], ["orange", "橙"], ["red", "赤"], ["purple", "紫"], ["white", "白"]];
 function drawIconNode(g, n, id) {

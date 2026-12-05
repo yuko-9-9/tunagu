@@ -1,8 +1,8 @@
 // Tunagu の裏側（Cloudflare Worker ＋ Durable Object）。道の振り分けは Hono（https://hono.dev）
 //   /                       図の一覧（index.html。Svelte の画面：src/client/list）
 //   /admin                  管理画面（admin.html。Svelte の画面：src/client/admin。管理者だけ。ほかの人には 404）
-//   /b/<id>                 図の画面（ER図は public/editor.html、カンバンは public/kanban.html、
-//                           フローチャート・付箋ボード・画面遷移図・自由ボードは public/flow.html。種類は window.__flowKind で渡す）
+//   /b/<id>                 図の画面（ER図は public/editor.html、カンバンは kanban.html（元は src/screens/kanban）、
+//                           フローチャート・付箋ボード・画面遷移図・自由ボードは flow.html（元は src/screens/flow）。種類は window.__flowKind で渡す）
 //   /api/boards             図の一覧を返す（GET）／図を作る（POST { name, type, scope, share, emails }。type は TYPES のどれか）
 //   公開範囲（scope）：みんな（all）／選んだ人だけ（some）／自分だけ（me）。変えられるのは図を作った人だけ（管理者はどの図も）。
 //     見られない人には、一覧にも出ず、開けない（404）。中身・同時に直す接続・書き出し・履歴・画像も同じ決まりで止める
@@ -211,7 +211,7 @@ const board = async (c: C) => {
   const type = await c.get("registry").typeOf(id), path = PAGE_OF(type);
   const res = await page(c, path); // 図の画面のファイル（種類ごと）。種類はあとから変わるので、ブラウザに残さない
   if (!res.ok) return res;
-  // 左上の「一覧」「ほかの図」（public/lib/nav.js。アプリだけ）。フローチャートの画面は自由ボード・付箋ボード・画面遷移図でも使うので、どの種類かも教える
+  // 左上の「一覧」「ほかの図」（src/kit/nav.ts。アプリだけ）。フローチャートの画面は自由ボード・付箋ボード・画面遷移図でも使うので、どの種類かも教える
   return new HTMLRewriter().on("head", {
     element(e) {
       if (path === "/flow") e.prepend(`<script>window.__flowKind = ${JSON.stringify(type)};</script>`, { html: true });

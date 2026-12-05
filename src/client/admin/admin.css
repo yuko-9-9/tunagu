@@ -4,7 +4,7 @@
 body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.7; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ui-ic { width: 18px; height: 18px; flex: none; }
-/* 上の帯（2段目の図のタブは public/lib/nav.js が足す） */
+/* 上の帯（2段目の図のタブは src/kit/nav.ts が足す） */
 .topbar { position: sticky; top: 0; z-index: 20; background: #fff; }
 .topbar .in { height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: .04em; color: var(--ink); text-decoration: none; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }

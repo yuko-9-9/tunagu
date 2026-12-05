@@ -17,7 +17,7 @@
 #erp button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 7px; border: 1px solid #c9c9c4; background: #fff; cursor: pointer; }
 #erp button.primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
 #erp .err { color: #c0392b; font-size: 12.5px; min-height: 1.4em; }`;
-  let me = null, icon = "", root = null;
+  let me = null, icon = "", root              = null;
   function build() {
     if (root) return;
     const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -31,16 +31,16 @@
       <div class="bar"><button type="button" id="erp-cancel">あとで</button><button type="button" class="primary" id="erp-save">保存</button></div>
     </div>`;
     document.body.appendChild(root);
-    root.querySelector("#erp-cancel").onclick = close;
+    root.querySelector             ("#erp-cancel").onclick = close;
     root.addEventListener("keydown", (ev) => { if (ev.key === "Escape") close(); });
-    root.querySelector("#erp-file").onchange = async (ev) => {
-      const f = ev.target.files[0]; if (!f) return;
-      try { icon = await shrink(f); root.querySelector("#erp-face").src = icon; } catch (_) { root.querySelector("#erp-err").textContent = "画像を読めませんでした"; }
+    root.querySelector                  ("#erp-file").onchange = async (ev) => {
+      const f = (ev.target                    ).files[0]; if (!f) return;
+      try { icon = await shrink(f); root.querySelector                  ("#erp-face").src = icon; } catch (_) { root.querySelector             ("#erp-err").textContent = "画像を読めませんでした"; }
     };
-    root.querySelector("#erp-save").onclick = save;
+    root.querySelector             ("#erp-save").onclick = save;
   }
   // 画像を 128px の正方形に縮めて、data: URL にする（保存は1人数 KB〜十数 KB）
-  function shrink(file) {
+  function shrink(file)                  {
     return new Promise((resolve, reject) => {
       const img = new Image(), url = URL.createObjectURL(file);
       img.onload = () => {
@@ -55,25 +55,25 @@
       img.src = url;
     });
   }
-  // 読んだら tg:me で知らせる（public/lib/nav.js が、管理者なら上の帯に「管理者」を出す）
+  // 読んだら tg:me で知らせる（src/kit/nav.ts が、管理者なら上の帯に「管理者」を出す）
   async function load() { const r = await fetch(withAs("/api/me")); if (!r.ok) throw new Error(await r.text()); me = await r.json(); try { window.dispatchEvent(new CustomEvent("tg:me", { detail: me })); } catch (_) {} return me; }
   async function open() {
     build();
     if (!me) await load();
     icon = me.icon || "";
-    root.querySelector("#erp-mail").textContent = me.email || "";
-    root.querySelector("#erp-name").value = me.name || "";
-    root.querySelector("#erp-face").src = icon || "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#c9c9c4"/></svg>');
-    root.querySelector("#erp-err").textContent = "";
+    root.querySelector             ("#erp-mail").textContent = me.email || "";
+    root.querySelector                  ("#erp-name").value = me.name || "";
+    root.querySelector                  ("#erp-face").src = icon || "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#c9c9c4"/></svg>');
+    root.querySelector             ("#erp-err").textContent = "";
     root.classList.add("open");
-    setTimeout(() => root.querySelector("#erp-name").focus(), 30);
+    setTimeout(() => root.querySelector                  ("#erp-name").focus(), 30);
   }
   function close() { if (root) root.classList.remove("open"); }
   async function save() {
-    const name = root.querySelector("#erp-name").value.trim();
-    if (!name) { root.querySelector("#erp-err").textContent = "名前を入れてください"; return; }
+    const name = root.querySelector                  ("#erp-name").value.trim();
+    if (!name) { root.querySelector             ("#erp-err").textContent = "名前を入れてください"; return; }
     const r = await fetch(withAs("/api/me"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, icon }) });
-    if (!r.ok) { root.querySelector("#erp-err").textContent = "保存できませんでした：" + (await r.text()); return; }
+    if (!r.ok) { root.querySelector             ("#erp-err").textContent = "保存できませんでした：" + (await r.text()); return; }
     me = await r.json(); close();
     location.reload(); // 名前とアイコンを画面じゅうに出し直す
   }

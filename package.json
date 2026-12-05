@@ -6,7 +6,7 @@
     "dev": "vite dev",
     "deploy": "npm run build && wrangler deploy",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit",
+    "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.kit.json && tsc -p tsconfig.node.json",
     "types": "wrangler types --strict-vars=false",
     "dev:full": "vite build && wrangler dev"
   },
@@ -14,8 +14,10 @@
     "@cloudflare/vite-plugin": "^1.72.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tsconfig/svelte": "^5.0.9",
+    "@types/node": "^22.20.7",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
+    "ts-blank-space": "^0.10.1",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "wrangler": "^4.171.0"

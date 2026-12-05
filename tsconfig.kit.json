@@ -1,0 +1,19 @@
+{
+  // 共通の部品（src/kit。ふつうの script で window に入れる）の型の決まり。npm run check で確かめる
+  //   まだ素の JavaScript の画面（ER図・フローチャート・カンバン）と一緒に動くので、はじめは少しゆるめ：
+  //   noImplicitAny（型を書いていない引数を any とみなす）と strictNullChecks（null かもしれないものの確かめ）は、各画面を置き換える段階で強める
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true // 型を消すだけで JavaScript になる書き方だけ（enum・namespace などは使わない。vite/kit.ts の ts-blank-space のため）
+  },
+  "include": ["src/kit/**/*.ts", "src/shared/**/*.ts"]
+}

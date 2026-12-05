@@ -7,7 +7,7 @@
 const KK = window.KanbanKit;
 const ROOT = window.__kanbanRoot || document;
 const APP_VIEW = "kanban";
-if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: "kanban", auto: true }); // 使い方（絵つき。public/lib/help.js。アプリだけ）
+if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: "kanban", auto: true }); // 使い方（絵つき。src/kit/help.ts。アプリだけ）
 const KB_USE = (n) => (window.__kanbanUse ? window.__kanbanUse(n) : window.claude.use(n));
 const $ = (id) => ROOT.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,9 +17,9 @@ const uid = (p) => p + Math.random().toString(36).slice(2, 9) + Date.now().toStr
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const board = $("board"), drawer = $("drawer"), pop = $("pop"), ghost = $("ghost");
 const COLORS = KK.COLORS, LC = KK.LABEL_COLORS;
-const LINKS = window.ErLinks || null; // 図どうしのリンク（public/lib/links.js）
+const LINKS = window.ErLinks || null; // 図どうしのリンク（src/kit/links.ts）
 if (LINKS) LINKS.styleInto(ROOT);
-const UI = window.UIKit, IC = (n, c) => UI.icon(n, c); // アイコン（public/lib/ui-kit.js）
+const UI = window.UIKit, IC = (n, c) => UI.icon(n, c); // アイコン（src/kit/ui-kit.ts）
 UI.styleInto(ROOT); UI.decorate(ROOT);
 const ICON = {
   cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>',
@@ -507,7 +507,7 @@ document.addEventListener("keydown", (ev) => {
   if ((ev.key === "n" || ev.key === "N") && canWrite) { const c = colsSorted()[0]; if (c) { ev.preventDefault(); openComposer(c.id); } return; }
 });
 
-/* ---------- 変更の履歴（public/lib/history.js） ---------- */
+/* ---------- 変更の履歴（src/kit/history.ts） ---------- */
 const CONTENT = ["cols", "cards", "meta"];
 const snapshotNow = () => Object.fromEntries(CONTENT.map((c) => [c, Object.fromEntries([...S[c]].map(([id, v]) => [id, clone(v)]))]));
 let histStore = null;

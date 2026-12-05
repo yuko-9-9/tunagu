@@ -1,4 +1,4 @@
-// 図の一覧（/）の入口。画面を出してから、上の帯の図のタブ（public/lib/nav.js。図の画面と同じもの）を読み込む
+// 図の一覧（/）の入口。画面を出してから、上の帯の図のタブ（src/kit/nav.ts。図の画面と同じもの）を読み込む
 import { flushSync, mount } from "svelte";
 import "./list.css";
 import App from "./App.svelte";

@@ -3,3 +3,8 @@ node_modules/
 .dev.vars
 .DS_Store
 dist/
+# 組み立てのときに vite/plugin.ts が書き出すもの（元は src/kit・src/screens。ここは直さない）
+public/lib/
+public/claude-shim.js
+public/flow.html
+public/kanban.html

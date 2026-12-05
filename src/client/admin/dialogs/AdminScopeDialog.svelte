@@ -1,4 +1,4 @@
-<!-- 公開範囲（public/lib/share.js。作った人がほかの人なら「作った人（名前）」の言い方。相手には知らせない） -->
+<!-- 公開範囲（src/kit/share.ts。作った人がほかの人なら「作った人（名前）」の言い方。相手には知らせない） -->
 <script lang="ts">
   import Modal from "../../lib/Modal.svelte";
   import Icon from "../../lib/Icon.svelte";

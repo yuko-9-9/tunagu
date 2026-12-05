@@ -1,5 +1,5 @@
 /* アップデート情報（一覧の画面の「NEW! アップデート」から開く一覧）。新しい物を上に足す
-   date：出した日（YYYY-MM-DD）、items：[アイコン, 見出し, 説明]（アイコンは public/lib/ui-kit.js の名前） */
+   date：出した日（YYYY-MM-DD）、items：[アイコン, 見出し, 説明]（アイコンは src/kit/ui-kit.ts の名前） */
 (() => {
   window.TG_RELEASES = [
     {

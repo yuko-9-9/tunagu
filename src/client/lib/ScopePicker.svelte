@@ -1,4 +1,4 @@
-<!-- 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。中身は public/lib/share.js の ShareKit（図の画面の上の帯と同じもの）
+<!-- 公開範囲（みんな／選んだ人だけ／自分だけ）を選ぶ部品。中身は src/kit/share.ts の ShareKit（図の画面の上の帯と同じもの）
      ctl に ShareKit の操作（value・problem・showProblem）が入る -->
 <script lang="ts">
   import { onMount } from "svelte";

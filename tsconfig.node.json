@@ -1,0 +1,16 @@
+{
+  // 組み立ての設定（vite.config.ts と vite/。Node で動く）の型の決まり。npm run check で確かめる
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["vite.config.ts", "vite/**/*.ts"]
+}

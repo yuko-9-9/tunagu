@@ -12,25 +12,25 @@
 
   const COLLS = ["tables", "edges", "frames", "meta", "comments", "reactions", "nodes", "links", "votes", "members", "cols", "cards", "notes"]; // src/worker/shared.ts の COLLS と同じ
   const store = new Map(COLLS.map((c) => [c, new Map()])); // 手元に持つ図の中身
-  const subs = new Map(COLLS.map((c) => [c, new Set()])); // 変更を知らせる相手
+  const subs = new Map(COLLS.map((c) => [c, new Set     ()])); // 変更を知らせる相手
   const pending = new Map(); // 返事待ちの保存
   const outbox = []; // つながっていない間にためておく保存
   let ws = null, ready = false, reqNo = 0, retryMs = 500;
 
   const copy = (v) => JSON.parse(JSON.stringify(v));
   const snap = (c) => ({ docs: [...store.get(c)].map(([id, v]) => ({ id, data: () => copy(v) })) });
-  const notify = (c) => { for (const s of subs.get(c)) { try { s.ok(snap(c)); } catch (e) { console.error(e); } } };
+  const notify = (c) => { for (const s of subs.get(c)) { try { s.ok(snap(c)); } catch (e     ) { console.error(e); } } };
   const put = (c, id, data) => (data ? store.get(c).set(id, copy(data)) : store.get(c).delete(id));
 
   // ---- 今見ている人（カーソル） ----
-  let myPeer = null, myId = null, myPres = {}, presOff = false, presTimer = 0, presLast = 0;
+  let myPeer = null, myId = null, myPres                      = {}, presOff = false, presTimer = 0, presLast = 0;
   const others = new Map(); // peer → { peer, by, presence, updatedAt }
-  const peerSubs = new Set();
+  const peerSubs = new Set     ();
   let peersCache = Object.freeze([]);
   function rebuildPeers() {
     const me = { peer: myPeer || "me", by: myId, isMe: true, sameTab: true, kind: "viewer", guest: false, presence: Object.freeze({ ...myPres }), updatedAt: Date.now() };
     peersCache = Object.freeze([me, ...[...others.values()].map((o) => Object.freeze({ peer: o.peer, by: o.by, isMe: !!(o.by && o.by === myId), sameTab: false, kind: "viewer", guest: false, presence: Object.freeze(o.presence || {}), updatedAt: o.updatedAt }))]);
-    for (const f of peerSubs) { try { f({ peers: peersCache, joined: [], left: [], updated: [] }); } catch (e) { console.error(e); } }
+    for (const f of peerSubs) { try { f({ peers: peersCache, joined: [], left: [], updated: [] }); } catch (e     ) { console.error(e); } }
   }
   function sendPres() {
     presTimer = 0;
@@ -153,7 +153,7 @@
     connected: () => !!(ws && ws.readyState === 1),
   };
 
-  // ---- 変更の履歴（/api/b/<id>/history。public/lib/history.js が使う） ----
+  // ---- 変更の履歴（/api/b/<id>/history。src/kit/history.ts が使う） ----
   const hjson = (r) => (r.ok ? r.json() : r.text().then((t) => Promise.reject(new Error(t || r.status))));
   const history = {
     list: () => fetch(withAs("/api/b/" + BOARD + "/history")).then(hjson),
@@ -167,7 +167,7 @@
     url: (id) => withAs("/api/b/" + BOARD + "/img/" + encodeURIComponent(id)),
     upload: async (blob) => {
       const r = await fetch(withAs("/api/b/" + BOARD + "/img"), { method: "POST", headers: { "content-type": blob.type }, body: blob });
-      if (!r.ok) throw new Error((await r.text()) || r.status);
+      if (!r.ok) throw new Error((await r.text()) || r.status       );
       return (await r.json()).id;
     },
   };

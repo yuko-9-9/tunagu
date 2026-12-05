@@ -5,7 +5,7 @@ body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ui-ic { width: 18px; height: 18px; flex: none; }
 /* 上の帯 */
-/* 1段目「⌂ Tunagu」と自分のアイコン。2段目の図のタブは public/lib/nav.js が下に足す */
+/* 1段目「⌂ Tunagu」と自分のアイコン。2段目の図のタブは src/kit/nav.ts が下に足す */
 .topbar { position: sticky; top: 0; z-index: 20; background: #fff; }
 .topbar .in { height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--ink); text-decoration: none; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
@@ -98,7 +98,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 70px; }
 .modal[hidden] { display: none; }
 .box { background: #fff; border-radius: 16px; width: min(680px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.25); padding: 20px 22px 18px; }
 .box.sm { width: min(460px, 100%); }
-/* アップデート情報（public/lib/releases.js） */
+/* アップデート情報（src/kit/releases.ts） */
 .upd { flex: none; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #dfe3f5; background: #fff; border-radius: 999px; padding: 6px 14px 6px 8px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(16,18,27,.05); }
 .upd:hover { border-color: #b9c4ee; background: #f8f9ff; }
 .upd .ui-ic { width: 15px; height: 15px; color: #3b4fd8; }

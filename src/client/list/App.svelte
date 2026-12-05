@@ -1,4 +1,4 @@
-<!-- 図の一覧（/）。上の帯の2段目（図のタブ）は public/lib/nav.js が足す（main.ts で、この画面を出したあとに読み込む） -->
+<!-- 図の一覧（/）。上の帯の2段目（図のタブ）は src/kit/nav.ts が足す（main.ts で、この画面を出したあとに読み込む） -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import Icon from "../lib/Icon.svelte";
@@ -59,7 +59,7 @@
   function modalClick(ev: MouseEvent) { const t = ev.target as HTMLElement; if (t === ev.currentTarget || t.closest("[data-x]")) closeDialog(); }
   async function afterDup(id: string) { await load(); await tick(); (document.querySelector(`.cd[data-id="${id}"] a.open`) as HTMLElement | null)?.focus(); }
 
-  // ---- アップデート情報（public/lib/releases.js）。まだ見ていない新しい日付があれば「NEW!」 ----
+  // ---- アップデート情報（src/kit/releases.ts）。まだ見ていない新しい日付があれば「NEW!」 ----
   const REL = window.TG_RELEASES || [], REL_KEY = "tg-release-seen";
   const relSeen = () => { try { return localStorage.getItem(REL_KEY) || ""; } catch (_) { return ""; } };
   let seen = $state(relSeen());

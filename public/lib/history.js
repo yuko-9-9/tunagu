@@ -22,7 +22,7 @@
     if (typeof CompressionStream === "undefined") return { j: text };
     const s = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
     const buf = new Uint8Array(await new Response(s).arrayBuffer());
-    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)       );
     return { z: btoa(bin) };
   }
   async function ungz(doc) {
@@ -30,7 +30,7 @@
     const bin = atob(doc.z), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     return await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
   }
-  const once = (db, path) => new Promise((res) => { let un = null, done = false; un = db.collection(path).onSnapshot((snap) => { if (done) return; done = true; res(snap.docs.map((d) => [d.id, d.data()])); setTimeout(() => un && un(), 0); }, () => { done = true; res([]); }); });
+  const once = (db, path)                           => new Promise((res) => { let un = null, done = false; un = db.collection(path).onSnapshot((snap) => { if (done) return; done = true; res(snap.docs.map((d) => [d.id, d.data()])); setTimeout(() => un && un(), 0); }, () => { done = true; res([]); }); });
   function dbStore(db) {
     return {
       async list() { return (await once(db, "history")).filter(([, v]) => v && typeof v.at === "string").map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.at < b.at ? 1 : -1)); },
@@ -131,16 +131,16 @@ p.erh-d { padding-left: 10px; }
   let cssDone = false;
   function open(opt) {
     if (!cssDone) { const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st); cssDone = true; }
-    const back = document.activeElement;
+    const back = document.activeElement               ;
     const m = document.createElement("div"); m.className = "erh-modal";
     m.innerHTML = `<div class="erh-box" role="dialog" aria-modal="true" aria-labelledby="erh-h"><div class="erh-top"><b id="erh-h">変更の履歴</b><button type="button" class="erh-x" aria-label="閉じる">×</button></div>
       <p class="erh-sub">「${esc(opt.title || "")}」の中身を、版として残しておけます。開いたときに、前の版から3時間たっていて中身が変わっていれば自動で残し、戻す前にも残します（新しいものから ${KEEP} 件まで）。コメントと票は版に入りません。</p>
       ${opt.canWrite ? `<div class="erh-new"><input type="text" class="erh-name" maxlength="80" placeholder="版の名前（例: レビュー前）" aria-label="版の名前"><button type="button" class="erh-btn primary erh-save">今の状態を残す</button></div>` : ""}
       <div class="erh-list" role="list"></div><div class="erh-msg" role="status"></div></div>`;
     document.body.appendChild(m);
-    const listEl = m.querySelector(".erh-list"), msg = m.querySelector(".erh-msg");
+    const listEl = m.querySelector             (".erh-list"), msg = m.querySelector             (".erh-msg");
     let rows = [], openDiff = null, armed = null, delArmed = null, busy = false;
-    const say = (t, cls) => { msg.className = "erh-msg" + (cls ? " " + cls : ""); msg.textContent = t || ""; };
+    const say = (t, cls ) => { msg.className = "erh-msg" + (cls ? " " + cls : ""); msg.textContent = t || ""; };
     // 開いている間は、キーを下の画面に渡さない（Esc で閉じる。フォーカスが画面の外にあっても）
     const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(); } else if (!m.contains(ev.target)) ev.stopPropagation(); };
     document.addEventListener("keydown", onKey, true);
@@ -152,11 +152,11 @@ p.erh-d { padding-left: 10px; }
         <div class="erh-ops"><button type="button" class="erh-btn" data-op="diff">${openDiff && openDiff.id === r.id ? "違いを閉じる" : "今との違いを見る"}</button>${opt.canWrite ? `<button type="button" class="erh-btn ${armed === r.id ? "armed" : ""}" data-op="restore">${armed === r.id ? "もう一度押すと、この版に戻します" : "この版に戻す"}</button>` : ""}<button type="button" class="erh-btn" data-op="dl">書き出す（JSON）</button>${opt.canWrite ? `<button type="button" class="erh-btn ${delArmed === r.id ? "armed" : "danger"}" data-op="del">${delArmed === r.id ? "もう一度押すと消します" : "消す"}</button>` : ""}</div>
         ${openDiff && openDiff.id === r.id ? openDiff.html : ""}</div>`).join("") : `<p class="erh-sub" style="padding:14px 6px">まだ版がありません。${opt.canWrite ? "上の「今の状態を残す」で残せます。" : ""}</p>`;
     }
-    async function load() { try { rows = await opt.store.list(); draw(); } catch (e) { say("履歴を読めませんでした：" + (e && e.message ? e.message : e), "err"); } }
+    async function load() { try { rows = await opt.store.list(); draw(); } catch (e     ) { say("履歴を読めませんでした：" + (e && e.message ? e.message : e), "err"); } }
     async function saveNow(label, auto) { const data = opt.snapshot(); return opt.store.save({ label, auto, h: await hashOf(data), data, by: opt.me && opt.me.id }); }
     listEl.addEventListener("click", async (ev) => {
-      const b = ev.target.closest("[data-op]"); if (!b || busy) return;
-      const id = b.closest("[data-id]").dataset.id, r = rows.find((x) => x.id === id); if (!r) return;
+      const b = (ev.target           ).closest             ("[data-op]"); if (!b || busy) return;
+      const id = b.closest             ("[data-id]").dataset.id, r = rows.find((x) => x.id === id); if (!r) return;
       const op = b.dataset.op;
       if (op !== "restore") armed = null; if (op !== "del") delArmed = null;
       try {
@@ -182,20 +182,20 @@ p.erh-d { padding-left: 10px; }
           say(`${when(r.at)} の版に戻しました（${n} か所）。画面の「元に戻す」（⌘Z）でも戻せます。`, "ok");
           await load(); return;
         }
-      } catch (e) { busy = false; say("できませんでした：" + (e && e.message ? e.message : e), "err"); }
+      } catch (e     ) { busy = false; say("できませんでした：" + (e && e.message ? e.message : e), "err"); }
     });
-    const sv = m.querySelector(".erh-save");
+    const sv = m.querySelector                   (".erh-save");
     if (sv) sv.onclick = async () => {
       if (busy) return; busy = true; sv.disabled = true; say("残しています…");
-      try { const nm = m.querySelector(".erh-name"); await saveNow(nm.value.trim() || "手動で保存", false); nm.value = ""; say("残しました", "ok"); await load(); nm.focus(); }
-      catch (e) { say("残せませんでした：" + (e && e.message ? e.message : e), "err"); }
+      try { const nm = m.querySelector                  (".erh-name"); await saveNow(nm.value.trim() || "手動で保存", false); nm.value = ""; say("残しました", "ok"); await load(); nm.focus(); }
+      catch (e     ) { say("残せませんでした：" + (e && e.message ? e.message : e), "err"); }
       busy = false; sv.disabled = false;
     };
-    m.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter" && ev.target.classList.contains("erh-name") && !ev.isComposing) sv && sv.click(); });
+    m.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter" && (ev.target           ).classList.contains("erh-name") && !ev.isComposing) sv && sv.click(); });
     m.addEventListener("pointerdown", (ev) => { if (ev.target === m) close(); });
-    m.querySelector(".erh-x").onclick = close;
+    m.querySelector             (".erh-x").onclick = close;
     say("読み込み中…"); load().then(() => { if (msg.textContent === "読み込み中…") say(""); });
-    const f = m.querySelector(".erh-name") || m.querySelector(".erh-x"); f.focus();
+    const f = m.querySelector             (".erh-name") || m.querySelector             (".erh-x"); f.focus();
   }
   // 戻すときの変更（今 → この版）：{ coll, id, data|null } の並び。colls は戻す入れ物
   function changesTo(now, snap, colls) {

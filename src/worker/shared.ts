@@ -20,7 +20,7 @@ export const HIST_KEEP = 40; // 履歴は新しいものから40件まで（多�
 export const PAGE_OF = (t: string | null): string => (t === "er" ? "/editor" : t === "kanban" ? "/kanban" : "/flow");
 export const PRES_CAP = 200000; // カーソルの受け取りの1日の上限（図1枚ごと。受け取り20通で1リクエストなので、1万リクエスト分）
 
-// 並びを決めた JSON（public/lib/history.js と同じ作り）と、そのハッシュ
+// 並びを決めた JSON（src/kit/history.ts と同じ作り）と、そのハッシュ
 export const canon = (v: unknown): string =>
   Array.isArray(v)
     ? "[" + v.map(canon).join(",") + "]"

@@ -110,7 +110,7 @@ ER図の表・フローチャート系の図形・カンバンのカードに、
 | 文字の位置 | 付箋・図形・テキストの文字を左・中央・右、上・中央・下に。付箋の上のバー、または右の欄の「文字」。いくつか選んでいるときは、まとめて変えられる |
 | テキスト | 背景なし（透明）か好きな色の背景、文字の色、文字の大きさ（決まった大きさか数字で 8〜120px）。幅は文字に合わせる（角で幅を変えると、その幅のまま） |
 | 重なり | 最前面・前へ・後ろへ・最背面（フロー系の図）。右の欄の「重なり」か ⌘] ⌘[ ⌥⌘] ⌥⌘[。図形の z が大きいほど前 |
-| アップデート情報 | 一覧の右上の「NEW! 日付 アップデート」から、増えた機能の一覧（`public/lib/releases.js`。新しいものを上に足す）。まだ見ていない新しい日付があると NEW! |
+| アップデート情報 | 一覧の右上の「NEW! 日付 アップデート」から、増えた機能の一覧（`src/kit/releases.ts`。新しいものを上に足す）。まだ見ていない新しい日付があると NEW! |
 | 公開範囲のアイコン | 一覧のカード・上のタブ・図の画面の題名の前に、みんな（灰）・選んだ人だけ（青）・自分だけ（橙の鍵）。図の画面のアイコンを押すと公開範囲を変えられる（作った人だけ） |
 | 貼り付け | ほかのアプリでコピーした文字を図の上で ⌘V → その文字で背景なしのテキストを1つ（マウスの位置。ER図でも）。画像は ⌘V か、ファイルを図の上にドラッグ（フロー系の図だけ）。この画面でコピーした図形は、今までどおり図形として貼られる |
 | 画像 | 長い辺 2000px までに縮めて、図1枚ごとの保存先（SQLite）に入れる（1枚 5MB まで）。角のドラッグは縦横の比率を保つ（⇧ で自由に）。バックアップ・複製・画像の書き出しにも入る |
@@ -138,7 +138,7 @@ Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけ�
 ```
 
 - 同時に直す：図の画面は `/api/b/<図>/ws` と WebSocket でつなぎっぱなしにする。変更・コメント・カーソルは Board がつないでいる全員に配る（Cloudflare の WebSocket Hibernation の形。`ctx.acceptWebSocket`）
-- 画面と保存先のつなぎ：図の画面は claude.ai のアーティファクトと同じ形（`window.claude.use("db")` など）で保存先を使う。アプリでは `public/claude-shim.js` がそれを WebSocket と API に置きかえる。だから同じ画面が、アプリと設計ボードツール（アーティファクト）の両方で動く
+- 画面と保存先のつなぎ：図の画面は claude.ai のアーティファクトと同じ形（`window.claude.use("db")` など）で保存先を使う。アプリでは `src/kit/claude-shim.ts` がそれを WebSocket と API に置きかえる。だから同じ画面が、アプリと設計ボードツール（アーティファクト）の両方で動く
 - 型は `src/shared/types.ts` に置いて、サーバーと画面で同じものを使う（API が返す JSON の形）
 
 ### フォルダ
@@ -153,16 +153,16 @@ Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけ�
 | `src/shared/types.ts` | サーバーと画面で共通の型 |
 | `index.html`・`src/client/list/` | 図の一覧（Svelte）。作る・名前・複製・公開範囲・バックアップ・消す・アップデート情報 |
 | `admin.html`・`src/client/admin/` | 管理画面（Svelte）。すべての図・作った人・公開範囲・見られる人 |
-| `src/client/lib/` | Svelte の画面で共通の部品（アイコン・ダイアログの枠・知らせ・公開範囲を選ぶ部品・API）。`legacy.ts` は、まだ置き換えていない `public/lib` の部品を型つきで使う入口 |
+| `src/client/lib/` | Svelte の画面で共通の部品（アイコン・ダイアログの枠・知らせ・公開範囲を選ぶ部品・API）。`legacy.ts` は、`src/kit` の部品を Svelte から型つきで使う入口 |
+| `src/kit/` | 画面で共通の部品（TypeScript）：`ui-kit.ts`（アイコン・色）、`nav.ts`（上の帯）、`share.ts`（公開範囲を選ぶ部品）、`profile.ts`（名前とアイコン）、`help.ts`（使い方）、`icons.ts`（アイコンの窓）、`history.ts`（変更の履歴）、`links.ts`（図どうしのリンク）、`flow-kit.ts`・`kanban-kit.ts`・`prisma-er.ts`・`samples.ts`・`releases.ts`、`claude-shim.ts`（図の画面と保存先・人・カーソル・履歴・画像（Cloudflare）をつなぐ）。どれも window に入れる形（ER図・フローチャート・カンバンの画面と設計ボードツールが使うため）。型は `types.ts` |
+| `src/screens/` | まだ素の JavaScript の図の画面の元：`flow/`（フローチャート・付箋ボード・画面遷移図・自由ボード。`flow.src.html` と `flow.main.js`・`flow.part2.js`・`flow.part3.js`）、`kanban/`（カンバン）、`collab_block.js`（コメントとカーソル。ER図の画面と同じもの） |
 | `public/editor.html` | ER図の画面（まだ素の JavaScript） |
-| `public/flow.html` | フローチャート・付箋ボード・画面遷移図・自由ボードの画面（まだ素の JavaScript）。`tools/make_flow.py` で作る（元は `tools/flow.src.html`・`flow.main.js`・`flow.part2.js`・`flow.part3.js`、コメントの部分は `tools/collab_block.js`） |
-| `public/kanban.html` | カンバンの画面（まだ素の JavaScript）。`tools/make_kanban.py` で作る（元は `tools/kanban.src.html`・`tools/kanban.js`） |
-| `public/lib/` | 画面で共通の部品（まだ素の JavaScript）：`ui-kit.js`（アイコン・色）、`nav.js`（上の帯）、`share.js`（公開範囲を選ぶ部品）、`profile.js`（名前とアイコン）、`help.js`（使い方）、`icons.js`（アイコンの窓）、`history.js`（変更の履歴）、`links.js`（図どうしのリンク）、`flow-kit.js`・`kanban-kit.js`・`prisma-er.js`・`samples.js`・`releases.js` |
-| `public/claude-shim.js` | 図の画面と保存先・人・カーソル・履歴・画像（Cloudflare）をつなぐ |
-| `tools/make_artifact.py` ほか `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）を1枚の HTML に組み立てる |
+| `public/lib/`・`public/claude-shim.js`・`public/flow.html`・`public/kanban.html` | 組み立てるときに `vite/plugin.ts` が書き出すもの（`src/kit` の型を消した JavaScript と、`src/screens` をまとめた画面）。GitHub に上げない。直すのは元のほう |
+| `vite/` | 組み立てに足した処理：`plugin.ts`（上の書き出し。`npm run dev` の間は元を直すと書き出し直す）、`kit.ts`（型を消す。行と列がもとの .ts と同じになる）、`screens.ts`（フローチャート系・カンバンの画面を1枚にまとめる。前の `make_flow.py`・`make_kanban.py`） |
+| `tools/make_artifact.py` ほか `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）を1枚の HTML に組み立てる（`npm run build` のあとで。`dist/client` から読む） |
 | `vite.config.ts` | 組み立ての設定（Svelte と Cloudflare の Vite プラグイン） |
 | `wrangler.jsonc` | Worker の設定（名前＝URL・Durable Object・Access の値・どの道を先にサーバーが受け取るか） |
-| `tsconfig.json`・`tsconfig.worker.json` | 型の決まり（画面／サーバー） |
+| `tsconfig.json`・`tsconfig.worker.json`・`tsconfig.kit.json`・`tsconfig.node.json` | 型の決まり（Svelte の画面／サーバー／共通の部品／組み立て） |
 | `worker-configuration.d.ts` | Cloudflare の型（`npm run types` で作り直す。wrangler.jsonc を変えたら作り直す） |
 | `.dev.vars` | 手元で試すときだけ使う設定（Access なしで動かす・管理者）。公開には使われず、GitHub にも上げない |
 
@@ -174,7 +174,7 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 |---|---|
 | `npm run dev` | 手元で動かす（http://localhost:8787）。画面を直すとすぐ反映。※ この形では、公開範囲を変えたときに見られなくなった人の接続が切れない（Cloudflare の Vite プラグインの手元のサーバーが、サーバーから閉じた WebSocket を画面に伝えないため。2026-12 に確認） |
 | `npm run dev:full` | 組み立ててから `wrangler dev` で動かす（http://localhost:8787）。本番とまったく同じ通り道。画面を直したら、止めてもう一度 |
-| `npm run check` | 型を確かめる（画面は svelte-check、サーバーは tsc） |
+| `npm run check` | 型を確かめる（Svelte の画面は svelte-check、サーバー・共通の部品・組み立ては tsc） |
 | `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker） |
 | `npm run deploy` | 組み立てて、Cloudflare に公開する |
 | `npm run types` | Cloudflare の型（`worker-configuration.d.ts`）を作り直す |
@@ -184,11 +184,13 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | 段階 | 中身 | 状態 |
 |---|---|---|
 | 1 | サーバーを TypeScript ＋ Hono に。組み立てを Vite に。一覧と管理画面を Svelte に | 済み（2026-12-05） |
-| 2 | 共通の部品（`public/lib`）を TypeScript に。図の画面の組み立て（`make_flow.py`・`make_kanban.py`）を Vite に | これから |
+| 2 | 共通の部品（`src/kit`）を TypeScript に。図の画面の組み立て（前の `make_flow.py`・`make_kanban.py`）を Vite に | 済み（2026-12-05。共通の部品の型は少しゆるめ：下） |
 | 3 | カンバンの画面を Svelte に | これから |
 | 4 | フローチャート系の画面の枠（パレット・右の欄・ダイアログ）を Svelte に。描く部分は TypeScript | これから |
 | 5 | ER図の画面の枠を Svelte に。描く部分は TypeScript | これから |
 | 6 | 設計ボードツール（アーティファクト）の組み立てを Vite に（`make_artifact.py` をやめる）。上の帯（`nav.js`）を Svelte に | これから |
+
+共通の部品の型（`tsconfig.kit.json`）：まだ素の JavaScript の画面と一緒に動くので、はじめは「型を書いていない引数は any」「null かもしれないものの確かめはしない」の2つをゆるめている。各画面を置き換える段階で強める。2段目では動きは変えていない（型を消した JavaScript が前と同じ構文なのを確かめた）
 
 置き換えるときの決まり：見た目と動きは変えない（id・class も同じにして、前からの確認の道具がそのまま通るようにする）。図を描く部分（表・線・図形・付箋）は、細かく速く動かすので Svelte にせず TypeScript で書く。
 
@@ -284,7 +286,7 @@ npm run deploy
 
 ### 7. 直したくなったら
 
-- 一覧 → `src/client/list/`／管理画面 → `src/client/admin/`／ER図 → `public/editor.html`／schema の読み方 → `public/lib/prisma-er.js`／サーバー・保存のしくみ → `src/worker/`
+- 一覧 → `src/client/list/`／管理画面 → `src/client/admin/`／ER図 → `public/editor.html`／フローチャート系・カンバン → `src/screens/`／共通の部品 → `src/kit/`（schema の読み方は `prisma-er.ts`）／サーバー・保存のしくみ → `src/worker/`
 - 直したら `npm run check` で型を確かめて、もう一度 `npm run deploy`
 - 図の中身は Durable Object 側に保存されていて、画面のファイルとは別
 
@@ -293,8 +295,8 @@ npm run deploy
 ER図の画面と同じものは、claude.ai のアーティファクト（汎用版と ATS 版）にもある。機能を足したら、このアプリと2つのアーティファクトの3つに入れる。
 
 - フローチャート・付箋ボード・画面遷移図・カンバンは、アーティファクトでは ER図と同じページの上のタブ（「ER図」「＋ 新しい図」）から作る。いくつでも作れて、中身は `flows/<id>/…` に入る（画面は Shadow DOM の中。入れ物は `tools/artifact_host.js`、タブは `tools/artifact_flows.js`）
-- 作り方：`python3 tools/make_flow.py .` と `python3 tools/make_kanban.py .` → `python3 tools/make_artifact.py . 汎用版.html` と `python3 tools/make_artifact.py . ATS版.html --ats <ATS の旧ページ>`（ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html。ATS の schema が入っているので、このリポジトリには入れない）
-- コメントとカーソルの部分は `tools/collab_block.js` が元。ER図の画面（`public/editor.html` の中の同じ部分）とフローチャートに同じものが入る
+- 作り方：`npm run build` → `python3 tools/make_artifact.py . 汎用版.html` と `python3 tools/make_artifact.py . ATS版.html --ats <ATS の旧ページ>`（ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html。ATS の schema が入っているので、このリポジトリには入れない）
+- コメントとカーソルの部分は `src/screens/collab_block.js` が元。ER図の画面（`public/editor.html` の中の同じ部分）とフローチャートに同じものが入る
 
 ---
 
@@ -340,4 +342,6 @@ ER図の画面と同じものは、claude.ai のアーティファクト（汎�
 - Cloudflare の Vite プラグイン：https://developers.cloudflare.com/workers/vite-plugin/ （静的ファイル：https://developers.cloudflare.com/workers/vite-plugin/reference/static-assets/ 、wrangler dev からの移り方：https://developers.cloudflare.com/workers/vite-plugin/reference/migrating-from-wrangler-dev/ ）
 - Hono を Durable Objects と使う：https://hono.dev/examples/cloudflare-durable-objects
 - Svelte：https://svelte.dev/docs/svelte/overview
+- 型を消して JavaScript にする（ts-blank-space。行・列がもとと同じ）：https://github.com/bloomberg/ts-blank-space （2026-12-05 に確認）
+- HTML の `vite-ignore`（Vite でまとめない印）：https://vite.dev/guide/features.html （2026-12-05 に確認）
 - 型の作り方（wrangler types）：https://developers.cloudflare.com/workers/languages/typescript/

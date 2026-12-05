@@ -4,7 +4,7 @@
    使い方：
      npm i --prefix /tmp/ij @iconify-json/lucide @iconify-json/fluent-emoji-flat @iconify-json/logos @iconify-json/simple-icons
      python3 tools/make_iconpack.py /tmp/ij /tmp/iconpack.json
-   できたファイルを make_artifact.py に ICONPACK=/tmp/iconpack.json で渡す（window.__iconPack になる。public/lib/icons.js が使う）"""
+   できたファイルを make_artifact.py に ICONPACK=/tmp/iconpack.json で渡す（window.__iconPack になる。src/kit/icons.ts が使う）"""
 import json, sys, pathlib
 
 src, dst = pathlib.Path(sys.argv[1]) / "node_modules" / "@iconify-json", sys.argv[2]

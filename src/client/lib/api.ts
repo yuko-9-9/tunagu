@@ -1,4 +1,4 @@
-// サーバーとのやりとり。手元で試すとき（?as=メール）は、その人として送る（public/lib/profile.js の withAs）
+// サーバーとのやりとり。手元で試すとき（?as=メール）は、その人として送る（src/kit/profile.ts の withAs）
 export const withAs = (u: string): string => (window.erProfile ? window.erProfile.withAs(u) : u);
 
 export async function api<T = unknown>(path: string, opts: RequestInit = {}): Promise<T> {

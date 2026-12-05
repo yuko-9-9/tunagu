@@ -604,7 +604,7 @@ titleIn.addEventListener("keydown", (ev) => { if (ev.key === "Enter") titleIn.bl
 titleIn.addEventListener("change", () => { const v = titleIn.value.trim(); if (!v || v === pageTitle()) { titleIn.value = pageTitle(); return; } const p = S.meta.get("page") || {}; apply([{ coll: "meta", id: "page", data: { ...p, title: v.slice(0, 200), sub: p.sub || "" } }]); renderHead(); if (window.__onFlowTitle) window.__onFlowTitle(v.slice(0, 200)); });
 if (/^\/b\//.test(location.pathname)) { const bk = $("back"); bk.hidden = false; bk.href = window.erProfile ? window.erProfile.withAs("/") : "/"; }
 
-/* ---------- 変更の履歴（public/lib/history.js） ---------- */
+/* ---------- 変更の履歴（src/kit/history.ts） ---------- */
 const CONTENT = ["nodes", "links", "frames", "meta"];
 const snapshotNow = () => Object.fromEntries(CONTENT.map((c) => [c, Object.fromEntries([...S[c]].map(([id, v]) => [id, clone(v)]))]));
 let histStore = null;
@@ -646,7 +646,7 @@ document.addEventListener("click", (ev) => { const t = ev.composedPath ? ev.comp
 // 種類が変わったとき：置く物・右の欄・題名の印を作り直す（中身はそのまま）
 function rekind() { ovTab = null; renderPalette(); renderHead(); renderPanel(true); requestRender(); emptyCheck(); refreshFaces(); }
 
-/* ---------- 付箋の上のバー（色・書く・消す。付箋ボードなら投票も）。public/lib/ui-kit.js ---------- */
+/* ---------- 付箋の上のバー（色・書く・消す。付箋ボードなら投票も）。src/kit/ui-kit.ts ---------- */
 const stk = $("stk");
 function stkNode() { const one = selOne(); if (!one || one[0] !== "n") return null; const id = one.slice(2), n = S.nodes.get(id); return n && (n.shape === "sticky" || n.shape === "text") ? { id, n: curNode(id) } : null; } // 付箋とテキスト
 function renderStk() {

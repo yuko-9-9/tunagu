@@ -8,7 +8,7 @@
   "use strict";
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
   const M = isMac ? "⌘" : "Ctrl+", OPT = isMac ? "⌥" : "Alt+", MK = isMac ? "⌘" : "Ctrl"; // MK：キー1つだけ書くとき
-  const k = (s) => `<kbd>${s}</kbd>`, ui = (s, d) => `<span class="hk-ui${d ? " danger" : ""}">${s}</span>`;
+  const k = (s) => `<kbd>${s}</kbd>`, ui = (s, d ) => `<span class="hk-ui${d ? " danger" : ""}">${s}</span>`;
   const NAMES = { free: "自由ボード", er: "ER図", flow: "フローチャート", board: "付箋ボード", screen: "画面遷移図", kanban: "カンバン" };
   const sv = (inner) => `<svg viewBox="0 0 240 86" aria-hidden="true" font-family="inherit">${inner}</svg>`;
   const card = (title, svg, items) => `<section class="hk-card">${svg}<h3>${title}</h3><ol>${items.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join("")}</ol></section>`;
@@ -34,7 +34,7 @@
     text: sv(`<rect x="20" y="10" width="120" height="20" rx="10" fill="#fff" stroke="#c9ccd3"/>${["#ffe08a", "#ffb3c1", "#a9cbff", "#b5e8c8"].map((c, i) => `<circle cx="${34 + i * 16}" cy="20" r="5.5" fill="${c}" stroke="#00000022"/>`).join("")}<text x="104" y="24" font-size="10" font-weight="700" fill="#3b3f48">Aa</text><path d="M120 16v8M117 20h6" stroke="#3b3f48" stroke-width="1.4"/>
       <path d="M22 36h96v40l-12 0H22z" fill="#fff5c2"/><rect x="32" y="48" width="64" height="5" rx="2" fill="#7a5600" opacity=".7"/><rect x="32" y="58" width="44" height="5" rx="2" fill="#7a5600" opacity=".5"/>
       <rect x="160" y="22" width="56" height="54" rx="6" fill="#fff" stroke="#c9ccd3"/><rect x="176" y="16" width="24" height="12" rx="4" fill="#e4e6eb"/><rect x="170" y="38" width="36" height="4" rx="2" fill="#8a8f99"/><rect x="170" y="47" width="28" height="4" rx="2" fill="#8a8f99"/><text x="188" y="68" font-size="9" font-weight="700" fill="#3b3f48" text-anchor="middle">${M}V</text>`),
-    icons: sv(`${[[22, "#1a1a1a", '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'], [62, "#1f4fd1", '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.7 3.1-6.2 7-6.2s7 2.5 7 6.2"/>'], [102, "#e2762a", '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.8 7 8.2 6 8.2-6"/>'], [142, "#1f9a9c", '<path d="M7.2 18.5h9.9a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5 3.3 3.3 0 0 0 .2 6.5z"/>']].map(([x, c, d]) => `<rect x="${x}" y="14" width="34" height="34" rx="8" fill="#fff" stroke="#e1e4ea"/><g transform="translate(${x + 5},19) scale(1)" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`).join("")}
+    icons: sv(`${([[22, "#1a1a1a", '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'], [62, "#1f4fd1", '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.7 3.1-6.2 7-6.2s7 2.5 7 6.2"/>'], [102, "#e2762a", '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.8 7 8.2 6 8.2-6"/>'], [142, "#1f9a9c", '<path d="M7.2 18.5h9.9a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5 3.3 3.3 0 0 0 .2 6.5z"/>']]                              ).map(([x, c, d]) => `<rect x="${x}" y="14" width="34" height="34" rx="8" fill="#fff" stroke="#e1e4ea"/><g transform="translate(${x + 5},19) scale(1)" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`).join("")}
       <rect x="186" y="14" width="34" height="34" rx="8" fill="#fff" stroke="#e1e4ea"/><path d="M203 20l3.4 7 7.6 1-5.5 5.3 1.3 7.6-6.8-3.6-6.8 3.6 1.3-7.6-5.5-5.3 7.6-1z" fill="#f2c14e" stroke="#d09a12" stroke-width="1.2" stroke-linejoin="round"/>
       <rect x="20" y="58" width="200" height="18" rx="9" fill="#fff" stroke="#c9ccd3"/><circle cx="32" cy="67" r="4" fill="none" stroke="#5c6270" stroke-width="1.6"/><path d="M35 70l3 3" stroke="#5c6270" stroke-width="1.6" stroke-linecap="round"/><text x="44" y="70.5" font-size="9" fill="#5c6270">家・メール・user・cloud …</text>`),
     fPlace: sv(`<rect x="10" y="8" width="34" height="70" rx="8" fill="#fff" stroke="#d9dbe1"/><rect x="17" y="15" width="20" height="14" rx="2" fill="#fff5c2"/><rect x="17" y="34" width="20" height="12" rx="3" fill="#eaf1ff" stroke="#4a78e0"/><rect x="17" y="51" width="20" height="12" rx="3" fill="#fff" stroke="#3c3c38"/><path d="M27 66l3 6h-6z" fill="#e6f6ee" stroke="#2e9a68"/>
@@ -46,7 +46,7 @@
       <rect x="84" y="10" width="60" height="18" rx="9" fill="#e6f6ee" stroke="#2e9a68" stroke-width="1.4"/><path d="M114 28v8" stroke="#4a5568" stroke-width="1.6"/><rect x="84" y="36" width="60" height="18" rx="3" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.4"/><path d="M114 54v6" stroke="#4a5568" stroke-width="1.6"/><path d="M114 60l26 10-26 10-26-10z" fill="#fff5d6" stroke="#d09a12" stroke-width="1.4"/><path d="M140 70h30" stroke="#4a5568" stroke-width="1.6"/><text x="156" y="66" font-size="8" fill="#5c6270" text-anchor="middle">はい</text><rect x="170" y="62" width="56" height="16" rx="3" fill="#eaf1ff" stroke="#4a78e0" stroke-width="1.4"/>`),
     flowText: sv(`<path d="M120 6v74" stroke="#ff4fa3" stroke-width="1.2" stroke-dasharray="3 3"/><rect x="40" y="18" width="80" height="40" rx="7" fill="#eaf1ff" stroke="#2563eb" stroke-width="2"/>${[[40, 18], [120, 18], [40, 58], [120, 58]].map(([x, y]) => `<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" rx="1.5" fill="#fff" stroke="#2563eb" stroke-width="1.4"/>`).join("")}<rect x="54" y="34" width="44" height="6" rx="2" fill="#1c3f8c" opacity=".55"/><path d="M100 30v14" stroke="#1a1a1a" stroke-width="1.6"/><rect x="140" y="34" width="66" height="34" rx="7" fill="#fff5d6" stroke="#d09a12" stroke-width="1.4"/><path d="M173 34V20" stroke="#ff4fa3" stroke-width="1.2" stroke-dasharray="3 3"/>`),
     lanes: sv(`<rect x="10" y="8" width="220" height="70" rx="4" fill="#fff" stroke="#4a78e0" stroke-width="1.2"/><rect x="10" y="8" width="22" height="35" fill="#d3e2ff"/><rect x="10" y="43" width="22" height="35" fill="#c8ecd9"/><path d="M10 43h220" stroke="#4a78e0" stroke-width="1.2"/><rect x="48" y="16" width="44" height="18" rx="3" fill="#eaf1ff" stroke="#4a78e0"/><rect x="112" y="16" width="44" height="18" rx="3" fill="#eaf1ff" stroke="#4a78e0"/><rect x="112" y="52" width="44" height="18" rx="3" fill="#e6f6ee" stroke="#2e9a68"/><path d="M92 25h18M134 34v16" stroke="#4a5568" stroke-width="1.4"/><rect x="176" y="52" width="46" height="18" rx="9" fill="#15171c"/><text x="199" y="64" font-size="9" font-weight="700" fill="#fff" text-anchor="middle">整える</text>`),
-    bPlace: sv(`${[["#fff5c2", 18], ["#ffd6de", 82], ["#d6e8ff", 146]].map(([c, x]) => `<path d="M${x} 14h56v44l-12 0H${x}z" fill="${c}"/><rect x="${x + 8}" y="26" width="38" height="4" rx="2" fill="#3b3b37" opacity=".45"/><rect x="${x + 8}" y="34" width="26" height="4" rx="2" fill="#3b3b37" opacity=".3"/>`).join("")}<path d="M76 70h56" stroke="#2563eb" stroke-width="1.6"/><path d="M132 70l-6-4M132 70l-6 4" stroke="#2563eb" stroke-width="1.6" stroke-linecap="round"/><text x="104" y="82" font-size="9" fill="#2563eb" text-anchor="middle" font-weight="700">Tab</text>`),
+    bPlace: sv(`${([["#fff5c2", 18], ["#ffd6de", 82], ["#d6e8ff", 146]]                      ).map(([c, x]) => `<path d="M${x} 14h56v44l-12 0H${x}z" fill="${c}"/><rect x="${x + 8}" y="26" width="38" height="4" rx="2" fill="#3b3b37" opacity=".45"/><rect x="${x + 8}" y="34" width="26" height="4" rx="2" fill="#3b3b37" opacity=".3"/>`).join("")}<path d="M76 70h56" stroke="#2563eb" stroke-width="1.6"/><path d="M132 70l-6-4M132 70l-6 4" stroke="#2563eb" stroke-width="1.6" stroke-linecap="round"/><text x="104" y="82" font-size="9" fill="#2563eb" text-anchor="middle" font-weight="700">Tab</text>`),
     vote: sv(`<path d="M30 10h80v58l-14 0H30z" fill="#fff5c2"/><rect x="40" y="22" width="56" height="5" rx="2" fill="#3b3b37" opacity=".45"/><rect x="40" y="31" width="40" height="5" rx="2" fill="#3b3b37" opacity=".3"/><rect x="40" y="48" width="34" height="16" rx="8" fill="#2563eb"/><circle cx="49" cy="56" r="3.4" fill="#fff"/><text x="60" y="60" font-size="10" font-weight="700" fill="#fff">3</text>
       <rect x="132" y="12" width="96" height="62" rx="8" fill="#fff" stroke="#d9dbe1"/>${[["1", 3, 64], ["2", 2, 44], ["3", 1, 24]].map(([n, , w], i) => `<text x="142" y="${30 + i * 16}" font-size="9" font-weight="700" fill="#3b3f48">${n}</text><rect x="152" y="${23 + i * 16}" width="${w}" height="9" rx="3" fill="#ffe08a"/>`).join("")}`),
     tpl: sv(`${[["#e6f6ee", "#2e9a68", "Keep"], ["#fde9ec", "#d64560", "Problem"], ["#eaf1ff", "#4a78e0", "Try"]].map(([f, s, t], i) => `<rect x="${12 + i * 74}" y="8" width="68" height="70" rx="4" fill="${f}" stroke="${s}" stroke-width="1.2"/><rect x="${12 + i * 74}" y="8" width="68" height="16" fill="${s}" opacity=".22"/><text x="${46 + i * 74}" y="19.5" font-size="9" font-weight="700" fill="${s}" text-anchor="middle">${t}</text><path d="M${20 + i * 74} 32h30v24l-6 0H${20 + i * 74}z" fill="#fff5c2"/>`).join("")}`),
@@ -295,7 +295,7 @@
 .hk-btn:hover { background: #f4f5f7; color: #15171c; }
 .hk-btn .q { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #33373d; color: #fff; font-size: 10.5px; font-weight: 700; }
 `;
-  let cfg = { kind: null, env: "" }, el = null, tab = "kind", last = null;
+  let cfg = { kind: null, env: "" }, el              = null, tab = "kind", last = null;
   const EXTRA = {}; // その種類だけのカード（ER図）{ kind: { cards, lead } }
   const kindNow = () => { const v = typeof cfg.kind === "function" ? cfg.kind() : cfg.kind; return NAMES[v] ? v : null; };
   function style() { if (document.getElementById("hk-css")) return; const st = document.createElement("style"); st.id = "hk-css"; st.textContent = CSS; document.head.appendChild(st); }
@@ -313,21 +313,21 @@
       <div class="hk-cards">${cards}</div></div>`;
   }
   function onKey(ev) { if (ev.key === "Escape" && el) { ev.preventDefault(); ev.stopImmediatePropagation(); close(); } }
-  function open(which) {
+  function open(which ) {
     style();
     if (which) tab = which; else tab = kindNow() ? "kind" : "common";
     if (!el) {
       last = document.activeElement;
       el = document.createElement("div"); el.className = "hk-back";
       el.addEventListener("click", (ev) => {
-        if (ev.target === el || (ev.target.closest && ev.target.closest(".hk-x"))) return close();
-        const t = ev.target.closest && ev.target.closest("[data-hk]"); if (t) { tab = t.dataset.hk; render(); }
+        if (ev.target === el || ((ev.target           ).closest && (ev.target           ).closest             (".hk-x"))) return close();
+        const t = (ev.target           ).closest && (ev.target           ).closest             ("[data-hk]"); if (t) { tab = t.dataset.hk; render(); }
       });
       document.body.appendChild(el);
       document.addEventListener("keydown", onKey, true);
     }
     render();
-    const x = el.querySelector(".hk-x"); if (x) x.focus();
+    const x = el.querySelector             (".hk-x"); if (x) x.focus();
     seen();
   }
   function close() {
@@ -336,10 +336,10 @@
   }
   const seenKey = () => "tg-help-seen:" + (kindNow() || "list");
   function seen() { try { localStorage.setItem(seenKey(), "1"); } catch (_) {} }
-  function setup(o = {}) {
+  function setup(o       = {}) {
     cfg = { kind: o.kind === undefined ? null : o.kind, env: o.env || "" };
     if (o.cards && typeof o.kind === "string") addCards(o.kind, o.cards, o.lead);
-    if (o.auto) { let was = true; try { was = !!localStorage.getItem(seenKey()) || (o.seenKeys || []).some((s) => localStorage.getItem(s)); } catch (_) {} if (!was) { let n = 0; const go = () => { if (el) return; if (document.querySelector("#erp.open") && n++ < 120) return setTimeout(go, 800); open(); }; setTimeout(go, 700); } } // 名前とアイコンの登録が出ている間は待つ
+    if (o.auto) { let was = true; try { was = !!localStorage.getItem(seenKey()) || (o.seenKeys || []).some((s) => localStorage.getItem(s)); } catch (_) {} if (!was) { let n = 0; const go = () => { if (el) return; if (document.querySelector             ("#erp.open") && n++ < 120) return setTimeout(go, 800); open(); }; setTimeout(go, 700); } } // 名前とアイコンの登録が出ている間は待つ
   }
   function addCards(kind, cards, lead) { if (kind) EXTRA[kind] = { cards: cards || null, lead: lead || null }; }
   // 上の帯などに置くボタン

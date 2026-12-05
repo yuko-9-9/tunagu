@@ -161,7 +161,7 @@
 
   function buildBoard(sch, opts = {}) {
     const names = Object.keys(sch.tables);
-    const tables = {}, size = {}, hits = new Map(names.map((n) => [n, new Map()]));
+    const tables                      = {}, size = {}, hits = new Map(names.map((n) => [n, new Map()]));
     const hit = (t, c) => { const m = hits.get(t); if (m) m.set(c, (m.get(c) || 0) + 1); };
     for (const e of sch.edges) { hit(e.parent, e.parentCols[0]); hit(e.child, e.childCols[0]); }
     for (const n of names) {
@@ -170,7 +170,7 @@
       size[n] = { w: estW(n, d.label, d.rows, sch.tables[n]), h: estH(d.label, d.rows, hits.get(n)) };
     }
     // 親 → 子 の向きで段（列）を決める。つながりごとに分けて、上から下へ並べる
-    const kids = new Map(names.map((n) => [n, new Set()])), pars = new Map(names.map((n) => [n, new Set()]));
+    const kids = new Map(names.map((n) => [n, new Set        ()])), pars = new Map(names.map((n) => [n, new Set        ()]));
     for (const e of sch.edges) if (e.parent !== e.child && kids.has(e.parent) && kids.has(e.child)) { kids.get(e.parent).add(e.child); pars.get(e.child).add(e.parent); }
     const seen = new Set(), comps = [];
     for (const n of names) {
@@ -184,7 +184,7 @@
     let top = 0;
     const singles = comps.filter((c) => c.length === 1).map((c) => c[0]);
     for (const comp of comps.filter((c) => c.length > 1)) {
-      const layer = new Map(comp.map((n) => [n, 0]));
+      const layer = new Map                (comp.map((n) => [n, 0]));
       for (let k = 0; k < comp.length; k++) { let ch = false; for (const n of comp) for (const c of kids.get(n)) if (layer.get(c) < layer.get(n) + 1 && layer.get(n) + 1 < comp.length) { layer.set(c, layer.get(n) + 1); ch = true; } if (!ch) break; }
       const cols = [];
       for (const n of comp) { const l = layer.get(n); (cols[l] = cols[l] || []).push(n); }

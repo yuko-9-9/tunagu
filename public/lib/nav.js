@@ -103,47 +103,47 @@
   function start() {
     const UI = window.UIKit; if (!UI) return;
     const IC = (n) => UI.icon(n), K = UI.KINDS;
-    const SK = window.ShareKit || { label: (b) => (b && b.private ? { scope: "me", text: "自分だけ", ic: "lock" } : { scope: "all", text: "みんな", ic: "users" }), badge: () => "", html: () => "", mount: () => ({ problem: () => "公開範囲の部品を読めませんでした。ページを読み直してください", showProblem() {}, value: () => ({}) }), done: () => "" };
+    const SK                     = window.ShareKit || { label: (b) => (b && b.private ? { scope: "me", text: "自分だけ", ic: "lock" } : { scope: "all", text: "みんな", ic: "users" }), badge: () => "", html: () => "", mount: () => ({ problem: () => "公開範囲の部品を読めませんでした。ページを読み直してください", showProblem() {}, value: () => ({}) }), done: () => "" }       ;
     const kindOf = (t) => (K[t] ? t : "er");
     const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
 
     // ---- 帯を置く ----
     const row = document.createElement("nav");
     row.className = "tg-row"; row.setAttribute("aria-label", "図の切りかえ");
-    let wrap;
-    const topbar = !here && document.querySelector(".topbar");
+    let wrap             ;
+    const topbar = !here && document.querySelector             (".topbar");
     if (topbar) { topbar.appendChild(row); wrap = topbar; } // 一覧の画面：.topbar（⌂ Tunagu・自分のアイコン）の下にくっつける
     else {
       wrap = document.createElement("div"); wrap.className = "tg";
       wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ">${IC("home")}${esc(BRAND)}</a><span style="flex:1"></span></div>`;
-      if (window.HelpKit) wrap.querySelector(".tg-top").appendChild(window.HelpKit.button()); // 使い方（絵つき。public/lib/help.js）
+      if (window.HelpKit) wrap.querySelector             (".tg-top").appendChild(window.HelpKit.button()); // 使い方（絵つき。src/kit/help.ts）
       wrap.appendChild(row);
       document.body.prepend(wrap);
-      document.querySelectorAll("a.back").forEach((a) => { a.hidden = true; a.style.display = "none"; });
+      document.querySelectorAll             ("a.back").forEach((a) => { a.hidden = true; a.style.display = "none"; });
     }
-    if (!here) document.querySelectorAll(".topbar a.brand").forEach((a) => a.setAttribute("href", withAs("/")));
-    if (topbar && window.HelpKit && !onAdmin) { const me = topbar.querySelector("#me"), b = window.HelpKit.button(); if (me) me.parentNode.insertBefore(b, me); else topbar.querySelector(".in").appendChild(b); } // 一覧の右上にも「使い方」
+    if (!here) document.querySelectorAll             (".topbar a.brand").forEach((a) => a.setAttribute("href", withAs("/")));
+    if (topbar && window.HelpKit && !onAdmin) { const me = topbar.querySelector             ("#me"), b = window.HelpKit.button(); if (me) me.parentNode.insertBefore(b, me); else topbar.querySelector             (".in").appendChild(b); } // 一覧の右上にも「使い方」
 
     // ---- 管理者：1段目の右に「管理者｜管理画面」（押すと /admin）。/api/me の admin を見て出す（ほかの人には出さない） ----
     function drawAdmin(me) {
-      if (!me || !me.admin || document.querySelector(".tg-admin")) return;
+      if (!me || !me.admin || document.querySelector             (".tg-admin")) return;
       const a = document.createElement("a"); a.className = "tg-admin"; a.href = withAs("/admin");
       a.title = "管理者としてログインしています。押すと、すべての図の一覧（管理画面）を開きます";
       a.innerHTML = `<b>${IC("shield")}管理者</b><span>管理画面</span>`;
       if (onAdmin) a.setAttribute("aria-current", "page");
-      const host = topbar ? topbar.querySelector(".in") : wrap.querySelector(".tg-top");
-      const before = host.querySelector(".hk-btn, #me"); // 「使い方」とアカウントの左
+      const host = topbar ? topbar.querySelector             (".in") : wrap.querySelector             (".tg-top");
+      const before = host.querySelector             (".hk-btn, #me"); // 「使い方」とアカウントの左
       if (before) host.insertBefore(a, before); else host.appendChild(a);
     }
-    window.addEventListener("tg:me", (ev) => drawAdmin(ev.detail));
+    window.addEventListener("tg:me", (ev) => drawAdmin((ev               ).detail));
     if (window.erProfile && window.erProfile.me()) drawAdmin(window.erProfile.me());
 
     // ---- タブ ----
     let list = null, sig = "", centered = false;
-    const titleIn = here ? document.querySelector("#h-title, header #title") : null; // 図の画面の題名の欄（ER図は #h-title）
+    const titleIn = here ? document.querySelector                  ("#h-title, header #title") : null; // 図の画面の題名の欄（ER図は #h-title）
     const nameOf = (b) => (b.id === here && titleIn && titleIn.value.trim()) || b.name || K[kindOf(b.type)].name;
     function render() {
-      const keep = centered && row.querySelector(".vt-tabs") ? row.querySelector(".vt-tabs").scrollLeft : null;
+      const keep = centered && row.querySelector             (".vt-tabs") ? row.querySelector             (".vt-tabs").scrollLeft : null;
       const tab = (b) => {
         const on = b.id === here, k = K[kindOf(b.type)], name = nameOf(b);
         return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）${b.adm ? "。管理者として開いています" : ""}"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span>${b.adm ? `<span class="vt-adm" role="img" aria-label="管理者として開いています">${IC("shield")}</span>` : ""}${SK.badge(b)}<span class="nm">${esc(name)}</span></a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
@@ -151,9 +151,9 @@
       const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map(tab).join("");
       row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here || onAdmin ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
         + `<div class="vt-tabs">${tabs}<a class="vt add" href="${esc(withAs("/#new"))}" data-add="1">${IC("plus")}新しい図</a></div>`;
-      const strip = row.querySelector(".vt-tabs");
+      const strip = row.querySelector             (".vt-tabs");
       if (keep !== null) strip.scrollLeft = keep;
-      else if (list !== null) { centered = true; const on = row.querySelector(".vt-grp.on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2); }
+      else if (list !== null) { centered = true; const on = row.querySelector             (".vt-grp.on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2); }
     }
     function setList(arr) {
       const next = (arr || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
@@ -165,18 +165,18 @@
       catch (_) { if (list === null) setList([]); }
     }
     render(); load();
-    window.addEventListener("tg:boards", (ev) => setList(ev.detail)); // 一覧の画面が読み直したとき
+    window.addEventListener("tg:boards", (ev) => setList((ev               ).detail)); // 一覧の画面が読み直したとき
     window.addEventListener("focus", load);
     setInterval(() => { if (document.visibilityState === "visible") load(); }, 30000);
-    if (titleIn) titleIn.addEventListener("input", () => { const nm = row.querySelector(".vt-grp.on .nm"); if (nm) nm.textContent = nameOf(list.find((b) => b.id === here) || {}); });
+    if (titleIn) titleIn.addEventListener("input", () => { const nm = row.querySelector             (".vt-grp.on .nm"); if (nm) nm.textContent = nameOf(list.find((b) => b.id === here) || {}); });
 
     row.addEventListener("click", (ev) => {
-      const add = ev.target.closest("[data-add]");
+      const add = (ev.target           ).closest             ("[data-add]");
       if (add && !here && typeof window.__tgOpenCreate === "function") { ev.preventDefault(); return window.__tgOpenCreate(); }
-      const more = ev.target.closest(".vt-more"); if (more) { ev.preventDefault(); return menu.hidden ? openMenu(more) : closeMenu(); }
+      const more = (ev.target           ).closest             (".vt-more"); if (more) { ev.preventDefault(); return menu.hidden ? openMenu(more) : closeMenu(); }
     });
     // 今の図のタブをダブルクリック → 題名の欄で名前を直す（アーティファクトのタブと同じ）
-    row.addEventListener("dblclick", (ev) => { if (ev.target.closest(".vt-grp.on .vt")) { ev.preventDefault(); renameHere(); } });
+    row.addEventListener("dblclick", (ev) => { if ((ev.target           ).closest             (".vt-grp.on .vt")) { ev.preventDefault(); renameHere(); } });
 
     // ---- 図の画面：題名の前に公開範囲のアイコン（押すと公開範囲を変える。変えられるのは作った人だけ） ----
     let scopeBtn = null;
@@ -197,7 +197,7 @@
     const menu = document.createElement("div"); menu.className = "tg-menu"; menu.setAttribute("role", "menu"); menu.hidden = true; document.body.appendChild(menu);
     let menuBtn = null;
     const cur = () => (list || []).find((b) => b.id === here);
-    function openMenu(btn) {
+    function openMenu(btn ) {
       const b = cur(); if (!b) return;
       menuBtn = btn; btn.setAttribute("aria-expanded", "true");
       menu.innerHTML = `<button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
@@ -210,11 +210,11 @@
       menu.hidden = false;
       const r = btn.getBoundingClientRect(), w = menu.offsetWidth;
       menu.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px"; menu.style.top = r.bottom + 6 + "px";
-      menu.querySelector("button, a").focus();
+      menu.querySelector             ("button, a").focus();
     }
-    function closeMenu(focus) { menu.hidden = true; if (menuBtn) { menuBtn.setAttribute("aria-expanded", "false"); if (focus) menuBtn.focus(); } menuBtn = null; }
+    function closeMenu(focus ) { menu.hidden = true; if (menuBtn) { menuBtn.setAttribute("aria-expanded", "false"); if (focus) menuBtn.focus(); } menuBtn = null; }
     menu.addEventListener("click", (ev) => {
-      const it = ev.target.closest("[data-op]"); if (!it) return;
+      const it = (ev.target           ).closest             ("[data-op]"); if (!it) return;
       const op = it.dataset.op; closeMenu();
       if (op === "dl") return toast("バックアップを保存しました", "download");
       if (op === "rename") return renameHere();
@@ -224,19 +224,19 @@
     });
     menu.addEventListener("keydown", (ev) => {
       ev.stopPropagation(); // 図の画面のショートカットに渡さない
-      const items = [...menu.querySelectorAll("a, button")], i = items.indexOf(document.activeElement);
+      const items = [...menu.querySelectorAll             ("a, button")], i = items.indexOf(document.activeElement               );
       if (ev.key === "Escape") { ev.preventDefault(); closeMenu(true); }
       if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
       if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
     });
-    document.addEventListener("pointerdown", (ev) => { if (!menu.hidden && !menu.contains(ev.target) && !ev.target.closest(".vt-more")) closeMenu(); }, true);
+    document.addEventListener("pointerdown", (ev) => { if (!menu.hidden && !menu.contains(ev.target        ) && !(ev.target           ).closest             (".vt-more")) closeMenu(); }, true);
 
     // ---- ダイアログ・知らせ ----
     const modal = document.createElement("div"); modal.className = "tg-modal"; modal.hidden = true; document.body.appendChild(modal);
     const toastEl = document.createElement("div"); toastEl.className = "tg-toast"; toastEl.setAttribute("role", "status"); toastEl.hidden = true; document.body.appendChild(toastEl);
     let toastT = null, lastFocus = null;
     function toast(text, ic = "check") { toastEl.innerHTML = IC(ic) + esc(text); toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (toastEl.hidden = true), 3200); }
-    const $m = (sel) => modal.querySelector(sel);
+    const $m =                                      (sel        ) => modal.querySelector   (sel);
     function openModal(title, ic, body) {
       lastFocus = document.activeElement;
       modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-labelledby="tg-mh"><div class="box-top"><h2 id="tg-mh">${IC(ic)}${esc(title)}</h2><button type="button" class="x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>${body}</div>`;
@@ -244,15 +244,15 @@
     }
     function closeModal() { modal.hidden = true; modal.innerHTML = ""; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
     modal.addEventListener("click", (ev) => {
-      if (ev.target === modal || ev.target.closest("[data-x]")) return closeModal();
-      const sc = ev.target.closest("[data-scope]"); if (sc) sc.parentElement.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc)));
+      if (ev.target === modal || (ev.target           ).closest             ("[data-x]")) return closeModal();
+      const sc = (ev.target           ).closest             ("[data-scope]"); if (sc) sc.parentElement.querySelectorAll             ("[data-scope]").forEach((x) => x.setAttribute("aria-checked", String(x === sc)));
     });
     modal.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Escape") { ev.preventDefault(); closeModal(); } });
     const bar = (okIc, okText, cls = "primary") => `<div class="bar"><span class="msg" id="tg-msg" role="status"></span><button type="button" class="btn" data-x="1" id="tg-cancel">やめる</button><button type="button" class="btn ${cls}" id="tg-ok">${IC(okIc)}${okText}</button></div>`;
-    const fail = (text, e) => { const msg = $m("#tg-msg"); msg.className = "msg err"; msg.textContent = text + "：" + (e && e.message ? e.message : e); $m("#tg-ok").disabled = false; };
-    async function api(path, opts = {}) {
+    const fail = (text, e) => { const msg = $m("#tg-msg"); msg.className = "msg err"; msg.textContent = text + "：" + (e && e.message ? e.message : e); $m                   ("#tg-ok").disabled = false; };
+    async function api(path, opts       = {}) {
       const res = await fetch(withAs(path), { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
-      if (!res.ok) throw new Error((await res.text()) || res.status);
+      if (!res.ok) throw new Error((await res.text()) || res.status       );
       return res.json();
     }
 
@@ -268,8 +268,8 @@
         <label class="f">新しい図の名前<input type="text" id="tg-name" value="${esc(name0 + " のコピー")}" maxlength="200" autocomplete="off"></label>
         <label class="check"><input type="checkbox" id="tg-cm"><span><b>コメントも引き継ぐ</b><small>返信・リアクション・投票も一緒に写します</small></span></label>${bar("copy", "複製する")}`);
       const go = async () => {
-        const name = $m("#tg-name").value.trim().slice(0, 200) || name0 + " のコピー", withCm = $m("#tg-cm").checked, msg = $m("#tg-msg");
-        $m("#tg-ok").disabled = true; msg.className = "msg"; msg.textContent = "複製しています…";
+        const name = $m                  ("#tg-name").value.trim().slice(0, 200) || name0 + " のコピー", withCm = $m                  ("#tg-cm").checked, msg = $m("#tg-msg");
+        $m                   ("#tg-ok").disabled = true; msg.className = "msg"; msg.textContent = "複製しています…";
         try {
           const content = await api(`/api/b/${here}/export`); const type = content.type || b.type; delete content.type;
           if (!withCm) for (const c of ["comments", "reactions", "votes"]) delete content[c];
@@ -277,27 +277,27 @@
           const nb = await api("/api/boards", { method: "POST", body: JSON.stringify({ name, type, ...(await scopeForCopy(b)) }) }); // 複製は、もとの図と同じ公開範囲
           await api(`/api/b/${nb.id}/import`, { method: "POST", body: JSON.stringify(content) });
           closeModal(); toast("複製しました。上のタブに足しました", "copy"); load();
-        } catch (e) { fail("複製できませんでした", e); }
+        } catch (e     ) { fail("複製できませんでした", e); }
       };
-      $m("#tg-ok").onclick = go; $m("#tg-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) go(); });
-      setTimeout(() => { $m("#tg-name").focus(); $m("#tg-name").select(); }, 20);
+      $m                   ("#tg-ok").onclick = go; $m                  ("#tg-name").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) go(); });
+      setTimeout(() => { $m                  ("#tg-name").focus(); $m                  ("#tg-name").select(); }, 20);
     }
-    // 公開範囲（みんな／選んだ人だけ／自分だけ。public/lib/share.js）。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人が作った人になる
+    // 公開範囲（みんな／選んだ人だけ／自分だけ。src/kit/share.ts）。作った人が記録されていない図（公開範囲の機能より前に作った図）は、最初に変えた人が作った人になる
     const myId = () => (window.erProfile && window.erProfile.me() ? window.erProfile.me().id : null);
     async function openScope() {
       const b = cur(); if (!b) return;
-      let info = { scope: SK.label(b).scope, people: [] };
+      let info                                               = { scope: SK.label(b).scope, people: [] };
       try { info = await api(`/api/boards/${here}/share`); } catch (_) {}
       const cx = SK.ctx ? SK.ctx(info, myId()) : { meId: myId(), who: "" }; // ほかの人が作った図（管理者が変えるとき）は「作った人（名前）」の言い方にする
       openModal("公開範囲", "lock", `<p class="lead">「${esc(nameOf(b))}」を見られる人を選びます。${cx.who ? `作った人：${esc(cx.who)}` : "変えられるのは、この図を作った人だけです。"}</p>
         ${b.claim ? `<div class="note">${IC("user")}<span>この図は、公開範囲の機能より前に作ったので、作った人が記録されていません。変えると、あなたが作った人として記録され、そのあとはあなただけが変えられます。</span></div>` : ""}
         <div id="tg-scope">${SK.html(info.scope, cx.who)}</div>${bar("check", "変える")}`);
       const ctl = SK.mount($m("#tg-scope"), { scope: info.scope, people: info.people, meId: cx.meId, who: cx.who, api });
-      $m("#tg-ok").onclick = async () => {
+      $m                   ("#tg-ok").onclick = async () => {
         const pr = ctl.problem(); if (pr) { ctl.showProblem(pr); return; }
-        const v = ctl.value(); $m("#tg-ok").disabled = true;
+        const v = ctl.value(); $m                   ("#tg-ok").disabled = true;
         try { await api(`/api/boards/${here}`, { method: "PATCH", body: JSON.stringify(v) }); closeModal(); toast(SK.done(v, cx.who), SK.label(v).ic); load(); }
-        catch (e) { fail("変えられませんでした", e); }
+        catch (e     ) { fail("変えられませんでした", e); }
       };
     }
     // 複製するとき：もとの図の公開範囲をそのまま写す（「選んだ人だけ」なら同じ人。もとの図を作った人も入れる）
@@ -311,10 +311,10 @@
       const b = cur(); if (!b) return;
       openModal("この図を消しますか？", "trash", `<div class="note warn">${IC("trash")}<span>「${esc(nameOf(b))}」を消すと、中身・コメント・履歴も全部消えて、元に戻せません。</span></div>
         <p class="lead">念のため残すなら、先に <a href="${esc(withAs("/api/b/" + here + "/export"))}" download>バックアップを保存</a> してください。</p>${bar("trash", "消す", "danger")}`);
-      $m("#tg-ok").onclick = async () => {
-        $m("#tg-ok").disabled = true;
+      $m                   ("#tg-ok").onclick = async () => {
+        $m                   ("#tg-ok").disabled = true;
         try { await api(`/api/boards/${here}`, { method: "DELETE" }); location.href = withAs("/"); }
-        catch (e) { fail("消せませんでした", e); }
+        catch (e     ) { fail("消せませんでした", e); }
       };
       setTimeout(() => $m("#tg-cancel").focus(), 20);
     }

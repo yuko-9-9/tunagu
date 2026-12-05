@@ -3,7 +3,7 @@
 //   KanbanKit.LABEL_COLORS  ラベルの色（背景・文字）
 //   KanbanKit.defaults()    最初の列（やること・進行中・確認待ち・完了）とラベル
 //   KanbanKit.toCSV(...)    カードの一覧を CSV にする（表計算ソフト向け。先頭に BOM）
-(function (root) {
+(function (root        ) {
   "use strict";
   const COLORS = {
     gray:   { name: "灰",   dot: "#8a8a83", bg: "#efefeb" },
@@ -42,4 +42,4 @@
     return "﻿" + rows.map((r) => r.map(q).join(",")).join("\r\n") + "\r\n";
   }
   root.KanbanKit = { COLORS, LABEL_COLORS, defaults, toCSV };
-})(typeof window !== "undefined" ? window : globalThis);
+})(typeof window !== "undefined" ? window : globalThis       );

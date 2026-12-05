@@ -1,5 +1,5 @@
 /* アップデート情報（このページの一覧の右上から開く）。会社で使うページ（--ats）だけに入れる。新しいものを上に足す
-   date：出した日（YYYY-MM-DD）、items：[アイコン, 見出し, 説明]（アイコンは public/lib/ui-kit.js の名前） */
+   date：出した日（YYYY-MM-DD）、items：[アイコン, 見出し, 説明]（アイコンは src/kit/ui-kit.ts の名前） */
 window.__artReleases = [
   {
     date: "2026-11-30",

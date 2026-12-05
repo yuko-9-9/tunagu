@@ -1,6 +1,6 @@
 /* ---------- アーティファクト：ER図と同じページに、ほかの図（自由ボード・フローチャート・付箋ボード・画面遷移図・カンバン）を入れる ----------
    上に「図の切りかえ」のタブ（⌂ 一覧／ER図／各図／＋ 新しい図）。一覧はカードで図を並べる（開く・名前・複製・バックアップ・消す）。
-   ER図はこのページの元の画面、ほかは Shadow DOM の中の画面（フローチャート系は tools/flow.*.js、カンバンは tools/kanban.js。入れ物は tools/artifact_host.js）。
+   ER図はこのページの元の画面、ほかは Shadow DOM の中の画面（フローチャート系は src/screens/flow/flow.*.js、カンバンは src/screens/kanban/kanban.js。入れ物は tools/artifact_host.js）。
    保存先：flows（図の一覧。{ name, at, kind }。kind は free・flow・board・screen・kanban）、
            flows/<id>/nodes・links・frames・meta・comments・reactions・votes・members・cols・cards（図ごとの中身）、
            flows/<id>/history・histv/<版>/z（変更の履歴。ER図はページの直下の history・histv）
@@ -22,12 +22,12 @@
   bar.after(home);
   document.body.appendChild(pop); document.body.appendChild(modal);
   const erParts = [...document.querySelectorAll("body > header, body > main")];
-  // 使い方（絵つき。public/lib/help.js）：今出ている図の種類のカードと「どの図でも共通」。ボタンは上の帯の右はし
+  // 使い方（絵つき。src/kit/help.ts）：今出ている図の種類のカードと「どの図でも共通」。ボタンは上の帯の右はし
   if (window.HelpKit) window.HelpKit.setup({ env: "artifact", auto: true, seenKeys: ["er-help-seen"],
     kind: () => (window.__view === "er" ? "er" : window.__view === "kanban" ? "kanban" : window.__view === "flow" ? window.__flowKind || "flow" : null) });
   const SUBS = ["nodes", "links", "frames", "meta", "comments", "reactions", "votes", "members", "cols", "cards", "tables", "edges", "notes", "history"]; // tables・edges・notes はあとから作った ER図
   // 図の種類（er は このページの ER図。作れるのは er 以外）
-  const KINDS = window.UIKit.KINDS; // 名前・アイコン・色（public/lib/ui-kit.js）
+  const KINDS = window.UIKit.KINDS; // 名前・アイコン・色（src/kit/ui-kit.ts）
   const NEW_KINDS = ["free", "er", "flow", "board", "screen", "kanban"]; // ER図もいくつでも作れる（ページの ER図は1枚目）
   const kindOf = (f) => (f && KINDS[f.kind] ? f.kind : "flow");
   // mainGone：最初の ER図（ページの直下）を一覧・タブに出さない（保存先の pageopts/er に { hidden: true }。中身は消さずに残す。戻すときはその文書を消す）
@@ -441,7 +441,7 @@
     try {
       await raw.doc(base).set(meta);
       await raw.doc(`${base}/meta/page`).set({ title: name, sub: "" });
-      // サンプル入り（public/lib/samples.js）か、カンバンならふつうの4列とラベル
+      // サンプル入り（src/kit/samples.ts）か、カンバンならふつうの4列とラベル
       if (kind === "er" && window.__hasEmbedSchema) await raw.doc(`${base}/meta/schema`).set({ off: true }); // ATS の schema とは比べない（新しい ER図なので）
       const content = opt.sample && window.ErSamples ? window.ErSamples.build(kind, { me: uid }) : kind === "kanban" && window.KanbanKit ? (() => { const d = window.KanbanKit.defaults(); return { cols: d.cols, meta: { labels: d.meta.labels } }; })() : null;
       if (content) for (const [c, docs] of Object.entries(content)) for (const [did, d] of Object.entries(docs || {})) await raw.doc(`${base}/${c}/${did}`).set(d);
@@ -522,7 +522,7 @@
     } finally { moving.delete(id); render(); }
   }
 
-  // ---- 図どうしのリンク（public/lib/links.js が使う）：図の一覧・図の中身・その図のその物へ移る ----
+  // ---- 図どうしのリンク（src/kit/links.ts が使う）：図の一覧・図の中身・その図のその物へ移る ----
   window.__boardHere = () => cur;
   window.__boards = async () => [...(mainGone ? [] : [{ id: "er", name: erTitle(), type: "er" }]), ...sorted().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, type: kindOf(f) }))];
   window.__boardItems = async (id, type) => {

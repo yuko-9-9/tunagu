@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
-/* このファイルは tools/make_flow.py で作る（元は tools/flow.src.html。コメントの部分は tools/collab_block.js） */
+/* このファイルは vite/screens.ts が作る（元は src/screens/flow/flow.src.html。コメントの部分は src/screens/collab_block.js） */
 /* Layout: 上に道具のバー、左に図形のパレット、まん中に図、右に選んだものの編集 */
 :root {
   --canvas: #f3f4f6;
@@ -434,14 +434,14 @@ const KINDS = {
   screen: { name: "画面遷移図", sub: "画面ID・Figma のリンク付き", dbl: "screen", bg: "#e3edff", fg: "#1c3f8c", icon: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="1" y="1.5" width="8" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="10.5" y="7.5" width="4.5" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 8v3.8h3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m7.6 10.6 1.4 1.2-1.4 1.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>' },
 };
 const kind = () => (KINDS[window.__flowKind] ? window.__flowKind : "flow");
-const LINKS = window.ErLinks || null; // 図どうしのリンク（public/lib/links.js）
+const LINKS = window.ErLinks || null; // 図どうしのリンク（src/kit/links.ts）
 if (LINKS) LINKS.styleInto(ROOT);
-const UI = window.UIKit; // アイコン・付箋の色・付箋の上のバー（public/lib/ui-kit.js）
-UI.styleInto(ROOT); UI.decorate(ROOT); // アイコンの関数 IC はコメントの部分（tools/collab_block.js）にある
+const UI = window.UIKit; // アイコン・付箋の色・付箋の上のバー（src/kit/ui-kit.ts）
+UI.styleInto(ROOT); UI.decorate(ROOT); // アイコンの関数 IC はコメントの部分（src/screens/collab_block.js）にある
 UI.panelToggle({ panel, btn: $("pn-tog"), key: "flow", onChange: () => placeStk() }); // 右の欄を開け閉めする（人ごとに覚える）
 const isBoard = () => kind() === "board", isScreen = () => kind() === "screen";
 const stickyFirst = () => isBoard() || kind() === "free"; // 付箋が主役の種類（付箋の ＋・Tab は「となりに付箋」）
-if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: () => kind(), auto: true }); // 使い方（絵つき。public/lib/help.js。アプリだけ）
+if (window.HelpKit && ROOT === document) window.HelpKit.setup({ kind: () => kind(), auto: true }); // 使い方（絵つき。src/kit/help.ts。アプリだけ）
 
 /* ---------- アイコン（24×24 の線の絵。どれもこのアプリのために描いたもの） ---------- */
 const ICONS = {
@@ -915,7 +915,7 @@ function drawImage(g, n, on) {
   if (has) el("image", { class: "pic", href: IMGS.url(n.img), "data-img": n.img, x: 0, y: 0, width: n.w, height: n.h, preserveAspectRatio: "xMidYMid meet" }, body);
   else { const t = el("text", { x: n.w / 2, y: n.h / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": 12, fill: "#8a8f99", "pointer-events": "none" }, body); t.textContent = IMGS === false ? "画像（この画面では表示できません）" : "画像を読み込み中…"; }
 }
-// アイコン（アイコンの窓 public/lib/icons.js から置いたもの）。n.svg は安全な形だけ残した SVG の中身。描くときにもう一度確かめる
+// アイコン（アイコンの窓 src/kit/icons.ts から置いたもの）。n.svg は安全な形だけ残した SVG の中身。描くときにもう一度確かめる
 const ICON_INK = { dark: "#1a1a1a", gray: "#6b7080", blue: "#1f4fd1", teal: "#1f9a9c", green: "#16794a", yellow: "#d09a12", orange: "#e2762a", red: "#c8102e", purple: "#7d58e6", white: "#ffffff" };
 const ICON_INKS = [["dark", "黒"], ["gray", "灰"], ["blue", "青"], ["teal", "青緑"], ["green", "緑"], ["yellow", "黄"], ["orange", "橙"], ["red", "赤"], ["purple", "紫"], ["white", "白"]];
 function drawIconNode(g, n, id) {
@@ -2235,7 +2235,7 @@ titleIn.addEventListener("keydown", (ev) => { if (ev.key === "Enter") titleIn.bl
 titleIn.addEventListener("change", () => { const v = titleIn.value.trim(); if (!v || v === pageTitle()) { titleIn.value = pageTitle(); return; } const p = S.meta.get("page") || {}; apply([{ coll: "meta", id: "page", data: { ...p, title: v.slice(0, 200), sub: p.sub || "" } }]); renderHead(); if (window.__onFlowTitle) window.__onFlowTitle(v.slice(0, 200)); });
 if (/^\/b\//.test(location.pathname)) { const bk = $("back"); bk.hidden = false; bk.href = window.erProfile ? window.erProfile.withAs("/") : "/"; }
 
-/* ---------- 変更の履歴（public/lib/history.js） ---------- */
+/* ---------- 変更の履歴（src/kit/history.ts） ---------- */
 const CONTENT = ["nodes", "links", "frames", "meta"];
 const snapshotNow = () => Object.fromEntries(CONTENT.map((c) => [c, Object.fromEntries([...S[c]].map(([id, v]) => [id, clone(v)]))]));
 let histStore = null;
@@ -2277,7 +2277,7 @@ document.addEventListener("click", (ev) => { const t = ev.composedPath ? ev.comp
 // 種類が変わったとき：置く物・右の欄・題名の印を作り直す（中身はそのまま）
 function rekind() { ovTab = null; renderPalette(); renderHead(); renderPanel(true); requestRender(); emptyCheck(); refreshFaces(); }
 
-/* ---------- 付箋の上のバー（色・書く・消す。付箋ボードなら投票も）。public/lib/ui-kit.js ---------- */
+/* ---------- 付箋の上のバー（色・書く・消す。付箋ボードなら投票も）。src/kit/ui-kit.ts ---------- */
 const stk = $("stk");
 function stkNode() { const one = selOne(); if (!one || one[0] !== "n") return null; const id = one.slice(2), n = S.nodes.get(id); return n && (n.shape === "sticky" || n.shape === "text") ? { id, n: curNode(id) } : null; } // 付箋とテキスト
 function renderStk() {
@@ -2452,7 +2452,7 @@ function goComment(id) {
   markListCurrent();
 }
 const CM_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（public/lib/ui-kit.js）
+const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（src/kit/ui-kit.ts）
 function msgHtml(id, c, isRoot) {
   if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;
@@ -2932,7 +2932,7 @@ function addTextSticky(text, [cx, cy]) {
 }
 // 画像 → 縮めて保存して、図に置く（いくつかなら横に並べる）
 const IMG_MAXD = 2000, IMG_SEND_MAX = 4.5 * 1024 * 1024;
-// アイコンの窓（public/lib/icons.js）。replaceId があれば、そのアイコンを替える（大きさの高さはそのまま、幅は比率で）
+// アイコンの窓（src/kit/icons.ts）。replaceId があれば、そのアイコンを替える（大きさの高さはそのまま、幅は比率で）
 function openIconPicker(replaceId) {
   if (!canWrite) return;
   if (!window.IconKit) { setStatus("err", "アイコンの窓が使えません（ページを開き直してください）"); return; }

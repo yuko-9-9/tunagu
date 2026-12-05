@@ -5,7 +5,7 @@
 //   FlowKit.layout(graph, opt)   段に分けて並べる → { nodes, links, frames }（保存する形）
 //   FlowKit.toMermaid(board)     図の中身 → Mermaid の文章
 //   FlowKit.fitSize(shape, text) 文字が入る大きさ
-(function (root) {
+(function (root        ) {
   "use strict";
 
   const THEMES = {
@@ -42,7 +42,7 @@
     text:       { label: "テキスト",     w: 160, h: 40,  color: "white",  mm: "text" },
     // 画像：貼り付け・ドラッグで置く（アプリだけ）。形のボタンには出さない（hidden）。Mermaid では文字だけの四角にする
     image:      { label: "画像",         w: 240, h: 160, color: "white",  mm: ["[", "]"], hidden: true },
-    // アイコン：アイコンの窓（public/lib/icons.js）から置く。形のボタンには出さない。Mermaid には書き出さない
+    // アイコン：アイコンの窓（src/kit/icons.ts）から置く。形のボタンには出さない。Mermaid には書き出さない
     icon:       { label: "アイコン",     w: 64,  h: 64,  color: "white",  mm: ["[", "]"], hidden: true },
   };
   const SHAPE_KEYS = Object.keys(SHAPES).filter((k) => !SHAPES[k].hidden); // 形のボタンに出すもの
@@ -98,7 +98,7 @@
   }
   const LINE_H = 1.45;
   // 文字が入るように、幅と高さを決める（今より小さくはしない）
-  function fitSize(shape, text, w0, h0, opt = {}) {
+  function fitSize(shape, text, w0, h0, opt       = {}) {
     const sh = SHAPES[shape] || SHAPES.process, fs = opt.fs || 13.5;
     let w = w0 || sh.w, h = h0 || sh.h;
     if (shape === "circle") return { w, h };
@@ -208,7 +208,7 @@
         return id;
       };
       const readGroup = () => { const ids = []; for (;;) { const id = readNode(); if (!id) return ids.length ? ids : null; ids.push(id); ws(); if (!take(/^&/)) return ids; } };
-      const readEdge = () => {
+      const readEdge = ()       => {
         ws();
         let mm;
         const mk = (left, body, head, label) => ({ both: !!left && !!head, arrow: !!head || !!left, dash: body.includes("."), thick: body.includes("="), label: label ? cleanLabel(label) : "" });
@@ -237,10 +237,10 @@
 
   // ---- 段に分けて並べる（縦 TD・横 LR。レーンがあれば、レーンごとの帯に入れる） ----
   // graph: { nodes:[{id,w,h,lane?}], links:[{a,b}] }、opt: { dir, lanes:[id...] } → { pos: Map(id → {x,y}), lanes: [{id,y,h}|{id,x,w}] }
-  function arrange(graph, opt = {}) {
+  function arrange(graph, opt       = {}) {
     const dir = opt.dir === "LR" ? "LR" : "TD";
-    const ids = graph.nodes.map((n) => n.id), byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    const out = new Map(ids.map((id) => [id, []])), inn = new Map(ids.map((id) => [id, []]));
+    const ids = graph.nodes.map((n) => n.id), byId = new Map             (graph.nodes.map((n) => [n.id, n]));
+    const out = new Map               (ids.map((id) => [id, []])), inn = new Map               (ids.map((id) => [id, []]));
     const E = graph.links.filter((l) => byId.has(l.a) && byId.has(l.b) && l.a !== l.b);
     for (const l of E) { out.get(l.a).push(l.b); inn.get(l.b).push(l.a); }
     // 1) 輪になっている矢印を1本ずつ逆向きに見て、上から下への順を作る
@@ -249,7 +249,7 @@
     const roots = ids.filter((v) => !inn.get(v).length);
     for (const v of roots.concat(ids)) if (!state.get(v)) visit(v);
     const DE = E.filter((l) => !rev.has(l.a + "\u0000" + l.b)).map((l) => [l.a, l.b]).concat(E.filter((l) => rev.has(l.a + "\u0000" + l.b)).map((l) => [l.b, l.a]));
-    const dOut = new Map(ids.map((id) => [id, []])), dIn = new Map(ids.map((id) => [id, []]));
+    const dOut = new Map               (ids.map((id) => [id, []])), dIn = new Map               (ids.map((id) => [id, []]));
     for (const [a, b] of DE) { dOut.get(a).push(b); dIn.get(b).push(a); }
     // 2) 段（いちばん長い道の長さ）
     const rank = new Map();
@@ -277,7 +277,7 @@
       const down = it % 2 === 0, rng = down ? [...layers.keys()].slice(1) : [...layers.keys()].reverse().slice(1);
       for (const r of rng) {
         const L = layers[r]; if (!L) continue;
-        const bc = new Map(L.map((v) => { const nb = (down ? vAdj.get(v).up : vAdj.get(v).down).map((u) => posIn.get(u)).filter((x) => x != null); return [v, nb.length ? nb.reduce((s, x) => s + x, 0) / nb.length : posIn.get(v)]; }));
+        const bc = new Map                (L.map((v) => { const nb = (down ? vAdj.get(v).up : vAdj.get(v).down).map((u) => posIn.get(u)).filter((x) => x != null); return [v, nb.length ? nb.reduce((s, x) => s + x, 0) / nb.length : posIn.get(v)]; }));
         L.sort((a, b) => laneIdx(a) - laneIdx(b) || bc.get(a) - bc.get(b));
         L.forEach((v, i) => posIn.set(v, i));
       }
@@ -351,10 +351,10 @@
   }
 
   // Mermaid（または同じ形の graph）から、保存する形の図を作る
-  function layout(graph, opt = {}) {
+  function layout(graph, opt       = {}) {
     const dir = (opt.dir || graph.dir) === "LR" ? "LR" : "TD";
     const ox = opt.x || 0, oy = opt.y || 0;
-    const nodes = {}, links = {}, frames = {};
+    const nodes       = {}, links = {}, frames = {};
     const nid = new Map();
     const sizes = graph.nodes.map((n) => {
       const shape = SHAPES[n.shape] ? n.shape : "process";
@@ -376,7 +376,7 @@
     graph.links.forEach((l, i) => {
       const a = nid.get(l.a), b = nid.get(l.b); if (!a || !b) return;
       const id = opt.idFor ? opt.idFor("l") : "l" + (i + 1).toString(36) + Math.random().toString(36).slice(2, 6);
-      const d = { a: { t: a }, b: { t: b } };
+      const d       = { a: { t: a }, b: { t: b } };
       if (l.label) d.label = l.label;
       if (l.dash) d.dash = true;
       if (l.thick) d.bold = true;
@@ -398,7 +398,7 @@
   }
 
   // ---- Mermaid に書き出す ----
-  function toMermaid(board, opt = {}) {
+  function toMermaid(board, opt       = {}) {
     const nodes = Object.fromEntries(Object.entries(board.nodes || {}).filter(([, n]) => n && n.shape !== "icon")), links = board.links || {}, frames = board.frames || {}; // アイコンは Mermaid に入れない
     const dir = opt.dir || "TD";
     const ids = new Map(); let k = 0;
@@ -467,4 +467,4 @@
   }
 
   root.FlowKit = { THEMES, SHAPES, SHAPE_KEYS, STICKY, TEMPLATES, template, asScreens, codeScreens, textWidth, wrap, innerBox, fitSize, LINE_H, parseMermaid, arrange, layout, toMermaid };
-})(typeof window !== "undefined" ? window : globalThis);
+})(typeof window !== "undefined" ? window : globalThis       );

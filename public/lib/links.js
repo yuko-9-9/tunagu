@@ -81,9 +81,9 @@
 .erl-del:hover { color: #c0392b; background: #fbeceb; }
 .erl-add { margin-top: 6px; border: 1px dashed #c9c9c4; background: none; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; color: #2f5fd0; }
 .erl-add:hover { border-color: #2f5fd0; background: #f5f8ff; }`;
-  function styleInto(root) {
+  function styleInto(root                                      ) {
     const host = !root || root === document ? document.head : root;
-    if (host.querySelector && host.querySelector("style[data-erl]")) return;
+    if (host.querySelector && host.querySelector             ("style[data-erl]")) return;
     const st = document.createElement("style"); st.dataset.erl = "1"; st.textContent = CSS; host.appendChild(st);
   }
   const liveName = new Map(); // 図の id → 今の名前（一覧を引けたら）
@@ -100,13 +100,13 @@
     }).join("")}</ul>${list.length ? "" : `<p style="margin:2px 0 0;font-size:11.5px;color:#6b6b66">ほかの図（とその中の表・図形・カード）へのリンクを付けられます。</p>`}${canWrite ? `<button type="button" class="erl-add" data-erl-add="1">＋ ほかの図へのリンクを足す</button>` : ""}`;
   }
   // box の中のボタンをつなぐ。onChange(新しい refs) で保存してもらう。rerender は名前が分かったときの描き直し
-  function wire(box, refs, onChange, rerender) {
+  function wire(box             , refs, onChange, rerender ) {
     if (!box) return;
     const list = clean(refs);
     if (!liveReady) refreshNames(rerender);
-    box.querySelectorAll("[data-erl-go]").forEach((b) => (b.onclick = () => { const r = list[+b.dataset.erlGo]; if (r) go(r.b, r.t); }));
-    box.querySelectorAll("[data-erl-del]").forEach((b) => (b.onclick = () => { const i = +b.dataset.erlDel; onChange(list.filter((_, j) => j !== i)); }));
-    const add = box.querySelector("[data-erl-add]");
+    box.querySelectorAll             ("[data-erl-go]").forEach((b) => (b.onclick = () => { const r = list[+b.dataset.erlGo]; if (r) go(r.b, r.t); }));
+    box.querySelectorAll             ("[data-erl-del]").forEach((b) => (b.onclick = () => { const i = +b.dataset.erlDel; onChange(list.filter((_, j) => j !== i)); }));
+    const add = box.querySelector             ("[data-erl-add]");
     if (add) add.onclick = async () => { const r = await pick(); if (r && !list.some((x) => x.b === r.b && (x.t || "") === (r.t || ""))) onChange([...list, r]); };
   }
 
@@ -132,14 +132,14 @@
 .erl-row.whole { color: #2f5fd0; font-weight: 700; }
 .erl-msg { padding: 8px 18px 14px; font-size: 12.5px; color: #6b6b66; }`;
   let pcssDone = false;
-  function pick() {
+  function pick()               {
     if (!pcssDone) { const st = document.createElement("style"); st.textContent = PCSS; document.head.appendChild(st); pcssDone = true; }
     return new Promise((resolve) => {
-      const back = document.activeElement;
+      const back = document.activeElement               ;
       const m = document.createElement("div"); m.className = "erl-modal";
       m.innerHTML = `<div class="erl-box" role="dialog" aria-modal="true" aria-labelledby="erl-h"><div class="erl-top"><b id="erl-h">ほかの図へのリンクを足す</b><button type="button" class="erl-x" aria-label="閉じる">×</button></div><div class="erl-crumb"></div><input class="erl-q" type="search" placeholder="探す" aria-label="探す"><div class="erl-rows" role="listbox"></div><div class="erl-msg" hidden></div></div>`;
       document.body.appendChild(m);
-      const q = m.querySelector(".erl-q"), rows = m.querySelector(".erl-rows"), crumb = m.querySelector(".erl-crumb"), msg = m.querySelector(".erl-msg");
+      const q = m.querySelector                  (".erl-q"), rows = m.querySelector             (".erl-rows"), crumb = m.querySelector             (".erl-crumb"), msg = m.querySelector             (".erl-msg");
       let step = "board", bl = [], board = null, its = [], cur = 0, shown = [];
       // 開いている間は、キーを下の画面に渡さない（Esc で閉じる。フォーカスが画面の外にあっても）
       const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); done(null); } else if (!m.contains(ev.target)) ev.stopPropagation(); };
@@ -155,24 +155,24 @@
           say(bl.length ? (shown.length ? "" : "見つかりません") : "");
         } else {
           crumb.innerHTML = `<button type="button" class="erl-back">‹ 図を選び直す</button><span>${esc(board.name)} の中から選ぶ</span>`;
-          crumb.querySelector(".erl-back").onclick = () => { step = "board"; q.value = ""; cur = 0; draw(); q.focus(); };
+          crumb.querySelector             (".erl-back").onclick = () => { step = "board"; q.value = ""; cur = 0; draw(); q.focus(); };
           shown = [{ whole: true }, ...its.filter((it) => !s || (it.label + " " + it.sub).toLowerCase().includes(s)).map((it) => ({ it }))];
           rows.innerHTML = shown.map((x, i) => x.whole ? `<button type="button" class="erl-row whole${i === cur ? " cur" : ""}" data-i="${i}" role="option"><span class="tx">図ぜんたいへのリンク</span></button>` : `<button type="button" class="erl-row${i === cur ? " cur" : ""}" data-i="${i}" role="option"><span class="tx">${esc(x.it.label)}</span><small>${esc(x.it.sub)}</small></button>`).join("");
           say(its.length ? "" : "この図にはまだ何もありません（図ぜんたいへのリンクは付けられます）");
         }
-        const c = rows.querySelector(".cur"); if (c) c.scrollIntoView({ block: "nearest" });
+        const c = rows.querySelector             (".cur"); if (c) c.scrollIntoView({ block: "nearest" });
       }
       async function choose(i) {
         const x = shown[i]; if (!x) return;
         if (step === "board") {
           board = x.b; step = "item"; q.value = ""; cur = 0; its = []; draw(); say("読み込み中…");
-          try { its = await items(board.id, board.type); } catch (e) { say("読み込めませんでした：" + (e && e.message ? e.message : e)); return; }
+          try { its = await items(board.id, board.type); } catch (e     ) { say("読み込めませんでした：" + (e && e.message ? e.message : e)); return; }
           draw(); q.focus(); return;
         }
         if (x.whole) return done({ b: board.id, bn: board.name, k: board.type });
         done({ b: board.id, t: x.it.id, n: x.it.label.slice(0, 80), bn: board.name, k: board.type });
       }
-      rows.addEventListener("click", (ev) => { const b = ev.target.closest("[data-i]"); if (b) choose(+b.dataset.i); });
+      rows.addEventListener("click", (ev) => { const b = (ev.target           ).closest             ("[data-i]"); if (b) choose(+b.dataset.i); });
       q.addEventListener("input", () => { cur = 0; draw(); });
       m.addEventListener("keydown", (ev) => {
         ev.stopPropagation();
@@ -181,7 +181,7 @@
         else if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); choose(cur); }
       });
       m.addEventListener("pointerdown", (ev) => { if (ev.target === m) done(null); });
-      m.querySelector(".erl-x").onclick = () => done(null);
+      m.querySelector             (".erl-x").onclick = () => done(null);
       say("読み込み中…"); draw(); q.focus();
       boards().then((list) => { bl = list; liveName.clear(); for (const b of list) liveName.set(b.id, b); liveReady = true; draw(); }).catch((e) => say("図の一覧を読めませんでした：" + (e && e.message ? e.message : e)));
     });

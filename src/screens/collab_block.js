@@ -108,7 +108,7 @@ function goComment(id) {
   markListCurrent();
 }
 const CM_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（public/lib/ui-kit.js）
+const IC = (n, c) => (window.UIKit ? window.UIKit.icon(n, c) : ""); // アイコン（src/kit/ui-kit.ts）
 function msgHtml(id, c, isRoot) {
   if (c.removed) return `<div class="cm-msg removed" data-mid="${esc(id)}"><span class="cm-av gone">${IC("trash")}</span><div class="cm-main"><div class="txt gone">このコメントは消されました</div></div></div>`;
   const rx = reactsOf(id), mine = me && c.author === me.id;

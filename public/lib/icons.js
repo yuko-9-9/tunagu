@@ -16,7 +16,7 @@
   const NS = "http://www.w3.org/2000/svg", XL = "http://www.w3.org/1999/xlink";
   const OK_LIC = new Set(["MIT", "Apache-2.0", "ISC", "CC0-1.0"]);
   // アイコン集（ライセンスは 2026-11-28 に Iconify の /collections で確かめたもの）
-  const GROUPS = [
+  const GROUPS                               = [
     ["line", "線・面のアイコン", ["lucide", "tabler", "material-symbols", "mdi", "ph", "heroicons", "carbon", "ri", "bi", "fluent", "iconoir", "mingcute", "hugeicons"]],
     ["color", "カラー・絵文字", ["fluent-emoji-flat", "noto", "flat-color-icons"]],
     ["logo", "サービスのロゴ", ["logos", "simple-icons", "devicon", "skill-icons"]],
@@ -72,8 +72,8 @@
     try { doc = new DOMParser().parseFromString(`<svg xmlns="${NS}" xmlns:xlink="${XL}">${body}</svg>`, "image/svg+xml"); } catch (_) { return null; }
     if (!doc || doc.getElementsByTagName("parsererror").length || !doc.documentElement || doc.documentElement.localName !== "svg") return null;
     const out = document.createElementNS(NS, "g"); let count = 0, bad = false;
-    const copy = (src, dst) => {
-      for (const c of Array.from(src.childNodes)) {
+    const copy = (src      , dst         ) => {
+      for (const c of Array.from(src.childNodes                       )) {
         if (c.nodeType !== 1) continue; // 文字・コメントは入れない
         if (c.namespaceURI !== NS || !EL.has(c.localName)) continue;
         if (++count > MAX_EL) { bad = true; return; }
@@ -100,15 +100,15 @@
   }
   const okVb = (vb) => typeof vb === "string" && /^-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+$/.test(vb.trim());
   // 図に描く <svg>。中の id は、図の中でぶつからないように頭に idPrefix を付ける
-  const TREES = new Map(); // 確かめた木を覚えておく（図は何度も描き直すので）
+  const TREES = new Map                        (); // 確かめた木を覚えておく（図は何度も描き直すので）
   function build(svg, vb, idPrefix) {
     let t0 = TREES.get(svg);
     if (t0 === undefined) { t0 = cleanTree(svg); if (TREES.size > 400) TREES.clear(); TREES.set(svg, t0); }
     if (!t0) return null;
-    const t = t0.cloneNode(true);
+    const t = t0.cloneNode(true)           ;
     const pre = String(idPrefix || "ik-").replace(/[^\w-]/g, "");
-    const ids = new Set(); t.querySelectorAll("[id]").forEach((e) => ids.add(e.getAttribute("id")));
-    if (ids.size) t.querySelectorAll("*").forEach((e) => {
+    const ids = new Set(); t.querySelectorAll             ("[id]").forEach((e) => ids.add(e.getAttribute("id")));
+    if (ids.size) t.querySelectorAll             ("*").forEach((e) => {
       for (const a of Array.from(e.attributes)) {
         let v = a.value;
         if (a.name === "id" && ids.has(v)) v = pre + v;
@@ -217,9 +217,9 @@
 .ik-ft a { color: inherit; }
 `;
   let styled = false;
-  function open(opt = {}) {
+  function open(opt       = {}) {
     if (!styled) { const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st); styled = true; }
-    const last = document.activeElement;
+    const last = document.activeElement               ;
     const back = document.createElement("div"); back.className = "ik-back";
     back.innerHTML = `<div class="ik" role="dialog" aria-modal="true" aria-labelledby="ik-h">
       <div class="ik-top"><h2 id="ik-h">${esc(opt.title || "アイコンを探して置く")}</h2><button type="button" class="ik-x" aria-label="閉じる（Esc）" title="閉じる（Esc）">×</button></div>
@@ -230,7 +230,7 @@
       <div class="ik-ft"><span class="ik-cur">押すと図に置きます</span><span>${packMode() ? `アイコン：このページに入れた無料のアイコン集（${esc(local())}）` : `アイコン：<a href="https://iconify.design/" target="_blank" rel="noopener noreferrer">Iconify</a> の無料のアイコン集（ライセンスが MIT・Apache-2.0・ISC・CC0 のものだけ）`}</span></div>
     </div>`;
     document.body.appendChild(back);
-    const $ = (s) => back.querySelector(s), input = $("input"), body = $(".ik-body"), tp = $(".ik-tp"), cur = $(".ik-cur");
+    const $ =                                      (s        ) => back.querySelector   (s), input = $                  ("input"), body = $(".ik-body"), tp = $(".ik-tp"), cur = $(".ik-cur");
     let group = "line", items = [], seq = 0, topic = null, timer = 0;
     const close = () => { clearTimeout(timer); back.remove(); document.removeEventListener("keydown", onKey, true); if (last && last.focus) try { last.focus(); } catch (_) {} };
     const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(); } };
@@ -239,17 +239,17 @@
     $(".ik-x").onclick = close;
     const cell = (ic, i) => `<button type="button" data-i="${i}" title="${esc(ic.src.split(":")[1])}（${esc(ic.set)}）" aria-label="${esc(ic.src.split(":")[1])}"></button>`;
     // 中身は文字で入れず、確かめた SVG を要素として入れる
-    const fill = (grid, list, off) => grid.querySelectorAll("button[data-i]").forEach((b) => { const ic = list[+b.dataset.i - off]; const s = ic && build(ic.svg, ic.vb, "pv" + b.dataset.i + "-"); if (s) b.appendChild(s); });
-    function drawTopics() { tp.innerHTML = TOPICS[group].map(([t, q]) => `<button type="button" data-q="${esc(q)}" aria-pressed="${topic === q}">${esc(t)}</button>`).join(""); back.querySelectorAll(".ik-gr button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.g === group)); }
-    function show(list, head, msg) {
+    const fill = (grid             , list, off) => grid.querySelectorAll             ("button[data-i]").forEach((b) => { const ic = list[+b.dataset.i - off]; const s = ic && build(ic.svg, ic.vb, "pv" + b.dataset.i + "-"); if (s) b.appendChild(s); });
+    function drawTopics() { tp.innerHTML = TOPICS[group].map(([t, q]) => `<button type="button" data-q="${esc(q)}" aria-pressed="${topic === q}">${esc(t)}</button>`).join(""); back.querySelectorAll             (".ik-gr button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.g === group)       )); }
+    function show(list, head, msg ) {
       const rc = !input.value.trim() && !topic ? recent() : [];
       items = [...rc, ...list];
       body.innerHTML = (rc.length ? `<div class="ik-h">最近使ったアイコン</div><div class="ik-grid" data-g="rc">${rc.map((ic, i) => cell(ic, i)).join("")}</div>` : "")
         + (head ? `<div class="ik-h">${esc(head)}</div>` : "") + (msg ? `<div class="ik-msg">${msg}</div>` : `<div class="ik-grid" data-g="rs">${list.map((ic, i) => cell(ic, rc.length + i)).join("")}</div>`);
-      const g1 = body.querySelector('[data-g="rc"]'), g2 = body.querySelector('[data-g="rs"]');
+      const g1 = body.querySelector             ('[data-g="rc"]'), g2 = body.querySelector             ('[data-g="rs"]');
       if (g1) fill(g1, rc, 0); if (g2) fill(g2, list, rc.length);
     }
-    async function run(raw, label) {
+    async function run(raw, label ) {
       const q = toQuery(raw); const my = ++seq;
       if (!q) { show([], "", "上の欄に探したい言葉を入れるか、下の言葉を押してください。"); return; }
       body.innerHTML = `<div class="ik-msg">探しています…</div>`;
@@ -258,17 +258,17 @@
         const note = hasJa(raw) && q !== raw.trim() ? `「${raw.trim()}」→ ${q}` : label || q;
         if (!list.length) show([], "", `見つかりませんでした（${esc(note)}）。<br>日本語は、よく使う言葉だけ英語に直して探します。英語でも試してください（例：home・user・mail・cloud）。`);
         else show(list, `${note} の結果（${list.length}）`);
-      } catch (e) {
+      } catch (e     ) {
         if (my !== seq) return;
         show([], "", packMode() ? "アイコンを読めませんでした。ページを開き直してください。" : "アイコンのサイト（Iconify）につながりませんでした。ネットワークを確かめて、もう一度押してください。");
       }
     }
     $(".ik-sr").onsubmit = (ev) => { ev.preventDefault(); clearTimeout(timer); topic = null; drawTopics(); run(input.value); };
     input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { topic = null; drawTopics(); run(input.value); }, 450); });
-    back.querySelector(".ik-gr").onclick = (ev) => { const b = ev.target.closest("[data-g]"); if (!b) return; group = b.dataset.g; topic = input.value.trim() ? null : TOPICS[group][0][1]; drawTopics(); run(input.value.trim() || topic, input.value.trim() ? "" : TOPICS[group][0][0]); };
-    tp.onclick = (ev) => { const b = ev.target.closest("[data-q]"); if (!b) return; topic = b.dataset.q; input.value = ""; drawTopics(); run(topic, b.textContent); };
-    body.addEventListener("mouseover", (ev) => { const b = ev.target.closest("button[data-i]"); const ic = b && items[+b.dataset.i]; cur.textContent = ic ? `${ic.src.split(":")[1]}・${ic.set}・${ic.lic}` : "押すと図に置きます"; });
-    body.addEventListener("click", (ev) => { const b = ev.target.closest("button[data-i]"); const ic = b && items[+b.dataset.i]; if (!ic) return; remember(ic); close(); if (opt.onPick) opt.onPick({ ...ic }); });
+    back.querySelector             (".ik-gr").onclick = (ev) => { const b = (ev.target           ).closest             ("[data-g]"); if (!b) return; group = b.dataset.g; topic = input.value.trim() ? null : TOPICS[group][0][1]; drawTopics(); run(input.value.trim() || topic, input.value.trim() ? "" : TOPICS[group][0][0]); };
+    tp.onclick = (ev) => { const b = (ev.target           ).closest             ("[data-q]"); if (!b) return; topic = b.dataset.q; input.value = ""; drawTopics(); run(topic, b.textContent); };
+    body.addEventListener("mouseover", (ev) => { const b = (ev.target           ).closest             ("button[data-i]"); const ic = b && items[+b.dataset.i]; cur.textContent = ic ? `${ic.src.split(":")[1]}・${ic.set}・${ic.lic}` : "押すと図に置きます"; });
+    body.addEventListener("click", (ev) => { const b = (ev.target           ).closest             ("button[data-i]"); const ic = b && items[+b.dataset.i]; if (!ic) return; remember(ic); close(); if (opt.onPick) opt.onPick({ ...ic }); });
     topic = TOPICS.line[0][1]; drawTopics(); run(topic, TOPICS.line[0][0]);
     setTimeout(() => input.focus(), 30);
     return { close };

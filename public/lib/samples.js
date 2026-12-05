@@ -1,12 +1,12 @@
 /* サンプル入りで作るときの中身（それっぽい例）。図の種類ごとに、保存先の入れ物 → { id: 中身 } を返す
    ErSamples.build(kind, { me }) … kind：free・flow・board・screen・kanban・er
-   使う部品：FlowKit（public/lib/flow-kit.js）・KanbanKit（kanban-kit.js）・PrismaER（prisma-er.js）。中身はネットショップの例 */
-(function (root) {
+   使う部品：FlowKit（src/kit/flow-kit.ts）・KanbanKit（kanban-kit.js）・PrismaER（prisma-er.js）。中身はネットショップの例 */
+(function (root        ) {
   "use strict";
   const rid = (p) => p + Math.random().toString(36).slice(2, 9);
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const note = (text, color, x, y, w = 168, h = 120, by) => ({ shape: "sticky", text, color, x, y, w, h, ...(by ? { by } : {}) });
-  const fromMermaid = (src, screens) => {
+  const fromMermaid = (src, screens ) => {
     const g = root.FlowKit.parseMermaid(src);
     if (screens) root.FlowKit.asScreens(g);
     const res = root.FlowKit.layout(g, {});
@@ -51,7 +51,7 @@
     },
     // 自由ボード：アイデア出し（付箋の箱 → 次にやること）
     free: (o) => {
-      const frames = {}, nodes = {}, links = {};
+      const frames                      = {}, nodes = {}, links = {};
       frames[rid("f")] = { kind: "group", label: "新しい会員特典のアイデア", color: "yellow", x: 0, y: 0, w: 600, h: 330 };
       const a = rid("n"), b = rid("n"), c = rid("n"), d = rid("n"), e = rid("n");
       nodes[a] = note("誕生日月にポイント2倍", "yellow", 24, 56, 168, 120, o.me);
@@ -110,7 +110,7 @@ enum OrderStatus {
   PAID
   SHIPPED
 }`);
-      const b = root.PrismaER.buildBoard(sch);
+      const b                           = root.PrismaER.buildBoard(sch);
       const KIND = { User: "master", Product: "master", Order: "transaction", OrderItem: "junction" }; // 表の色（種類）：会員・商品はマスタ、注文はトランザクション、明細は中間テーブル
       for (const t of Object.values(b.tables || {})) if (KIND[t.name]) t.kind = KIND[t.name];
       return { tables: b.tables || {}, edges: b.edges || {}, frames: b.frames || {} };
@@ -122,4 +122,4 @@ enum OrderStatus {
     desc: { free: "アイデア出しの付箋と、次にやること", flow: "注文から出荷までの流れ（分岐あり）", board: "KPT のふりかえり（付箋つき）", screen: "ネットショップで買うまでの画面遷移", kanban: "サイトのリニューアルのタスク（ラベル・期限つき）", er: "会員・商品・注文の表とつながり" },
     build(kind, o = {}) { const f = SAMPLES[kind]; return f ? f(o) : null; },
   };
-})(typeof window !== "undefined" ? window : globalThis);
+})(typeof window !== "undefined" ? window : globalThis       );
