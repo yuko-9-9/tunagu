@@ -1,137 +1,41 @@
 /* ---------- 右の欄 ---------- */
-let ovTab = null, mmDraft = "", mmMsg = "", mmArm = false;
-const SHAPE_BTNS = (cur) => SHAPE_KEYS.map((k) => `<button type="button" data-shape="${k}" aria-pressed="${cur === k}" title="${esc(SHAPES[k].label)}" aria-label="${esc(SHAPES[k].label)}">${miniShape(k)}</button>`).join("");
-const STICKY_SW = (cur) => Object.keys(STICKY_C).filter((k) => k !== "white").map((k) => `<button type="button" data-color="${k}" aria-pressed="${(cur || "yellow") === k}" title="${STICKY_NAME[k]}" aria-label="付箋の色：${STICKY_NAME[k]}" style="background:${STICKY_C[k].fill};box-shadow:0 0 0 1px rgba(0,0,0,.14)${(cur || "yellow") === k ? ",0 0 0 3px #2563eb" : ""}"></button>`).join("");
-const SWATCHES = (cur, attr = "data-color") => Object.entries(THEMES).map(([k, t]) => `<button type="button" ${attr}="${k}" aria-pressed="${cur === k}" title="${t.name}" aria-label="${t.name}" style="background:${t.fill};box-shadow:0 0 0 1px ${t.stroke}${cur === k ? ",0 0 0 3px #2563eb" : ""}"></button>`).join("");
-const ICON_BTNS = (cur) => `<button type="button" data-icon="" aria-pressed="${!cur}" title="なし" aria-label="アイコンなし">なし</button>` + ICON_KEYS.map((k) => `<button type="button" data-icon="${k}" aria-pressed="${cur === k}" title="${esc(ICONS[k][0])}" aria-label="${esc(ICONS[k][0])}">${iconSvg(k)}</button>`).join("");
-// 文字の位置（左・中央・右）。決めていない図形は中央
-// テキストの背景（なし＝透明、付箋の色）と文字の色
-const TEXT_SW = (n) => `<div class="lbl">背景</div><div class="swatches" id="p-tbg"><button type="button" data-tbg="" aria-pressed="${!n.bg}" title="なし（透明）" aria-label="背景：なし（透明）" style="background:#fff linear-gradient(135deg,transparent 45%,#e5484d 45%,#e5484d 55%,transparent 55%)"></button>${Object.keys(STICKY_C).map((k) => `<button type="button" data-tbg="${k}" aria-pressed="${n.bg === k}" title="${STICKY_NAME[k]}" aria-label="背景：${STICKY_NAME[k]}" style="background:${STICKY_C[k].fill}"></button>`).join("")}</div>
-  <div class="lbl">文字の色</div><div class="swatches" id="p-tink">${UI.INKS.map(([k, t, v]) => `<button type="button" data-tink="${k}" aria-pressed="${(n.ink || "") === k}" title="${t}" aria-label="文字の色：${t}" style="background:${v || UI.inkOf(n.bg || "none")}"></button>`).join("")}</div>`;
-// 重なりの順番（flow.part2.js の reorder。⌘] ⌘[ ⌥⌘] ⌥⌘[ でも）
-const LAYER_SEC = () => `<section class="pn-sec"><h3>${IC("toFront")}重なり<small>${isMac ? "⌘] ⌘[・⌥⌘] ⌥⌘[" : "Ctrl+] Ctrl+[・Alt+Ctrl+] Alt+Ctrl+["}</small></h3><div class="row"><span class="seg" role="group" aria-label="重なりの順番">${[["front", "toFront", "最前面"], ["forward", "forward", "前へ"], ["backward", "backward", "後ろへ"], ["back", "toBack", "最背面"]].map(([v, ic, t]) => `<button type="button" data-layer="${v}" title="${t}へ">${IC(ic)}${t}</button>`).join("")}</span></div></section>`;
-const VALIGN_SEG = (cur) => `<span class="seg" role="group" aria-label="文字の縦の位置">${UI.VALIGNS.map(([v, t, ic]) => `<button type="button" data-tvalign="${v}" aria-pressed="${cur === undefined ? false : (cur || "middle") === v}" title="文字を${t === "中央" ? "縦の中央" : t}に">${IC(ic)}${t}</button>`).join("")}</span>`;
-const FSN_IN = (fs) => `<label class="fsn">数字で <input type="number" id="p-fsn" min="${UI.FS_MIN}" max="${UI.FS_MAX}" step="1" value="${fs || 13.5}"> px</label>`;
-const TALIGN_SEG = (cur) => `<span class="seg" role="group" aria-label="文字の位置">${UI.ALIGNS.map(([v, t, ic]) => `<button type="button" data-talign="${v}" aria-pressed="${cur === undefined ? false : (cur || "center") === v}" title="文字を${t}に">${IC(ic)}${t}</button>`).join("")}</span>`;
-const SIDE_SEG = (end, cur) => `<span class="seg" role="group">${[["", "自動"], ["T", "上"], ["R", "右"], ["B", "下"], ["L", "左"]].map(([v, t]) => `<button type="button" data-side="${end}" data-v="${v}" aria-pressed="${(cur || "") === v}">${t}</button>`).join("")}</span>`;
-// 画像を1つ選んだとき：大きさ（元の比率・元の大きさに戻す）とリンク
-function imagePanel(n, ro) {
-  const nat = n.iw && n.ih ? `${n.iw}×${n.ih}` : "";
-  return `<div class="pn-head"><span class="pn-kind">${IC("image")}画像</span></div>
-    <h2>${esc(n.name || "画像")}</h2>
-    <p class="sub">角をドラッグすると、縦横の比率を保ったまま大きさを変えられます（⇧ を押しながらだと自由に）。ほかのアプリでコピーした画像は ⌘V、画像のファイルは図の上にドラッグで置けます。</p>
-    <section class="pn-sec"><h3>${IC("resize")}大きさ${nat ? `<small>元の画像：${nat}</small>` : ""}</h3>
-      <div class="row"><label>幅 <input type="number" id="p-w" value="${Math.round(n.w)}" min="40" step="8"></label><label>高さ <input type="number" id="p-h" value="${Math.round(n.h)}" min="28" step="8"></label></div>
-      <div class="row" style="margin-top:8px">${n.iw && n.ih ? `<button class="btn small" type="button" id="p-ratio">元の比率に戻す</button><button class="btn small" type="button" id="p-nat">元の大きさ</button>` : ""}</div></section>
-    <section class="pn-sec"><h3>${IC("link")}リンク</h3>
-      <div class="lbl">URL<small>Figma・資料など。角の印から開けます</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="p-url" value="${esc(n.url || "")}" placeholder="https://www.figma.com/…" ${ro ? "readonly" : ""}>${n.url ? `<button class="btn small" type="button" id="p-url-open" style="flex:none;white-space:nowrap">${IC("open")}開く</button>` : ""}</div>
-      ${LINKS ? `<div class="lbl">ほかの図へ<small>押すとその図を開きます</small></div><div id="p-refs">${LINKS.listHtml(n.refs, canWrite)}</div>` : ""}</section>
-    ${LAYER_SEC()}
-    <div class="pn-foot"><button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
-}
-// アイコンを1つ選んだとき：色（1色のアイコンだけ）・大きさ・替える・出どころ
-const ICON_SIZES = [["s", "小", 32], ["m", "中", 64], ["l", "大", 96], ["xl", "特大", 160]];
-function iconPanel(n, ro) {
-  const name = String(n.src || "").split(":").pop() || "アイコン";
-  const cur = Math.round(Math.max(n.w, n.h));
-  return `<div class="pn-head"><span class="pn-kind">${IC("sparkle")}アイコン</span></div>
-    <h2>${esc(name)}</h2>
-    <p class="sub">角をドラッグすると、比率を保ったまま大きさを変えられます。ダブルクリックで別のアイコンに替えられます。</p>
-    ${n.mono !== false ? `<section class="pn-sec"><h3>${IC("sticky")}色</h3><div class="swatches" id="p-iink">${ICON_INKS.map(([k, t]) => `<button type="button" data-iink="${k}" aria-pressed="${(n.ink || "dark") === k}" title="${t}" aria-label="アイコンの色：${t}" style="background:${ICON_INK[k]};box-shadow:0 0 0 1px ${k === "white" ? "#c9c9c2" : ICON_INK[k]}${(n.ink || "dark") === k ? ",0 0 0 3px #2563eb" : ""}" ${ro ? "disabled" : ""}></button>`).join("")}</div></section>`
-      : `<section class="pn-sec"><h3>${IC("sticky")}色</h3><p class="note" style="margin:0">色つきのアイコンなので、色は変えられません。</p></section>`}
-    <section class="pn-sec"><h3>${IC("resize")}大きさ</h3>
-      <div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="アイコンの大きさ">${ICON_SIZES.map(([k, t, z]) => `<button type="button" data-isz="${z}" aria-pressed="${cur === z}" title="${z}px" ${ro ? "disabled" : ""}>${t}</button>`).join("")}</span></div>
-      <div class="row"><label>幅 <input type="number" id="p-w" value="${Math.round(n.w)}" min="16" step="8"></label><label>高さ <input type="number" id="p-h" value="${Math.round(n.h)}" min="16" step="8"></label></div></section>
-    <section class="pn-sec"><h3>${IC("sparkle")}アイコン</h3>
-      ${ro ? "" : `<div class="row"><button class="btn small" type="button" id="p-ireplace">${IC("search")}別のアイコンに替える</button></div>`}
-      <p class="note">${esc(n.set || String(n.src || "").split(":")[0])}${n.lic ? `・ライセンス ${esc(n.lic)}` : ""}${window.IconKit && window.IconKit.local && window.IconKit.local() ? "" : "（Iconify から）"}</p></section>
-    <section class="pn-sec"><h3>${IC("link")}リンク</h3>
-      <div class="lbl">URL<small>Figma・資料など。角の印から開けます</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="p-url" value="${esc(n.url || "")}" placeholder="https://www.figma.com/…" ${ro ? "readonly" : ""}>${n.url ? `<button class="btn small" type="button" id="p-url-open" style="flex:none;white-space:nowrap">${IC("open")}開く</button>` : ""}</div></section>
-    ${LAYER_SEC()}
-    <div class="pn-foot"><button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
-}
+// 形は Svelte（Panel.svelte・PanelOverview.svelte）。ここは何を出すか（ui.svelte.ts の FUI.panel）を決めて、出したあとに操作をつなぐ（wirePanel）
+let ovTab = null, mmDraft = "", mmMsg = "", mmArm = false, panelV = 0;
+FA.mini = (k, c, d) => miniShape(k, c, d);
+FA.icons = () => ICON_KEYS.map((k) => ({ k, label: ICONS[k][0], svg: iconSvg(k) }));
+FA.iconInks = () => ICON_INKS.map(([k, t]) => ({ k, t, c: ICON_INK[k] }));
 function renderPanel(force) {
   const ae = ROOT.activeElement;
   if (!force && ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
   const nIds = selIds("n"), lIds = selIds("l"), fIds = selIds("f");
-  const ro = !canWrite;
-  let h = "";
+  const base = { ro: !canWrite, board: isBoard(), screen: isScreen() };
+  let p;
   if (nIds.length === 1 && SEL.size === 1) {
-    const n = S.nodes.get(nIds[0]); if (!n) return;
-    if (n.shape === "image") h = imagePanel(n, ro); else if (n.shape === "icon") h = iconPanel(n, ro); else {
-    const st = n.shape === "sticky", scr = SCREEN_LIKE.includes(n.shape), bst = isBoard() && st;
-    const title = n.shape === "modal" ? SHAPES.modal.label : scr ? (n.dev === "sp" ? "画面（スマホ）" : n.dev === "tb" ? "画面（タブレット）" : isScreen() ? "画面（パソコン）" : SHAPES.screen.label) : st ? "付箋" : SHAPES[n.shape].label;
-    const first = String(n.text || "").split("\n")[0].trim(), sk = UI.sizeKey(n.w, n.h);
-    const fsSeg = `<span class="seg" role="group" aria-label="文字の大きさ">${UI.FS.map(([v, t]) => `<button type="button" data-fs="${v}" aria-pressed="${(n.fs || 13.5) === v}">${t}</button>`).join("")}</span>`;
-    const shapes = `<div class="grid-shapes" id="p-shapes">${SHAPE_BTNS(n.shape)}</div>`;
-    h = `<div class="pn-head"><span class="pn-kind">${IC(st ? "sticky" : scr ? "screen" : "flow")}${esc(st ? "付箋" : scr ? title : "図形：" + SHAPES[n.shape].label)}</span>${scr && n.code ? `<span class="code-chip">${esc(n.code)}</span>` : ""}</div>
-      <h2>${esc(first ? (first.length > 30 ? first.slice(0, 30) + "…" : first) : st ? "（まだ何も書いていません）" : title)}</h2>
-      <p class="sub">${st ? "文字は付箋の上で直接書きます（ダブルクリック・Enter）。色・文字・大きさ・消すは、付箋の上のバーからもできます。" + (bst ? "書いている途中の Tab で右、⇧Tab で下に付箋を足せます。" : "") : "ダブルクリックか Enter で、図の上で文字を直せます。Tab で下に次の" + (isScreen() && scr ? "画面" : "図形") + "。"}</p>
-      ${scr ? `<section class="pn-sec"><h3>${IC("screen")}画面</h3><div class="lbl">画面ID</div><input type="text" id="p-code" value="${esc(n.code || "")}" maxlength="20" placeholder="例: S-01" ${ro ? "readonly" : ""}>
-        ${n.shape === "screen" ? `<div class="lbl">端末</div><div class="row"><span class="seg" role="group">${[["", "パソコン"], ["sp", "スマホ"], ["tb", "タブレット"]].map(([v, t]) => `<button type="button" data-dev="${v}" aria-pressed="${(n.dev || "") === v}">${t}</button>`).join("")}</span></div>` : ""}</section>` : ""}
-      <section class="pn-sec"><h3>${IC("textsize")}文字</h3>
-        ${st ? "" : `<textarea id="p-text" aria-label="${scr ? "画面の名前" : "文字"}" ${ro ? "readonly" : ""}>${esc(n.text || "")}</textarea>`}
-        <div class="row" style="margin-top:${st ? 0 : 8}px">${fsSeg}<span class="seg"><button type="button" id="p-bold" aria-pressed="${!!n.bold}"><b>B</b> 太字</button></span></div>
-        <div class="row" style="margin-top:8px">${FSN_IN(n.fs)}</div>
-        <div class="row" style="margin-top:8px">${TALIGN_SEG(n.align)}${VALIGN_SEG(n.valign)}</div></section>
-      ${bst ? `<section class="pn-sec"><h3>${IC("vote")}投票</h3>${voteBlock(nIds[0])}</section>` : ""}
-      ${st ? "" : `<section class="pn-sec"><h3>${IC("frame")}見た目</h3>
-        <div class="lbl">形</div>${shapes}
-        ${n.shape === "text" ? TEXT_SW(n) : `<div class="lbl">色</div><div class="swatches" id="p-colors">${SWATCHES(n.color)}</div>
-        <details class="pn-more"${n.icon ? " open" : ""}><summary>${IC("chevron")}アイコン（${n.icon && ICONS[n.icon] ? esc(ICONS[n.icon][0]) : "なし"}）</summary><div class="grid-icons" id="p-icons">${ICON_BTNS(n.icon)}</div></details>`}</section>`}
-      <section class="pn-sec"><h3>${IC("resize")}大きさ${st ? "<small>右下の角をドラッグでも</small>" : ""}</h3>
-        ${st ? `<div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="付箋の大きさ">${UI.STICKY_SIZES.map(([k, t, w, h2]) => `<button type="button" data-psize="${k}" aria-pressed="${sk === k}" title="${w}×${h2}">${t}</button>`).join("")}</span></div>` : ""}
-        <div class="row"><label>幅 <input type="number" id="p-w" value="${Math.round(n.w)}" min="40" step="8"></label><label>高さ <input type="number" id="p-h" value="${Math.round(n.h)}" min="28" step="8"></label><button class="btn small" type="button" id="p-fit">文字に合わせる</button></div></section>
-      <section class="pn-sec"><h3>${IC("link")}リンク</h3>
-        <div class="lbl">URL<small>Figma・資料など。角の印から開けます</small></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="p-url" value="${esc(n.url || "")}" placeholder="https://www.figma.com/…" ${ro ? "readonly" : ""}>${n.url ? `<button class="btn small" type="button" id="p-url-open" style="flex:none;white-space:nowrap">${IC("open")}開く</button>` : ""}</div>
-        ${LINKS ? `<div class="lbl">ほかの図へ<small>押すとその図を開きます</small></div><div id="p-refs">${LINKS.listHtml(n.refs, canWrite)}</div>` : ""}</section>
-      ${st && !isBoard() ? `<details class="pn-more"><summary>${IC("chevron")}付箋をほかの形にする</summary>${shapes}</details>` : ""}
-      ${LAYER_SEC()}
-      <div class="pn-foot">${st && n.by ? `<span class="who"><img alt="" src="${esc(faceOf(n.by))}">${esc(nameOf(n.by))}</span>` : ""}<button class="btn small" type="button" id="p-dup">${IC("copy")}複製</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
-    }
+    const id = nIds[0], n = S.nodes.get(id); if (!n) return;
+    const st = n.shape === "sticky", bst = isBoard() && st;
+    p = { mode: "node", id, n: clone(n), scr: SCREEN_LIKE.includes(n.shape), refs: LINKS ? LINKS.listHtml(n.refs, canWrite) : null,
+      by: st && n.by ? { name: nameOf(n.by), face: faceOf(n.by) } : null, vote: bst ? voteInfo(id) : null };
   } else if (nIds.length > 1 || (nIds.length && SEL.size > 1)) {
-    const allSt = nIds.every((id) => (S.nodes.get(id) || {}).shape === "sticky");
-    h = `<div class="pn-head"><span class="pn-kind">${IC("group")}まとめて</span></div><h2>${nIds.length} 個の${allSt ? "付箋" : "図形"}</h2><p class="sub">⇧ を押しながらクリック・ドラッグで、選ぶものを足せます。</p>
-      ${isBoard() && allSt ? "" : `<div class="lbl">形</div><div class="grid-shapes" id="p-shapes">${SHAPE_BTNS(null)}</div>`}
-      <div class="lbl">色</div><div class="swatches" id="p-colors">${allSt ? STICKY_SW(null) : SWATCHES(null)}</div>
-      <div class="lbl">そろえる</div><div class="row"><span class="seg" role="group">${[["l", "左"], ["c", "横の中央"], ["r", "右"]].map(([v, t]) => `<button type="button" data-align="${v}">${t}</button>`).join("")}</span><span class="seg" role="group">${[["t", "上"], ["m", "縦の中央"], ["b", "下"]].map(([v, t]) => `<button type="button" data-align="${v}">${t}</button>`).join("")}</span></div>
-      <div class="lbl">文字の位置</div><div class="row">${TALIGN_SEG((() => { const a = new Set(nIds.map((id) => (S.nodes.get(id) || {}).align || "center")); return a.size === 1 ? [...a][0] : undefined; })())}${VALIGN_SEG((() => { const a = new Set(nIds.map((id) => (S.nodes.get(id) || {}).valign || "middle")); return a.size === 1 ? [...a][0] : undefined; })())}</div>
-      <div class="lbl">重なり</div><div class="row"><span class="seg" role="group" aria-label="重なりの順番">${[["front", "toFront", "最前面"], ["forward", "forward", "前へ"], ["backward", "backward", "後ろへ"], ["back", "toBack", "最背面"]].map(([v, ic, t]) => `<button type="button" data-layer="${v}">${IC(ic)}${t}</button>`).join("")}</span></div>
-      <div class="lbl">間を同じにする</div><div class="row"><span class="seg"><button type="button" data-dist="x">横に</button><button type="button" data-dist="y">縦に</button></span><button class="btn small" type="button" id="p-group">グループで囲む</button></div>
-      <div class="pn-foot"><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
+    const one = (k, d) => { const a = new Set(nIds.map((id) => (S.nodes.get(id) || {})[k] || d)); return a.size === 1 ? [...a][0] : undefined; };
+    p = { mode: "multi", count: nIds.length, allSt: nIds.every((id) => (S.nodes.get(id) || {}).shape === "sticky"), align: one("align", "center"), valign: one("valign", "middle") };
   } else if (lIds.length === 1 && SEL.size === 1) {
     const l = S.links.get(lIds[0]); if (!l) return;
-    h = `<div class="pn-head"><span class="pn-kind">${IC("link")}矢印</span></div><h2>矢印</h2><p class="sub">${esc(nodeLabel(l.a.t))} → ${esc(nodeLabel(l.b.t))}<br>両端の白い丸をドラッグすると、つなぎ直せます。</p>
-      <div class="lbl">文言</div><input type="text" id="p-label" value="${esc(l.label || "")}" placeholder="例: はい／いいえ" ${ro ? "readonly" : ""}>
-      <div class="lbl">線</div><div class="row"><span class="seg" role="group"><button type="button" data-line="solid" aria-pressed="${!l.dash && !l.bold}"><svg viewBox="0 0 18 14"><path d="M1 7h16" stroke="currentColor" stroke-width="1.6"/></svg>実線</button><button type="button" data-line="dash" aria-pressed="${!!l.dash}"><svg viewBox="0 0 18 14"><path d="M1 7h16" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/></svg>点線</button><button type="button" data-line="bold" aria-pressed="${!!l.bold && !l.dash}"><svg viewBox="0 0 18 14"><path d="M1 7h16" stroke="currentColor" stroke-width="3.2"/></svg>太線</button></span></div>
-      <div class="lbl">矢印</div><div class="row"><span class="seg" role="group">${[["end", "→ 終わりに"], ["both", "↔ 両方"], ["none", "なし"]].map(([v, t]) => `<button type="button" data-arrow="${v}" aria-pressed="${(l.arrow || "end") === v}">${t}</button>`).join("")}</span><button class="btn small" type="button" id="p-flip" title="向きを逆にする">⇄ 逆向き</button></div>
-      <div class="lbl">色</div><div class="swatches" id="p-lcolors"><button type="button" data-lcolor="" aria-pressed="${!l.color}" title="標準" aria-label="標準" style="background:#55554f"></button>${Object.entries(THEMES).filter(([k]) => k !== "white").map(([k, t]) => `<button type="button" data-lcolor="${k}" aria-pressed="${l.color === k}" title="${t.name}" aria-label="${t.name}" style="background:${t.stroke}"></button>`).join("")}</div>
-      <div class="lbl">つなぐ辺</div><div class="row" style="gap:4px 8px"><span style="font-size:12px;color:var(--muted);width:34px">始点</span>${SIDE_SEG("a", l.a.s)}</div><div class="row" style="gap:4px 8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);width:34px">終点</span>${SIDE_SEG("b", l.b.s)}</div>
-      <div class="pn-foot"><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
+    p = { mode: "link", l: clone(l), from: nodeLabel(l.a.t), to: nodeLabel(l.b.t) };
   } else if (fIds.length === 1 && SEL.size === 1) {
     const f = S.frames.get(fIds[0]); if (!f) return;
-    const kind = isGroup(f) ? "group" : f.dir === "v" ? "vlane" : "lane";
-    h = `<div class="pn-head"><span class="pn-kind">${IC(isGroup(f) ? "group" : "frame")}${isGroup(f) ? "グループ" : "レーン"}</span></div><h2>${esc(f.label || (isGroup(f) ? "グループ" : "レーン"))}</h2><p class="sub">名前の帯をドラッグすると、中の図形ごと動きます。右下の角で大きさを変えられます。</p>
-      <div class="lbl">名前</div><input type="text" id="p-flabel" value="${esc(f.label || "")}" ${ro ? "readonly" : ""}>
-      <div class="lbl">種類</div><div class="row"><span class="seg" role="group">${[["lane", "横のレーン"], ["vlane", "縦のレーン"], ["group", "グループ"]].map(([v, t]) => `<button type="button" data-fkind="${v}" aria-pressed="${kind === v}">${t}</button>`).join("")}</span></div>
-      <div class="lbl">色</div><div class="swatches" id="p-fcolors">${SWATCHES(f.color || "gray", "data-fcolor")}</div>
-      <div class="pn-foot"><button class="btn small" type="button" id="p-fsel">中の図形を選ぶ</button><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す（中の図形は残す）</button></div>`;
-  } else if (SEL.size) {
-    h = `<h2>${SEL.size} 個を選んでいます</h2><div class="row" style="margin-top:12px"><button class="btn small danger" type="button" id="p-del">${IC("trash")}消す</button></div>`;
-  } else {
+    p = { mode: "frame", f: clone(f) };
+  } else if (SEL.size) p = { mode: "count", count: SEL.size };
+  else {
     const tabs = TABS[kind()] || TABS.flow;
     const curTab = tabs.some(([k]) => k === ovTab) ? ovTab : defTab();
     if (loaded.nodes && loaded.frames) ovTab = curTab; // 読み込みが終わってから決める（空に見えている間に決めない）
-    const tab = (k, t, n) => `<button type="button" role="tab" data-tabgroup="ov" data-tab="${k}" aria-selected="${curTab === k}"${t ? "" : ' title="使い方" aria-label="使い方"'}>${t || IC("help")}${n ? `<span class="n">${n}</span>` : ""}</button>`;
     const stickies = [...S.nodes.values()].filter((n) => n.shape === "sticky").length, screens = [...S.nodes.values()].filter((n) => SCREEN_LIKE.includes(n.shape)).length;
     const stats = isBoard() ? [[stickies, "付箋"], [validVotes().length, "票"], [S.frames.size, "レーン・箱"]] : isScreen() ? [[screens, "画面"], [S.links.size, "遷移の矢印"], [S.frames.size, "グループ・レーン"]] : [[S.nodes.size, "図形"], [S.links.size, "矢印"], [S.frames.size, "レーン・グループ"]];
-    const body = { help: () => (window.HelpKit ? `<div class="row" style="margin-top:12px"><button class="btn small" type="button" id="open-help-pic">${IC("help")}使い方を絵で見る</button></div>` : "") + helpHtml(), mm: mermaidHtml, ex: exportHtml, cm: commentListHtml, tpl: tplHtml, vote: voteHtml, scr: screensHtml };
-    h = `<h2>${esc(pageTitle())}</h2>
-      <div class="stats">${stats.map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>
-      <div class="tabs" role="tablist">${tabs.map(([k, t]) => tab(k, t, k === "cm" ? openCount() || null : null)).join("")}</div>
-      <div class="pane">${body[curTab]()}</div>`;
+    const pane = { help: () => ({ html: helpHtml() }), mm: () => ({ draft: mmDraft, msg: mmMsg, arm: mmArm }), ex: exportInfo, cm: () => ({ html: commentListHtml() }), tpl: () => ({ tpls: Object.entries(FK.TEMPLATES).map(([k, t]) => ({ k, name: t.name, desc: t.desc, svg: tplMini(t) })) }), vote: voteList, scr: screenList }[curTab]();
+    p = { mode: "overview", title: pageTitle(), stats, tabs, tab: curTab, cmOpen: openCount() || null, pane };
   }
-  panel.innerHTML = h;
+  FUI.panel = { v: ++panelV, ...base, ...p };
+  flushSync(); // 形を出し切ってから、操作をつなぐ
   wirePanel();
 }
 const pageTitle = () => { const p = S.meta.get("page"); return (p && p.title) || KINDS[kind()].name; };
@@ -257,24 +161,11 @@ function helpOps() {
     <li><b>その他</b><span>${k(mod + "Z")} 元に戻す・${k("⇧" + mod + "Z")} やり直す・${k(mod + "C")}／${k(mod + "V")}／${k(mod + "D")}・${k("Delete")} 消す・${k("C")} コメント</span></li>
   </ul>`;
 }
-function mermaidHtml() {
-  return `<p class="sub" style="margin-top:12px">Mermaid の <code>flowchart</code> を貼ると、図形と矢印を自動で並べて作ります。<code>subgraph</code> はレーンになります（TD なら縦、LR なら横）。</p>
-    <textarea class="code" id="mm-text" spellcheck="false" placeholder="flowchart TD&#10;  A([開始]) --> B[受け付ける]&#10;  B --> C{在庫はある？}&#10;  C -->|はい| D[[出荷する]]&#10;  C -->|いいえ| E[/取り寄せる/]">${esc(mmDraft)}</textarea>
-    <div class="row" style="margin-top:8px"><button class="btn small primary" type="button" id="mm-add" ${canWrite ? "" : "disabled"}>図に足す</button><button class="btn small${mmArm ? " armed" : ""}" type="button" id="mm-replace" ${canWrite ? "" : "disabled"}>${mmArm ? "もう一度押すと置きかえ" : "今の図と置きかえる"}</button></div>
-    <div class="note ${mmMsg.startsWith("✓") ? "ok" : ""}" id="mm-msg">${esc(mmMsg)}</div>
-    <div class="lbl">今の図を Mermaid にする</div>
-    <div class="row"><button class="btn small" type="button" id="mm-out" data-dir="TD">縦（TD）で書き出す</button><button class="btn small" type="button" id="mm-out2" data-dir="LR">横（LR）</button></div>
-    <p class="note">書き出すと上の欄に入り、コピーもされます。アイコン・色・位置は Mermaid には入りません。</p>`;
-}
 // 付箋ボード：テンプレ
 function tplMini(t) {
   if (t.grid) return `<svg viewBox="0 0 54 36" aria-hidden="true">${t.grid.map(([, c], i) => `<rect x="${2 + (i % 2) * 26}" y="${2 + Math.floor(i / 2) * 17}" width="24" height="15" rx="3" fill="${THEMES[c].fill}" stroke="${THEMES[c].stroke}" stroke-width="1" stroke-dasharray="3 2"/>`).join("")}</svg>`;
   const n = t.lanes.length, w = 50 / n;
   return `<svg viewBox="0 0 54 36" aria-hidden="true">${t.lanes.map(([, c], i) => `<rect x="${2 + i * w}" y="2" width="${w}" height="32" fill="${THEMES[c].fill}" stroke="${THEMES[c].stroke}" stroke-width=".8"/><rect x="${2 + i * w}" y="2" width="${w}" height="7" fill="${THEMES[c].soft}"/><rect x="${4 + i * w}" y="12" width="${Math.max(4, w - 8)}" height="6" rx="1" fill="${STICKY_C.yellow.fill}" stroke="#d7b93a" stroke-width=".5"/>`).join("")}</svg>`;
-}
-function tplHtml() {
-  return `<p class="sub" style="margin-top:12px">押すと、今ある物の右にレーン（または4つの箱）を足します。付箋はその中に置いてください。</p>
-    <div class="tpl-list">${Object.entries(FK.TEMPLATES).map(([k, t]) => `<button type="button" class="tpl" data-tpl="${k}" ${canWrite ? "" : "disabled"}>${tplMini(t)}<span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span></button>`).join("")}</div>`;
 }
 function addTemplate(key) {
   if (!canWrite) return;
@@ -299,29 +190,20 @@ function toggleVote(nid) {
   }
   renderPanel(true);
 }
-function voteBlock(nid) {
-  const vs = votesOf(nid), mine = !!(canVote() && vs.includes(me.id)), left = votesLeft();
-  return `<div class="lbl">投票<span>${vs.length} 票</span></div>
-    <div class="row"><button class="btn small${mine ? " primary" : ""}" type="button" id="p-vote" ${canVote() && (mine || left !== 0) ? "" : "disabled"}>${mine ? "● 投票済み（押すと取り消す）" : "● 投票する（V）"}</button>${canVote() && left >= 0 ? `<span class="note" style="margin:0">残り ${left} 票</span>` : ""}</div>
-    ${vs.length ? `<div class="voters">${vs.map((u) => `<img alt="${esc(nameOf(u))}" title="${esc(nameOf(u))}" src="${esc(faceOf(u))}">`).join("")}</div>` : ""}`;
+function voteInfo(nid) { // 付箋を1つ選んだとき（付箋ボード）の投票
+  const vs = votesOf(nid), mine = !!(canVote() && vs.includes(me.id));
+  return { count: vs.length, mine, can: canVote(), left: votesLeft(), voters: vs.map((u) => ({ name: nameOf(u), face: faceOf(u) })) };
 }
-function voteHtml() {
+function voteList() { // 投票のタブ
   const ranked = [...S.nodes].filter(([, n]) => n.shape === "sticky").map(([id, n]) => [id, n, votesOf(id)]).filter((x) => x[2].length).sort((a, b) => b[2].length - a[2].length || a[1].y - b[1].y);
-  const max = voteMax(), left = votesLeft();
-  return `<div class="lbl">ひとりの持ち票</div><div class="row"><span class="seg" role="group">${[[0, "制限なし"], [3, "3票"], [5, "5票"], [10, "10票"]].map(([v, t]) => `<button type="button" data-vmax="${v}" aria-pressed="${max === v}" ${canWrite ? "" : "disabled"}>${t}</button>`).join("")}</span></div>
-    <p class="note">${canVote() ? (left >= 0 ? `あなたの残り：<b>${left}</b> 票。` : "") + "付箋の下の ● を押すと投票、もう一度押すと取り消し。" : "見るだけの表示では投票できません。"}</p>
-    <div class="lbl">票の多い順</div>${ranked.length ? `<ol class="rank">${ranked.map(([id, n, vs]) => `<li><button type="button" data-go="${esc(id)}"><span class="sw" style="background:${stickyTheme(n.color).fill}"></span><span class="t">${esc(nodeLabel(id))}</span><span class="faces">${vs.slice(0, 4).map((u) => `<img alt="" src="${esc(faceOf(u))}">`).join("")}</span><b>${vs.length}</b></button></li>`).join("")}</ol>` : `<p class="note">まだ票がありません。</p>`}
-    ${myVoteIds().length ? `<div class="row" style="margin-top:12px"><button class="btn small" type="button" id="v-clear">自分の票を全部取り消す</button></div>` : ""}`;
+  return { max: voteMax(), left: votesLeft(), can: canVote(), mine: myVoteIds().length > 0, ranked: ranked.map(([id, n, vs]) => ({ id, fill: stickyTheme(n.color).fill, label: nodeLabel(id), faces: vs.slice(0, 4).map((u) => faceOf(u)), count: vs.length })) };
 }
 // 画面遷移図：画面一覧
 const natural = (a, b) => String(a || "").localeCompare(String(b || ""), "ja", { numeric: true });
-function screensHtml() {
+function screenList() { // 画面一覧のタブ
   const list = [...S.nodes].filter(([, n]) => SCREEN_LIKE.includes(n.shape)).sort((a, b) => (a[1].code ? 0 : 1) - (b[1].code ? 0 : 1) || natural(a[1].code, b[1].code) || a[1].y - b[1].y || a[1].x - b[1].x);
   const cnt = (id, end) => [...S.links.values()].filter((l) => l[end].t === id).length;
-  return `<p class="sub" style="margin-top:12px">画面ID の順。押すとその画面へ移ります。→ は出ていく遷移、← は入ってくる遷移の数。</p>
-    ${list.length ? `<ol class="rank">${list.map(([id, n]) => { const t = String(n.text || "").split("\n")[0].trim() || "（名前なし）"; return `<li><button type="button" data-go="${esc(id)}"><span class="code-chip">${esc(n.code || "—")}</span><span class="t">${esc(t)}</span><small>→${cnt(id, "a")} ←${cnt(id, "b")}</small>${n.url ? `<span class="lk" title="リンクあり">${iconSvg("link")}</span>` : ""}${n.dev === "sp" ? `<span class="lk" title="スマホ">${iconSvg("phone")}</span>` : ""}</button></li>`; }).join("")}</ol>` : `<p class="note">まだ画面がありません。</p>`}
-    <div class="row" style="margin-top:12px"><button class="btn small" type="button" id="scr-renum" ${canWrite && list.length ? "" : "disabled"}>画面ID を振り直す（上から・左から）</button></div>
-    <p class="note">振り直すと、頭の文字（S など）はそのままで、番号だけ 01 から付け直します。⌘Z で戻せます。</p>`;
+  return { list: list.map(([id, n]) => ({ id, code: n.code || "—", t: String(n.text || "").split("\n")[0].trim() || "（名前なし）", out: cnt(id, "a"), in: cnt(id, "b"), url: !!n.url, sp: n.dev === "sp" })), link: iconSvg("link"), phone: iconSvg("phone") };
 }
 function renumberScreens() {
   if (!canWrite) return;
@@ -344,11 +226,9 @@ function openUrl(id) {
   const w = window.open(u, "_blank", "noopener,noreferrer");
   if (!w) setStatus("err", "リンクを開けませんでした（この表示では新しいタブを開けないようです）。右の欄の URL をコピーして開いてください");
 }
-function exportHtml() {
+function exportInfo() { // 書き出しのタブ（アプリは JSON をサーバーから、設計ボードツールはページで作って保存）
   const bid = (location.pathname.match(/^\/b\/([^/]+)/) || [])[1];
-  return `<p class="sub" style="margin-top:12px">資料に貼るときは画像、バックアップやほかの図への移し替えは JSON を使います。</p>
-    <div class="row"><button class="btn small" type="button" id="ex-png">画像（PNG）</button><button class="btn small" type="button" id="ex-svg">画像（SVG）</button>${bid ? `<a class="btn small" href="${esc((window.erProfile ? window.erProfile.withAs : (u) => u)("/api/b/" + bid + "/export"))}" download>JSON（控え）</a>` : window.__flowSave ? `<button class="btn small" type="button" id="ex-json">JSON（控え）</button>` : ""}</div>
-    <p class="note">画像は、図の全体（選んでいる所だけでなく）を白い背景で書き出します。PNG は2倍の細かさです。</p>`;
+  return { json: bid ? (window.erProfile ? window.erProfile.withAs : (u) => u)("/api/b/" + bid + "/export") : null, save: !!window.__flowSave };
 }
 function wirePanel() {
   const one = selOne(), nIds = selIds("n");

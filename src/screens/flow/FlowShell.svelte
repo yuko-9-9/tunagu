@@ -1,10 +1,11 @@
-<!-- フローチャート系の画面（自由ボード・フローチャート・付箋ボード・画面遷移図）の枠。中身を描く・右の欄・付箋の上のバー・コメント欄などは、まだ前の作り（src/screens/flow/flow.*.js。main.ts が、この枠を出したあとに読み込む）
-     上の道具のバーの「変わるところ」（種類・元に戻す・コメント・保存の知らせ・今見ている人・倍率）、パレット（Palette.svelte）・ヒント・お知らせ・図の種類と「整える」のメニューは ui.svelte.ts の FUI から描く。
+<!-- フローチャート系の画面（自由ボード・フローチャート・付箋ボード・画面遷移図）の枠。中身を描く・付箋の上のバー・コメント欄などは、まだ前の作り（src/screens/flow/flow.*.js。main.ts が、この枠を出したあとに読み込む）
+     上の道具のバーの「変わるところ」（種類・元に戻す・コメント・保存の知らせ・今見ている人・倍率）、パレット（Palette.svelte）・右の欄（Panel.svelte）・ヒント・お知らせ・図の種類と「整える」のメニューは ui.svelte.ts の FUI から描く。
      ほかは前の作りが中身を入れる（id は前と同じ） -->
 <svelte:options runes />
 <script lang="ts">
   import { FA, FUI } from "./ui.svelte";
   import Palette from "./Palette.svelte";
+  import Panel from "./Panel.svelte";
 
   let stage: HTMLElement | undefined = $state(), kindBtn: HTMLElement | undefined = $state(), arrBtn: HTMLElement | undefined = $state();
   let kindMenu: HTMLElement | undefined = $state(), arrMenu: HTMLElement | undefined = $state();
@@ -78,5 +79,5 @@
     <div id="msg" hidden={!FUI.msg.html} data-empty={FUI.msg.empty ? "1" : undefined}><div style:pointer-events={FUI.msg.pe ?? undefined}>{@html FUI.msg.html}</div></div>
     <div class="menu" id="arr-menu" hidden={!FUI.arrOpen} role="menu" bind:this={arrMenu} style:left={px(FUI.arrX)} style:top={FUI.arrX == null ? undefined : "8px"}>{#each FUI.arrItems as it (it.a)}<button type="button" data-arr={it.a} onclick={() => pickArr(it.a)}>{#if it.a === "TD"}<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="1.5" width="6" height="3.5" rx="1"/><rect x="6" y="13" width="6" height="3.5" rx="1"/><path d="M9 5v8"/></svg>{:else if it.a === "LR"}<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="7" width="4" height="4" rx="1"/><rect x="12.5" y="7" width="4" height="4" rx="1"/><path d="M5.5 9h7"/></svg>{/if}{it.label}<small>{it.small}</small></button>{/each}</div>
   </div>
-  <aside id="panel" aria-label="編集"></aside>
+  <Panel />
 </main>
