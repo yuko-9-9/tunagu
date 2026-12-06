@@ -84,7 +84,7 @@ export async function buildArtifactBundles(root: string) {
 
 // フローチャート系の画面のうち、まだ前の作りのところ（vite/screens.ts が組み立てる）を、モジュールとして出す
 //   virtual:flow-css    … 見た目（文字）
-//   virtual:flow-legacy … 動き（前の作り）。Svelte の枠と受け渡す ui.svelte.ts の FUI を、頭で読み込む
+//   virtual:flow-legacy … 動き（前の作り）。Svelte の部品と受け渡す ui.svelte.ts の FUI・FA を、頭で読み込む
 export function flowModules(): Plugin {
   let root = process.cwd();
   const IDS: Record<string, string> = { "virtual:flow-css": "\0virtual:flow-css", "virtual:flow-legacy": "\0virtual:flow-legacy" };
@@ -96,7 +96,7 @@ export function flowModules(): Plugin {
       if (id !== IDS["virtual:flow-css"] && id !== IDS["virtual:flow-legacy"]) return null;
       for (const f of flowSources(root)) this.addWatchFile(f);
       if (id === IDS["virtual:flow-css"]) return "export default " + JSON.stringify(flowCss(root)) + ";";
-      return `import { FUI } from ${JSON.stringify(join(root, "src", "screens", "flow", "ui.svelte.ts"))};\n` + flowLegacy(root);
+      return `import { FUI, FA } from ${JSON.stringify(join(root, "src", "screens", "flow", "ui.svelte.ts"))};\n` + flowLegacy(root);
     },
   };
 }

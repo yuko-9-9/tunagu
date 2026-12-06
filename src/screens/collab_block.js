@@ -297,7 +297,7 @@ function setCmMode(on) {
   cmMode = !!on;
   FUI.cmMode = cmMode; // コメントのボタン（Svelte の枠。ui.svelte.ts）
   stage.classList.toggle("commenting", cmMode);
-  if (cmMode) { const h = $("hint"); if (h) h.textContent = "コメント：付けたい表・線・枠、または図の上をクリック／Esc でやめる"; } else updateHint();
+  if (cmMode) FUI.hint = "コメント：付けたい表・線・枠、または図の上をクリック／Esc でやめる"; else updateHint(); // 図の下のひとこと（Svelte の枠）
   if (!cmMode && openTh && openTh.draft) closeThread();
 }
 $("cm-mode").onclick = () => setCmMode(!cmMode);

@@ -463,25 +463,25 @@ function importMermaid(replace) {
 }
 
 /* ---------- 整える（自動で並べる） ---------- */
-const menu = $("arr-menu");
-function closeMenu() { menu.hidden = true; }
-$("arrange").onclick = (ev) => {
-  ev.stopPropagation();
-  if (!menu.hidden) return closeMenu();
+// メニューは Svelte（FlowShell.svelte）。開いたときの中身と、押したときの動きをここで渡す（ui.svelte.ts の FA）
+function closeMenu() { FUI.arrOpen = false; }
+FA.arrangeItems = () => {
   const lanes = [...S.frames.values()].filter((f) => f.kind === "lane");
   const hl = lanes.filter((f) => f.dir !== "v").length, vl = lanes.filter((f) => f.dir === "v").length;
   const hint = selIds("n").length > 1 ? "選んだ図形だけ" : "図の全部";
   const nSt = selIds("n").filter((id) => (S.nodes.get(id) || {}).shape === "sticky").length;
-  const boardItems = isBoard() ? (S.frames.size ? `<button type="button" data-arr="pack">レーン・箱の中の付箋を並べる<small>今の順</small></button><button type="button" data-arr="packv">レーン・箱の中の付箋を並べる<small>票の多い順</small></button>` : "")
-    + `<button type="button" data-arr="grid">付箋を格子に並べる<small>${nSt > 1 ? "選んだ付箋" : "枠の外の付箋"}</small></button>` : "";
-  menu.innerHTML = boardItems + (isBoard() && !S.links.size ? "" : (lanes.length ? `<button type="button" data-arr="lanes">${vl > hl ? "縦のレーン" : "横のレーン"}に沿って並べる<small>${hint}</small></button>` : "")
-    + `<button type="button" data-arr="TD"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="1.5" width="6" height="3.5" rx="1"/><rect x="6" y="13" width="6" height="3.5" rx="1"/><path d="M9 5v8"/></svg>上から下へ並べる<small>${hint}</small></button>`
-    + `<button type="button" data-arr="LR"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="7" width="4" height="4" rx="1"/><rect x="12.5" y="7" width="4" height="4" rx="1"/><path d="M5.5 9h7"/></svg>左から右へ並べる<small>${hint}</small></button>`);
-  const r = $("arrange").getBoundingClientRect(), sr = stage.getBoundingClientRect();
-  menu.style.left = Math.max(8, r.left - sr.left) + "px"; menu.style.top = "8px"; menu.hidden = false;
+  const items = [];
+  if (isBoard()) {
+    if (S.frames.size) items.push({ a: "pack", label: "レーン・箱の中の付箋を並べる", small: "今の順" }, { a: "packv", label: "レーン・箱の中の付箋を並べる", small: "票の多い順" });
+    items.push({ a: "grid", label: "付箋を格子に並べる", small: nSt > 1 ? "選んだ付箋" : "枠の外の付箋" });
+  }
+  if (!(isBoard() && !S.links.size)) {
+    if (lanes.length) items.push({ a: "lanes", label: `${vl > hl ? "縦のレーン" : "横のレーン"}に沿って並べる`, small: hint });
+    items.push({ a: "TD", label: "上から下へ並べる", small: hint }, { a: "LR", label: "左から右へ並べる", small: hint });
+  }
+  return items;
 };
-document.addEventListener("click", (ev) => { const t = ev.composedPath ? ev.composedPath()[0] : ev.target; if (!menu.hidden && !menu.contains(t) && t !== $("arrange")) closeMenu(); });
-menu.addEventListener("click", (ev) => { const b = ev.target.closest("[data-arr]"); if (!b) return; closeMenu(); arrangeNow(b.dataset.arr); });
+FA.arrange = (a) => arrangeNow(a);
 // 付箋ボード：レーン・箱の中の付箋を、すき間なく並べる（byVotes なら票の多い順）
 function packBoard(byVotes) {
   if (!canWrite) return;
@@ -625,24 +625,17 @@ function autoHist() { setTimeout(async () => { const st = await getHist(); if (s
 /* ---------- 図の種類を変える（自由ボード・フローチャート・付箋ボード・画面遷移図。中身は同じ形なのでそのまま） ---------- */
 const BOARD_ID = (location.pathname.match(/^\/b\/([A-Za-z0-9_-]+)/) || [])[1] || null;
 const canSwitchKind = () => canWrite && !!(window.__onKindChange || BOARD_ID);
-const kindMenu = $("kind-menu");
-$("kind").onclick = (ev) => {
-  ev.stopPropagation(); if (!canSwitchKind()) return;
-  if (!kindMenu.hidden) { kindMenu.hidden = true; return; }
-  kindMenu.innerHTML = Object.entries(KINDS).map(([k, v]) => `<button type="button" class="kd${k === kind() ? " on" : ""}" data-kind="${k}"><span class="ic" style="background:${v.bg};color:${v.fg}">${v.icon}</span><span><b>${esc(v.name)}${k === kind() ? "（いま）" : ""}</b><small>${esc(v.sub || "")}</small></span></button>`).join("");
-  const r = $("kind").getBoundingClientRect(), sr = stage.getBoundingClientRect();
-  kindMenu.style.left = Math.max(8, r.left - sr.left) + "px"; kindMenu.style.top = "8px"; kindMenu.hidden = false;
-};
-kindMenu.addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-kind]"); if (!b) return;
-  kindMenu.hidden = true; const k = b.dataset.kind; if (k === kind()) return;
+// メニューは Svelte（FlowShell.svelte）。開いたときの中身と、選んだときの動きをここで渡す（ui.svelte.ts の FA）
+FA.canSwitchKind = canSwitchKind;
+FA.kindItems = () => Object.entries(KINDS).map(([k, v]) => ({ k, name: v.name, sub: v.sub || "", icon: v.icon, bg: v.bg, fg: v.fg, on: k === kind() }));
+FA.setKind = async (k) => {
+  if (k === kind()) return;
   try {
     if (window.__onKindChange) await window.__onKindChange(k); // アーティファクト：図の一覧（flows）に入れる
     else { const r = await fetch((window.erProfile ? window.erProfile.withAs : (u) => u)("/api/boards/" + BOARD_ID), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: k }) }); if (!r.ok) throw new Error(await r.text()); }
   } catch (e) { setStatus("err", "種類を変えられませんでした"); return; }
   window.__flowKind = k; rekind(); setStatus("idle", KINDS[k].name + "にしました");
-});
-document.addEventListener("click", (ev) => { const t = ev.composedPath ? ev.composedPath()[0] : ev.target; if (!kindMenu.hidden && !kindMenu.contains(t) && !$("kind").contains(t)) kindMenu.hidden = true; });
+};
 // 種類が変わったとき：置く物・右の欄・題名の印を作り直す（中身はそのまま）
 function rekind() { ovTab = null; renderPalette(); renderHead(); renderPanel(true); requestRender(); emptyCheck(); refreshFaces(); }
 
@@ -699,7 +692,7 @@ stk.addEventListener("click", (ev) => {
 });
 
 /* ---------- 空のとき ---------- */
-function showMsg(html) { const m = $("msg"); delete m.dataset.empty; m.hidden = !html; m.firstElementChild.innerHTML = html || ""; m.firstElementChild.style.pointerEvents = /<(button|a|input|textarea|select)\b/i.test(html || "") ? "" : "none"; } // ボタンのないお知らせは、下の図へダブルクリックなどを通す
+function showMsg(html) { FUI.msg = { html: html || "", empty: false, pe: /<(button|a|input|textarea|select)\b/i.test(html || "") ? null : "none" }; } // お知らせは Svelte の枠が描く。ボタンのないお知らせは、下の図へダブルクリックなどを通す
 function emptyCheck() {
   const EMPTY = {
     flow: `<b>まだ何もありません</b><br>左のパレットから図形を置くか、何もない所をダブルクリック。<br>右の欄の「Mermaid」タブに貼ると、まとめて作れます。`,
@@ -707,8 +700,8 @@ function emptyCheck() {
     free: `<b>まっさらなボードです</b><br>左のパレットから付箋・図形・画面・枠をなんでも置けます。<br>何もない所をダブルクリックすると付箋。種類は左上からあとで決められます。`,
     screen: `<b>まだ画面がありません</b><br>左の「画面」を押すか、何もない所をダブルクリック。<br>画面の青い丸から次の画面へドラッグすると、遷移の矢印になります。`,
   };
-  if (loaded.nodes && loaded.frames && !S.nodes.size && !S.frames.size) { showMsg(canWrite ? EMPTY[kind()] : "まだ何もありません"); $("msg").dataset.empty = "1"; }
-  else if ($("msg").dataset.empty) { showMsg(""); delete $("msg").dataset.empty; } // 空のときのお知らせだけ消す（ほかのお知らせは残す）
+  if (loaded.nodes && loaded.frames && !S.nodes.size && !S.frames.size) { showMsg(canWrite ? EMPTY[kind()] : "まだ何もありません"); FUI.msg.empty = true; }
+  else if (FUI.msg.empty) showMsg(""); // 空のときのお知らせだけ消す（ほかのお知らせは残す）
 }
 
 /*@@COLLAB@@*/
@@ -724,7 +717,7 @@ async function start() {
   if (!db) { showMsg("保存先が使えません。"); setStatus("err", "保存先が使えません"); return; }
   try { const user = await FLOW_USE("user"); const c = user ? await user.can("data.write") : null; canWrite = c !== false; } catch (_) { canWrite = true; }
   setStatus(canWrite ? "idle" : "ro"); renderHead();
-  $("palette").hidden = !canWrite; $("arrange").disabled = !canWrite;
+  FUI.paletteOff = !canWrite; FUI.arrangeOff = !canWrite; // パレット・「整える」（Svelte の枠）
   const timer = setTimeout(() => { if (window.__flowUse && window.__view !== "flow") return; if (!(loaded.nodes && loaded.links && loaded.frames)) { showMsg("保存先にまだ届きません。通信の状態を確かめてください。"); setStatus("err", "読み込めていません"); } }, 10000);
   db.collection("votes").onSnapshot((snap) => { const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (VALID.votes(v)) m.set(d.id, v); } overlayPending("votes", m); S.votes = m; refreshFaces(); requestRender(); if (isBoard() && !editing) renderPanel(); }, () => {});
   db.collection("meta").onSnapshot((snap) => { const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (VALID.meta(v)) m.set(d.id, v); } overlayPending("meta", m); S.meta = m; renderHead(); if (!SEL.size) renderPanel(); }, () => {});

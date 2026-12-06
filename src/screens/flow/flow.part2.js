@@ -225,18 +225,11 @@ function palInfo(key) {
   const label = k === "sticky" && v ? `付箋（${STICKY_NAME[v] || v}）` : k === "screen" && (v === "sp" || v === "tb" || isScreen()) ? (v === "sp" ? "画面（スマホ）" : v === "tb" ? "画面（タブレット）" : "画面（パソコン）") : SHAPES[k].label;
   return { shape: k, extra, label };
 }
-function renderPalette() {
-  $("palette").innerHTML = (PALETTES[kind()] || PALETTES.flow).map(([h, keys]) => `<div class="ph">${h}</div>` + keys.filter((key) => key !== "icons" || (window.IconKit && window.IconKit.available())).map((key) => { /* アイコンの窓はアプリだけ */ const pi = palInfo(key); return `<button type="button" data-pal="${key}" aria-label="${esc(pi.label)}">${pi.icons ? ICONS_PAL : pi.shape ? miniShape(pi.shape, pi.extra.color, pi.extra.dev) : LANE_ICON[pi.frame]}</button>`; }).join("")).join("");
+function renderPalette() { // 並べるのは Svelte（Palette.svelte）。ここは中身（形の小さな絵・名前・ヒントの下の段）を作る（ui.svelte.ts の FUI）
+  FUI.palette = (PALETTES[kind()] || PALETTES.flow).map(([h, keys]) => ({ h, items: keys.filter((key) => key !== "icons" || (window.IconKit && window.IconKit.available())).map((key) => { /* アイコンの窓はアプリだけ */ const pi = palInfo(key); return { key, label: pi.label, svg: pi.icons ? ICONS_PAL : pi.shape ? miniShape(pi.shape, pi.extra.color, pi.extra.dev) : LANE_ICON[pi.frame], kbd: pi.icons ? "押すと探す窓が開きます" : pi.shape ? "クリック・ドラッグで置く" : "" }; }) }));
 }
 renderPalette();
-const tip = $("tip");
-$("palette").addEventListener("pointerover", (ev) => {
-  const b = ev.target.closest("[data-pal]"); if (!b) { tip.hidden = true; return; }
-  const pi = palInfo(b.dataset.pal), r = b.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-  tip.innerHTML = esc(pi.label) + (pi.icons ? "<kbd>押すと探す窓が開きます</kbd>" : pi.shape ? "<kbd>クリック・ドラッグで置く</kbd>" : "");
-  tip.style.left = r.right - sr.left + 8 + "px"; tip.style.top = r.top - sr.top + r.height / 2 + "px"; tip.hidden = false;
-});
-$("palette").addEventListener("pointerleave", () => (tip.hidden = true));
+// 上に乗ったときのヒント（#tip）は Svelte（Palette.svelte）。押す・ドラッグで置くのはここ
 $("palette").addEventListener("pointerdown", (ev) => {
   const b = ev.target.closest("[data-pal]"); if (!b || !canWrite) return;
   ev.preventDefault();
@@ -247,7 +240,7 @@ $("palette").addEventListener("pointermove", (ev) => {
   if (!drag || drag.kind !== "place") return;
   if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return;
   const pi = palInfo(drag.what); if (pi.icons) return; // アイコンはドラッグしない（押すと窓）
-  drag.moved = true; tip.hidden = true; stage.classList.add("placing");
+  drag.moved = true; FUI.tip.show = false; stage.classList.add("placing");
   const [wx, wy] = toWorld(ev);
   gU.textContent = "";
   if (pi.shape) { const nd = makeNode(pi.shape, wx, wy, pi.extra), th = pi.shape === "sticky" ? stickyTheme(nd.color) : themeOf(nd.color); const g = el("g", { transform: `translate(${nd.x},${nd.y})`, opacity: 0.55, "pointer-events": "none" }, gU); el("path", { d: shapePath(pi.shape, nd.w, nd.h, nd.dev), fill: th.fill, stroke: th.stroke, "stroke-width": 1.6, "stroke-dasharray": "5 4" }, g); }
@@ -257,7 +250,7 @@ $("palette").addEventListener("pointerup", (ev) => {
   const d = drag; drag = null; stage.classList.remove("placing");
   const r = svg.getBoundingClientRect(), over = ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom && !$("palette").contains(ROOT.elementFromPoint(ev.clientX, ev.clientY));
   const pi = palInfo(d.what);
-  if (pi.icons) { tip.hidden = true; openIconPicker(); return; }
+  if (pi.icons) { FUI.tip.show = false; openIconPicker(); return; }
   if (pi.shape) { if (d.moved && over) { const [wx, wy] = toWorld(ev); addShapeAt(pi.shape, wx, wy, true, pi.extra); } else if (!d.moved) { const [cx, cy] = viewCenter(); addShapeAt(pi.shape, cx, cy, true, pi.extra); } else requestRender(); }
   else if (!d.moved || over) addFrame(pi.frame);
   else requestRender();
@@ -590,9 +583,8 @@ document.addEventListener("keyup", (ev) => { if (window.__view && window.__view 
 window.addEventListener("blur", () => { spaceDown = false; stage.classList.remove("panning"); });
 
 function updateHint() {
-  const h = $("hint"); if (!h) return;
-  if (cmMode) return;
-  h.textContent = drag && drag.kind === "link" ? "つなぎたい図形の上で離す／何もない所で離すと新しい図形" : "";
+  if (cmMode) return; // 図の下のひとこと（Svelte の枠が描く）
+  FUI.hint = drag && drag.kind === "link" ? "つなぎたい図形の上で離す／何もない所で離すと新しい図形" : "";
 }
 
 /*@@PART3@@*/
