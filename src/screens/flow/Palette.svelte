@@ -1,5 +1,5 @@
-<!-- 左のパレット（置ける物）。中身（形の小さな絵・名前）は前の作りが FUI.palette に入れる（flow.part2.js の renderPalette）
-     押す・ドラッグで置くのは前の作り（#palette の pointerdown など）。ここは並べるのと、上に乗ったときのヒント（#tip）だけ -->
+<!-- 左のパレット（置ける物）。中身（形の小さな絵・名前）は動き（engine/palette.ts の renderPalette）が FUI.palette に入れる
+     押す・ドラッグで置くのは engine/palette.ts（#palette の pointerdown など）。ここは並べるのと、上に乗ったときのヒント（#tip）だけ -->
 <svelte:options runes />
 <script lang="ts">
   import { FUI, type PalItem } from "./ui.svelte";

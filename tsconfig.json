@@ -13,5 +13,5 @@
     "isolatedModules": true,
     "types": ["svelte", "vite/client"]
   },
-  "include": ["src/client/**/*.ts", "src/client/**/*.svelte", "src/screens/kanban/**/*.ts", "src/screens/kanban/**/*.svelte", "src/screens/flow/**/*.ts", "src/screens/flow/**/*.svelte", "src/shared/**/*.ts"]
+  "include": ["src/client/**/*.ts", "src/client/**/*.svelte", "src/screens/kanban/**/*.ts", "src/screens/kanban/**/*.svelte", "src/screens/flow/*.svelte", "src/screens/flow/shell.ts", "src/screens/flow/ui.svelte.ts", "src/screens/flow/virtual.d.ts", "src/shared/**/*.ts"]
 }

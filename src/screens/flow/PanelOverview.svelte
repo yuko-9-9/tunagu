@@ -1,5 +1,5 @@
 <!-- 右の欄で、何も選んでいないとき：図の題名・数・タブ（Mermaid・書き出す・コメント・テンプレ・投票・画面一覧・使い方）
-     中身は前の作りの renderPanel が P に入れる。使い方の絵（helpHtml）とコメントの一覧（collab_block.js）は、まだ前の作りが作る HTML のまま -->
+     中身は engine/panel.ts の renderPanel が P に入れる。使い方の絵（helpHtml）とコメントの一覧（engine/collab.ts）は、まだ engine が作る HTML のまま -->
 <svelte:options runes />
 <script lang="ts">
   import type { PanelVM } from "./ui.svelte";

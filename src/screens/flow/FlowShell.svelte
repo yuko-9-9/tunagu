@@ -1,6 +1,6 @@
-<!-- フローチャート系の画面（自由ボード・フローチャート・付箋ボード・画面遷移図）の枠。中身を描く・付箋の上のバー・コメント欄などは、まだ前の作り（src/screens/flow/flow.*.js。main.ts が、この枠を出したあとに読み込む）
+<!-- フローチャート系の画面（自由ボード・フローチャート・付箋ボード・画面遷移図）の枠。中身を描く・付箋の上のバー・コメント欄などは、動き（engine。TypeScript。main.ts が、この枠を出したあとに読み込む）が入れる
      上の道具のバーの「変わるところ」（種類・元に戻す・コメント・保存の知らせ・今見ている人・倍率）、パレット（Palette.svelte）・右の欄（Panel.svelte）・ヒント・お知らせ・図の種類と「整える」のメニューは ui.svelte.ts の FUI から描く。
-     ほかは前の作りが中身を入れる（id は前と同じ） -->
+     ほかは動き（engine）が中身を入れる（id は前と同じ） -->
 <svelte:options runes />
 <script lang="ts">
   import { FA, FUI } from "./ui.svelte";
@@ -11,7 +11,7 @@
   let kindMenu: HTMLElement | undefined = $state(), arrMenu: HTMLElement | undefined = $state();
   const leftOf = (b: HTMLElement | undefined) => (b && stage ? Math.max(8, b.getBoundingClientRect().left - stage.getBoundingClientRect().left) : 8); // メニューは押したボタンの下に出す
 
-  // 図の種類のメニュー・「整える」のメニュー：開いたときの中身を前の作りからもらう（FA）
+  // 図の種類のメニュー・「整える」のメニュー：開いたときの中身を engine からもらう（FA）
   function toggleKind() {
     if (!FA.canSwitchKind()) return;
     if (FUI.kindOpen) { FUI.kindOpen = false; return; }

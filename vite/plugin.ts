@@ -8,7 +8,7 @@ import type { Plugin } from "vite";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { compileKit, kitFiles } from "./kit.ts";
-import { flowCss, flowLegacy, flowSources } from "./screens.ts";
+import { flowCss, flowSources } from "./screens.ts";
 
 // 書き出すもの：public/ の中の場所 → 作り方
 export function outputs(root: string): Map<string, () => string> {
@@ -82,21 +82,19 @@ export async function buildArtifactBundles(root: string) {
   }
 }
 
-// フローチャート系の画面のうち、まだ前の作りのところ（vite/screens.ts が組み立てる）を、モジュールとして出す
-//   virtual:flow-css    … 見た目（文字）
-//   virtual:flow-legacy … 動き（前の作り）。Svelte の部品と受け渡す ui.svelte.ts の FUI・FA と、Svelte の flushSync（右の欄を出し切ってから操作をつなぐ）を、頭で読み込む
+// フローチャート系の画面の見た目（vite/screens.ts が flow.css にコメントの見た目を入れたもの）を、モジュールとして出す
+//   virtual:flow-css … 見た目（文字）。動きは src/screens/flow/engine（TypeScript）
 export function flowModules(): Plugin {
   let root = process.cwd();
-  const IDS: Record<string, string> = { "virtual:flow-css": "\0virtual:flow-css", "virtual:flow-legacy": "\0virtual:flow-legacy" };
+  const IDS: Record<string, string> = { "virtual:flow-css": "\0virtual:flow-css" };
   return {
     name: "tunagu-flow-modules",
     configResolved(c) { root = c.root; },
     resolveId(id) { return IDS[id] ?? null; },
     load(id) {
-      if (id !== IDS["virtual:flow-css"] && id !== IDS["virtual:flow-legacy"]) return null;
+      if (id !== IDS["virtual:flow-css"]) return null;
       for (const f of flowSources(root)) this.addWatchFile(f);
-      if (id === IDS["virtual:flow-css"]) return "export default " + JSON.stringify(flowCss(root)) + ";";
-      return `import { flushSync } from "svelte";\nimport { FUI, FA } from ${JSON.stringify(join(root, "src", "screens", "flow", "ui.svelte.ts"))};\n` + flowLegacy(root);
+      return "export default " + JSON.stringify(flowCss(root)) + ";";
     },
   };
 }

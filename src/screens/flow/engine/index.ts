@@ -1,0 +1,32 @@
+// フローチャート系の画面の動き（前の作りを TypeScript のモジュールに分けたもの）。各モジュールの init を、前の作りと同じ順で動かす
+import { init as core } from "./core";
+import { init as select } from "./select";
+import { init as view } from "./view";
+import { init as save } from "./save";
+import { init as palette } from "./palette";
+import { init as textedit } from "./textedit";
+import { init as pointer } from "./pointer";
+import { init as keys } from "./keys";
+import { init as panel } from "./panel";
+import { init as arrange } from "./arrange";
+import { init as head } from "./head";
+import { init as stk } from "./stk";
+import { init as collab } from "./collab";
+import { init as start } from "./start";
+import { init as paste } from "./paste";
+
+core();
+select();
+view();
+save();
+palette();
+textedit();
+pointer();
+keys();
+panel();
+arrange();
+head();
+stk();
+collab();
+start();
+paste();

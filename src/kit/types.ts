@@ -190,5 +190,8 @@ declare global {
     __flowKind?: string; // 図の種類（free・flow・board・screen）。アプリは src/worker が入れる
     __viewKey?: string; // 設計ボードツールで今出ている図（今見ている人を図ごとに分ける）
     __onFlowTitle?: (title: string) => void; // 図の題名を変えたとき（設計ボードツールのタブの名前）
+    __onKindChange?: (kind: string) => Promise<void> | void; // 図の種類を変えたとき（設計ボードツール：図の一覧に入れる）
+    __flowSave?: (filename: string, blob: Blob) => Promise<void>; // 書き出し（設計ボードツールの downloads）
+    __flowApp?: { busy(): boolean; reset(): void; refit(): void; focus(id: string): void }; // 設計ボードツールから使う入口（src/screens/flow/engine/start.ts）
   }
 }

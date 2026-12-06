@@ -1,0 +1,20 @@
+{
+  // フローチャート系の画面の動き（src/screens/flow/engine。前の作りを TypeScript のモジュールに分けたもの）の型の決まり。npm run check で確かめる
+  //   前の作りをそのまま移したので、はじめはゆるめ（共通の部品 tsconfig.kit.json と同じく、型を書いていない引数は any、null の確かめなし）。
+  //   右の欄などの操作を Svelte の部品に移しながら強める。Svelte の部品（tsconfig.json。きびしい決まり）からは、ui.svelte.ts を通してだけつながる
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["svelte", "vite/client"],
+    "strict": true,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "useUnknownInCatchVariables": false, // catch (e) の e は any（前の作りのまま e.code などを見る）
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src/screens/flow/main.ts", "src/screens/flow/engine/**/*.ts", "src/screens/flow/virtual.d.ts", "src/kit/types.ts", "src/kit/env.d.ts"]
+}

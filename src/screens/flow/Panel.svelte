@@ -1,5 +1,5 @@
-<!-- 右の欄（フローチャート系）。何を出すかは前の作りの renderPanel が FUI.panel に入れる（v が変わるたびに欄を作り直す。前の作りの innerHTML と同じ）
-     押したとき・書いたときの動きは、出したあとに前の作りの wirePanel がつなぐ（id・data-* は前と同じ）。何も選んでいないときは PanelOverview.svelte -->
+<!-- 右の欄（フローチャート系）。何を出すかは engine/panel.ts の renderPanel が FUI.panel に入れる（v が変わるたびに欄を作り直す。前の innerHTML と同じ）
+     押したとき・書いたときの動きは、出したあとに engine/panel.ts の wirePanel がつなぐ（id・data-* は前と同じ）。何も選んでいないときは PanelOverview.svelte -->
 <svelte:options runes />
 <script lang="ts">
   import { FA, FUI } from "./ui.svelte";
@@ -7,7 +7,7 @@
 
   const UI = window.UIKit, FK = window.FlowKit;
   const IC = (n: string, c?: string) => UI.icon(n, c);
-  const tf = (x: unknown): "true" | "false" => (x ? "true" : "false"); // aria-pressed などの "true"・"false"（前の作りと同じく、いつも書く）
+  const tf = (x: unknown): "true" | "false" => (x ? "true" : "false"); // aria-pressed などの "true"・"false"（前と同じく、いつも書く）
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
   const LAYERS = [["front", "toFront", "最前面"], ["forward", "forward", "前へ"], ["backward", "backward", "後ろへ"], ["back", "toBack", "最背面"]];
   const SIDES = [["", "自動"], ["T", "上"], ["R", "右"], ["B", "下"], ["L", "左"]];

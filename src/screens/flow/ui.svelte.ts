@@ -1,12 +1,12 @@
-// フローチャート系の画面で、Svelte の部品（FlowShell.svelte ほか）と前の作り（flow.*.js・collab_block.js）が受け渡すもの
-//   FUI … Svelte が描く「変わるところ」。前の作りがここに入れると、Svelte が描き直す
-//   FA  … Svelte の部品から前の作りを呼ぶ入口。前の作りが動き出すときに中身を入れる（flow.part3.js）
+// フローチャート系の画面で、Svelte の部品（FlowShell.svelte ほか）と動き（engine。TypeScript）が受け渡すもの
+//   FUI … Svelte が描く「変わるところ」。engine がここに入れると、Svelte が描き直す
+//   FA  … Svelte の部品から engine を呼ぶ入口。engine が動き出すときに中身を入れる（panel.ts・arrange.ts・head.ts）
 
 export type PalItem = { key: string; label: string; svg: string; kbd: string }; // パレットの1つ（kbd はヒントの下の段）
 export type PalGroup = { h: string; items: PalItem[] };
 export type KindItem = { k: string; name: string; sub: string; icon: string; bg: string; fg: string; on: boolean }; // 図の種類のメニュー
 export type ArrItem = { a: string; label: string; small: string }; // 「整える」のメニュー
-// 右の欄（Panel.svelte）：何を出すか。前の作りの renderPanel が、描き直すたびに v を1つ増やして入れる（v が変わると欄を作り直す）
+// 右の欄（Panel.svelte）：何を出すか。engine/panel.ts の renderPanel が、描き直すたびに v を1つ増やして入れる（v が変わると欄を作り直す）
 type Obj = Record<string, any>;
 export type VoteInfo = { count: number; mine: boolean; can: boolean; left: number; voters: { name: string; face: string }[] };
 export type PanelVM = { v: number; ro: boolean; board: boolean; screen: boolean } & (
