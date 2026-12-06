@@ -4,7 +4,7 @@ function applyView() {
   const g = 24 * view.k;
   stage.style.backgroundSize = `${g}px ${g}px`;
   stage.style.backgroundPosition = `${view.x % g}px ${view.y % g}px`;
-  $("zv").textContent = Math.round(view.k * 100) + "%";
+  FUI.zoom = Math.round(view.k * 100) + "%"; // 倍率（Svelte の枠が描く。ui.svelte.ts）
   placeCollab(); placeEditor(); placeStk();
 }
 function fitTo(b, pad = 60, maxK = 1) {
@@ -37,12 +37,11 @@ svg.addEventListener("wheel", (ev) => {
 }, { passive: false });
 
 /* ---------- 保存（書いている途中の変更は画面に重ねる） ---------- */
-function setStatus(kind, text) {
-  const s = $("status");
-  s.classList.toggle("err", kind === "err");
-  s.textContent = text || ({ saving: "保存中…", saved: "保存しました", ro: "見るだけの表示です", idle: "" })[kind] || "";
+function setStatus(kind, text) { // 知らせは Svelte の枠が描く（ui.svelte.ts の FUI）
+  FUI.statusErr = kind === "err";
+  FUI.status = text || ({ saving: "保存中…", saved: "保存しました", ro: "見るだけの表示です", idle: "" })[kind] || "";
   // 「保存しました」は2秒で消す（保存中・保存できなかったときは出したまま）
-  clearTimeout(setStatus.t); if (kind === "saved" && !text) setStatus.t = setTimeout(() => { if (s.textContent === "保存しました") s.textContent = ""; }, 2000);
+  clearTimeout(setStatus.t); if (kind === "saved" && !text) setStatus.t = setTimeout(() => { if (FUI.status === "保存しました") FUI.status = ""; }, 2000);
 }
 function writeOne(c) {
   const ref = db.doc(`${c.coll}/${c.id}`);

@@ -151,15 +151,15 @@ Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけ�
 | `src/worker/auth.ts`・`access.ts` | だれのリクエストか（Cloudflare Access のログイン証明を確かめる）・管理者か |
 | `src/worker/shared.ts` | サーバーで使う決まり（図の種類・公開範囲・画像の上限など） |
 | `src/shared/types.ts` | サーバーと画面で共通の型 |
-| `kanban.html` | カンバンの画面の入口（`/b/<図>` で種類がカンバンのとき、サーバーが返す）。中身は `src/screens/kanban` |
+| `kanban.html`・`flow.html` | 図の画面の入口（`/b/<図>` で、種類がカンバンなら kanban.html、フローチャート・付箋ボード・画面遷移図・自由ボードなら flow.html をサーバーが返す）。中身は `src/screens/kanban`・`src/screens/flow` |
 | `index.html`・`src/client/list/` | 図の一覧（Svelte）。作る・名前・複製・公開範囲・バックアップ・消す・アップデート情報 |
 | `admin.html`・`src/client/admin/` | 管理画面（Svelte）。すべての図・作った人・公開範囲・見られる人 |
 | `src/client/lib/` | Svelte の画面で共通の部品（アイコン・ダイアログの枠・知らせ・公開範囲を選ぶ部品・API）。`legacy.ts` は、`src/kit` の部品を Svelte から型つきで使う入口 |
 | `src/kit/` | 画面で共通の部品（TypeScript）：`ui-kit.ts`（アイコン・色）、`nav.ts`（上の帯）、`share.ts`（公開範囲を選ぶ部品）、`profile.ts`（名前とアイコン）、`help.ts`（使い方）、`icons.ts`（アイコンの窓）、`history.ts`（変更の履歴）、`links.ts`（図どうしのリンク）、`flow-kit.ts`・`kanban-kit.ts`・`prisma-er.ts`・`samples.ts`・`releases.ts`、`claude-shim.ts`（図の画面と保存先・人・カーソル・履歴・画像（Cloudflare）をつなぐ）。どれも window に入れる形（ER図・フローチャート・カンバンの画面と設計ボードツールが使うため）。型は `types.ts` |
-| `src/screens/` | 図の画面の元：`kanban/`（カンバン。Svelte。`KanbanApp.svelte`・`Card.svelte`・`Drawer.svelte`、動きと状態は `store.svelte.ts`、見た目は `kanban.css`、入口は `main.ts`）、`flow/`（フローチャート・付箋ボード・画面遷移図・自由ボード。まだ素の JavaScript。`flow.src.html` と `flow.main.js`・`flow.part2.js`・`flow.part3.js`）、`collab_block.js`（コメントとカーソル。ER図の画面と同じもの） |
+| `src/screens/` | 図の画面の元：`kanban/`（カンバン。Svelte。`KanbanApp.svelte`・`Card.svelte`・`Drawer.svelte`、動きと状態は `store.svelte.ts`、見た目は `kanban.css`、入口は `main.ts`）、`flow/`（フローチャート・付箋ボード・画面遷移図・自由ボード。枠は Svelte の `FlowShell.svelte`、上の道具のバーの変わるところ（種類・元に戻す・保存の知らせ・今見ている人・倍率など）は `ui.svelte.ts` の `FUI`、見た目は `flow.css`、入口は `main.ts`。図を描く・右の欄・パレットなどはまだ前の作りの `flow.main.js`・`flow.part2.js`・`flow.part3.js`）、`collab_block.js`（コメントとカーソル。ER図の画面と同じもの） |
 | `public/editor.html` | ER図の画面（まだ素の JavaScript） |
-| `public/lib/`・`public/claude-shim.js`・`public/flow.html` | 組み立てるときに `vite/plugin.ts` が書き出すもの（`src/kit` の型を消した JavaScript と、`src/screens` をまとめた画面）。GitHub に上げない。直すのは元のほう |
-| `vite/` | 組み立てに足した処理：`plugin.ts`（上の書き出し。`npm run dev` の間は元を直すと書き出し直す。`npm run build` のときは、設計ボードツール用にカンバンを1つの JavaScript（`dist/artifact/kanban.js`）にまとめる）、`kit.ts`（型を消す。行と列がもとの .ts と同じになる）、`screens.ts`（フローチャート系の画面を1枚にまとめる。前の `make_flow.py`） |
+| `public/lib/`・`public/claude-shim.js` | 組み立てるときに `vite/plugin.ts` が書き出すもの（`src/kit` の型を消した JavaScript）。GitHub に上げない。直すのは元のほう |
+| `vite/` | 組み立てに足した処理：`plugin.ts`（上の書き出し。`npm run dev` の間は元を直すと書き出し直す。`npm run build` のときは、設計ボードツール用にカンバンとフローチャート系をそれぞれ1つの JavaScript（`dist/artifact/kanban.js`・`flow.js`）にまとめる。`flowModules()` は、フローチャート系の見た目（`virtual:flow-css`）と前の作り（`virtual:flow-legacy`）を画面に渡す）、`kit.ts`（型を消す。行と列がもとの .ts と同じになる）、`screens.ts`（フローチャート系の前の作りの JavaScript と見た目をまとめる。前の `make_flow.py`） |
 | `tools/make_artifact.py` ほか `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）を1枚の HTML に組み立てる（`npm run build` のあとで。`dist/client` から読む） |
 | `vite.config.ts` | 組み立ての設定（Svelte と Cloudflare の Vite プラグイン） |
 | `wrangler.jsonc` | Worker の設定（名前＝URL・Durable Object・Access の値・どの道を先にサーバーが受け取るか） |
@@ -176,7 +176,7 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | `npm run dev` | 手元で動かす（http://localhost:8787）。画面を直すとすぐ反映。※ この形では、公開範囲を変えたときに見られなくなった人の接続が切れない（Cloudflare の Vite プラグインの手元のサーバーが、サーバーから閉じた WebSocket を画面に伝えないため。2026-12 に確認） |
 | `npm run dev:full` | 組み立ててから `wrangler dev` で動かす（http://localhost:8787）。本番とまったく同じ通り道。画面を直したら、止めてもう一度 |
 | `npm run check` | 型を確かめる（Svelte の画面は svelte-check、サーバー・共通の部品・組み立ては tsc） |
-| `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker、`dist/artifact` が設計ボードツール用のカンバン） |
+| `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker、`dist/artifact` が設計ボードツール用のカンバンとフローチャート系） |
 | `npm run deploy` | 組み立てて、Cloudflare に公開する |
 | `npm run types` | Cloudflare の型（`worker-configuration.d.ts`）を作り直す |
 
@@ -187,13 +187,15 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | 1 | サーバーを TypeScript ＋ Hono に。組み立てを Vite に。一覧と管理画面を Svelte に | 済み（2026-12-05） |
 | 2 | 共通の部品（`src/kit`）を TypeScript に。図の画面の組み立て（前の `make_flow.py`・`make_kanban.py`）を Vite に | 済み（2026-12-05。共通の部品の型は少しゆるめ：下） |
 | 3 | カンバンの画面を Svelte に | 済み（2026-12-05。アプリと設計ボードツールの両方） |
-| 4 | フローチャート系の画面の枠（パレット・右の欄・ダイアログ）を Svelte に。描く部分は TypeScript | これから |
+| 4 | フローチャート系の画面の枠（パレット・右の欄・ダイアログ）を Svelte に。描く部分は TypeScript | 途中（2026-12-07：画面の入口を Vite に、枠と上の道具のバーを Svelte に。アプリと設計ボードツールの両方。パレット・右の欄・メニュー・コメント欄、描く部分の TypeScript はこれから） |
 | 5 | ER図の画面の枠を Svelte に。描く部分は TypeScript | これから |
 | 6 | 設計ボードツール（アーティファクト）の組み立てを Vite に（`make_artifact.py` をやめる）。上の帯（`nav.js`）を Svelte に | これから |
 
 共通の部品の型（`tsconfig.kit.json`）：まだ素の JavaScript の画面と一緒に動くので、はじめは「型を書いていない引数は any」「null かもしれないものの確かめはしない」の2つをゆるめている。各画面を置き換える段階で強める。2段目では動きは変えていない（型を消した JavaScript が前と同じ構文なのを確かめた）
 
 カンバン（3段目）：前の `kanban.js` の動きと状態は `store.svelte.ts` にそのまま移し、画面を Svelte にした。前の「描き直す関数」（render など）は、数（`V`）を1つ増やす形にして、画面はその数が変わったときに形を作り直す。設計ボードツールでは、同じ画面を1つの JavaScript（`dist/artifact/kanban.js`。見た目も中に入っている）にまとめて、Shadow DOM の中に入れる
+
+フローチャート系（4段目の途中まで）：画面の枠（`FlowShell.svelte`）を先に出し、そのあと前の作り（`flow.main.js` など）が id で要素を探して中身を入れる。上の道具のバーの変わるところは、前の作りが `FUI` の値を変えると Svelte が描き直す。設計ボードツールでは、カンバンと同じく1つの JavaScript（`dist/artifact/flow.js`）にまとめて Shadow DOM の中に入れる
 
 置き換えるときの決まり：見た目と動きは変えない（id・class も同じにして、前からの確認の道具がそのまま通るようにする）。図を描く部分（表・線・図形・付箋）は、細かく速く動かすので Svelte にせず TypeScript で書く。
 

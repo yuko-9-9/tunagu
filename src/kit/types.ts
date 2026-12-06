@@ -185,6 +185,9 @@ declare global {
     __kanbanUse?: (name: string) => Promise<any>;
     __kanbanSave?: (filename: string, blob: Blob) => Promise<void>;
     __kanbanApp?: { busy(): boolean; reset(): void; focus(id: string): void };
+    __flowRoot?: ShadowRoot; // フローチャート系の画面（src/screens/flow）。設計ボードツールでは __mkHost が入れる
+    __flowUse?: (name: string) => Promise<any>;
+    __flowKind?: string; // 図の種類（free・flow・board・screen）。アプリは src/worker が入れる
     __viewKey?: string; // 設計ボードツールで今出ている図（今見ている人を図ごとに分ける）
     __onFlowTitle?: (title: string) => void; // 図の題名を変えたとき（設計ボードツールのタブの名前）
   }

@@ -1,5 +1,5 @@
 // まだ素の JavaScript の画面のための Vite プラグイン
-//   共通の部品（src/kit/*.ts → public/lib/*.js・public/claude-shim.js）と、まとめて作る図の画面（src/screens/flow → public/flow.html）を
+//   共通の部品（src/kit/*.ts → public/lib/*.js・public/claude-shim.js）を
 //   Vite が動き出すときに public/ に書き出す。public/ の中身は、npm run dev ではそのまま返され、npm run build では dist/client にコピーされる（URL は前と同じ）
 //   書き出したファイルは GitHub に上げない（.gitignore）。直すのは src/kit・src/screens のほう
 //   npm run dev の間に元のファイルを直すと、書き出し直す（public/ が変わると、Vite が開いている画面を読み直す）
@@ -8,18 +8,17 @@ import type { Plugin } from "vite";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { compileKit, kitFiles } from "./kit.ts";
-import { buildFlow } from "./screens.ts";
+import { flowCss, flowLegacy, flowSources } from "./screens.ts";
 
 // 書き出すもの：public/ の中の場所 → 作り方
 export function outputs(root: string): Map<string, () => string> {
   const out = new Map<string, () => string>();
   for (const [url, file] of kitFiles(root)) out.set(url.slice(1), () => compileKit(file));
-  out.set("flow.html", () => buildFlow(root));
   return out;
 }
 
 // 前に書き出していて、今は別の作り方になったもの（残っていると、新しい画面の代わりに組み立てに入ってしまう）
-const STALE = ["kanban.html"]; // 2026-12-05 からカンバンは Svelte（ルートの kanban.html）
+const STALE = ["kanban.html", "flow.html"]; // 2026-12-05 からカンバン・フローチャート系はルートの kanban.html・flow.html（Svelte）
 
 export function writeOutputs(root: string): string[] {
   const changed: string[] = [];
@@ -69,14 +68,35 @@ export function legacyPages(): Plugin {
 export async function buildArtifactBundles(root: string) {
   const { build } = await import("vite");
   const { svelte } = await import("@sveltejs/vite-plugin-svelte");
-  await build({
-    configFile: false, root, logLevel: "warn", publicDir: false,
-    plugins: [svelte()],
-    define: { "process.env.NODE_ENV": JSON.stringify("production") },
-    build: {
-      outDir: join(root, "dist", "artifact"), emptyOutDir: true, copyPublicDir: false, minify: true,
-      cssMinify: false, // 見た目（kanban.css）は元のまま入れる（main.ts が Shadow DOM 用に :root・body の行を書きかえるため）
-      lib: { entry: join(root, "src", "screens", "kanban", "main.ts"), formats: ["iife"], name: "KanbanScreen", fileName: () => "kanban.js" },
+  for (const [name, entry] of [["kanban", "src/screens/kanban/main.ts"], ["flow", "src/screens/flow/main.ts"]]) {
+    await build({
+      configFile: false, root, logLevel: "warn", publicDir: false,
+      plugins: [svelte(), flowModules()],
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+      build: {
+        outDir: join(root, "dist", "artifact"), emptyOutDir: name === "kanban", copyPublicDir: false, minify: true,
+        cssMinify: false, // 見た目は元のまま入れる（main.ts が Shadow DOM 用に :root・body の行を書きかえるため）
+        lib: { entry: join(root, entry), formats: ["iife"], name: name === "kanban" ? "KanbanScreen" : "FlowScreen", fileName: () => name + ".js" },
+      },
+    });
+  }
+}
+
+// フローチャート系の画面のうち、まだ前の作りのところ（vite/screens.ts が組み立てる）を、モジュールとして出す
+//   virtual:flow-css    … 見た目（文字）
+//   virtual:flow-legacy … 動き（前の作り）。Svelte の枠と受け渡す ui.svelte.ts の FUI を、頭で読み込む
+export function flowModules(): Plugin {
+  let root = process.cwd();
+  const IDS: Record<string, string> = { "virtual:flow-css": "\0virtual:flow-css", "virtual:flow-legacy": "\0virtual:flow-legacy" };
+  return {
+    name: "tunagu-flow-modules",
+    configResolved(c) { root = c.root; },
+    resolveId(id) { return IDS[id] ?? null; },
+    load(id) {
+      if (id !== IDS["virtual:flow-css"] && id !== IDS["virtual:flow-legacy"]) return null;
+      for (const f of flowSources(root)) this.addWatchFile(f);
+      if (id === IDS["virtual:flow-css"]) return "export default " + JSON.stringify(flowCss(root)) + ";";
+      return `import { FUI } from ${JSON.stringify(join(root, "src", "screens", "flow", "ui.svelte.ts"))};\n` + flowLegacy(root);
     },
-  });
+  };
 }

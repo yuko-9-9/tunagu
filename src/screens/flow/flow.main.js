@@ -421,7 +421,7 @@ function requestRender() { if (rq) return; rq = requestAnimationFrame(() => { rq
 function render() {
   renderFrames(); renderLinks(); renderNodes(); renderUI(); renderStk();
   placeCollab(); placeEditor();
-  $("undo").disabled = !undoStack.length || !canWrite; $("redo").disabled = !redoStack.length || !canWrite;
+  FUI.undoOff = !undoStack.length || !canWrite; FUI.redoOff = !redoStack.length || !canWrite; // 元に戻す・やり直す（Svelte の枠）
 }
 const curNode = (id) => (nodesOver && nodesOver.has(id) ? { ...nodesOver.get(id), id } : T(id));
 const curFrame = (id) => (drag && drag.framesOver && drag.framesOver.has(id) ? { ...drag.framesOver.get(id), id } : F(id));

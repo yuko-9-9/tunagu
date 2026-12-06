@@ -295,7 +295,7 @@ $("pins").addEventListener("pointercancel", (ev) => endPinDrag(ev, true));
 // ---- コメントを付ける（コメントのモード） ----
 function setCmMode(on) {
   cmMode = !!on;
-  $("cm-mode").setAttribute("aria-pressed", String(cmMode));
+  FUI.cmMode = cmMode; // コメントのボタン（Svelte の枠。ui.svelte.ts）
   stage.classList.toggle("commenting", cmMode);
   if (cmMode) { const h = $("hint"); if (h) h.textContent = "コメント：付けたい表・線・枠、または図の上をクリック／Esc でやめる"; } else updateHint();
   if (!cmMode && openTh && openTh.draft) closeThread();
@@ -417,8 +417,9 @@ function renderPeople() {
   if (me && me.id && !seen.has(me.id)) seen.set(me.id, { isMe: true, by: me.id, presence: {} });
   const arr = [...seen].sort((a, b) => (a[1].isMe ? -1 : b[1].isMe ? 1 : 0));
   const shown = arr.slice(0, 6);
-  box.innerHTML = shown.map(([id, p]) => { const real = !id.startsWith("peer:"); const nm = p.isMe ? `${real ? nameOf(id) : "あなた"}（あなた）` : real ? nameOf(id) : "だれか"; return `<button type="button" data-person="${esc(id)}" title="${esc(nm + (real && mailOf(id) ? " " + mailOf(id) : ""))}" aria-label="${esc(nm)}" style="border-color:${esc(real ? colorOf(id) : "#c9c9c4")}"><img alt="" src="${esc(real ? faceOf(id) : NOFACE)}"></button>`; }).join("") + (arr.length > 6 ? `<span class="more">+${arr.length - 6}</span>` : "");
-  box.hidden = !arr.length;
+  // 顔の並びは Svelte の枠が描く（ui.svelte.ts の FUI）
+  FUI.people = shown.map(([id, p]) => { const real = !id.startsWith("peer:"); const nm = p.isMe ? `${real ? nameOf(id) : "あなた"}（あなた）` : real ? nameOf(id) : "だれか"; return { id, title: nm + (real && mailOf(id) ? " " + mailOf(id) : ""), label: nm, color: real ? colorOf(id) : "#c9c9c4", src: real ? faceOf(id) : NOFACE }; });
+  FUI.peopleMore = arr.length > 6 ? arr.length - 6 : 0; FUI.peopleHidden = !arr.length;
   resolveProfiles(arr.map(([id]) => id).filter((id) => !id.startsWith("peer:")));
 }
 $("people").addEventListener("click", (ev) => {

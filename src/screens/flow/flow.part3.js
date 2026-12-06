@@ -596,7 +596,7 @@ const titleIn = $("title");
 function renderHead() {
   if (ROOT.activeElement !== titleIn) titleIn.value = pageTitle(); titleIn.readOnly = !canWrite;
   const K = KINDS[kind()], kb = $("kind"), sw = canSwitchKind();
-  if (kb) { kb.innerHTML = K.icon + esc(K.name) + (sw ? IC("chevron", "sm") : ""); kb.style.background = K.bg; kb.style.color = K.fg; kb.classList.toggle("can", sw); kb.title = sw ? "図の種類を変える（中身はそのまま）" : ""; kb.disabled = !sw; }
+  if (kb) FUI.kind = { set: true, html: K.icon + esc(K.name) + (sw ? IC("chevron", "sm") : ""), bg: K.bg, fg: K.fg, can: sw, title: sw ? "図の種類を変える（中身はそのまま）" : "" }; // 種類のボタン（Svelte の枠）
   svg.setAttribute("aria-label", K.name);
   if (!window.__view) document.title = pageTitle() + "｜" + K.name;
 }
@@ -739,7 +739,7 @@ async function start() {
       sel = SEL.size ? { size: SEL.size } : null;
       if (loaded.nodes && loaded.links && loaded.frames) {
         clearTimeout(timer);
-        if ($("status").textContent === "読み込み中…") setStatus(canWrite ? "idle" : "ro");
+        if (FUI.status === "読み込み中…") setStatus(canWrite ? "idle" : "ro");
         if (!fitted) { fitted = true; if (S.nodes.size || S.frames.size) fitAll(); autoHist(); }
         if (pendingFocus && S.nodes.has(pendingFocus)) { const f = pendingFocus; pendingFocus = null; goNode(f); } // 別の図のリンクから来たとき
         emptyCheck();

@@ -1,8 +1,8 @@
 """アプリの組み立てた画面（dist/client）→ claude.ai のアーティファクト用の1枚の HTML（保存先はアーティファクトの db。共通の部品を中に入れる）
    npm run build のあとで：python3 tools/make_artifact.py <アプリのフォルダ> <出力> [--ats <ats_extra.json か、ATS の旧ページ index.html>]   … --ats は ATS 用（題名・説明・埋め込みの schema・Figma の色の注記）
    ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html（ATS の schema が入っているので、リポジトリには入れない）
-   ER図の画面（dist/client/editor.html）に、フローチャート・付箋ボード・画面遷移図（dist/client/flow.html と同じ画面）、カンバン（dist/artifact/kanban.js。アプリの kanban.html と同じ Svelte の画面）も入れる。
-   共通の部品は dist/client/lib/*.js（元は src/kit/*.ts）、flow.html・kanban.html は vite/plugin.ts が作ったもの"""
+   ER図の画面（dist/client/editor.html）に、フローチャート・付箋ボード・画面遷移図（dist/artifact/flow.js。アプリの flow.html と同じ画面）、カンバン（dist/artifact/kanban.js。アプリの kanban.html と同じ Svelte の画面）も入れる。
+   共通の部品は dist/client/lib/*.js（元は src/kit/*.ts）。dist/artifact/*.js は vite/plugin.ts が作ったもの"""
 import sys, re, json
 root, dst = sys.argv[1], sys.argv[2]
 ats_src = sys.argv[4] if len(sys.argv) > 4 and sys.argv[3] == "--ats" else None
@@ -63,22 +63,15 @@ else:
     # 枠の色の Figma の注記（ATS だけ）
     fc_new = re.search(r"^const FRAME_COLORS = \[.*?^\];", s, re.M | re.S).group(0)
     s = s.replace(fc_new, fc_old)
-# ---- フローチャート：同じページの上にタブを出し、フローチャートの画面（dist/client/flow.html と同じもの）を Shadow DOM の中に入れる ----
+# ---- フローチャート：同じページの上にタブを出し、フローチャートの画面（アプリの flow.html と同じもの）を Shadow DOM の中に入れる ----
 import pathlib
 tools = pathlib.Path(__file__).resolve().parent
-flow = open(f"{root}/dist/client/flow.html", encoding="utf-8").read()
 kit = open(f"{root}/dist/client/lib/flow-kit.js", encoding="utf-8").read()
-fcss = re.search(r"<style>\n(.*?)</style>", flow, re.S).group(1)
-fmarkup = re.search(r"<body>\n(.*?)<script>\n", flow, re.S).group(1)
-fjs = re.search(r"<script>\n(.*?)</script>\n</body>", flow, re.S).group(1)
+# フローチャート系（枠は Svelte）：npm run build が作る dist/artifact/flow.js（見た目も中に入っていて、Shadow DOM の中に自分で入れる）。HTML も CSS も渡さない
+fjs = open(f"{root}/dist/artifact/flow.js", encoding="utf-8").read()
+fjs = re.sub(r"</(script)", r"<\\/\1", fjs, flags=re.I)  # 文字の中の </script（ページの <script> が途中で終わらないように）
+fcss, fmarkup = "", ""
 assert "</script" not in fjs.lower() and "</script" not in kit.lower()
-def shadow_css(css):  # :root → :host、body → .app（Shadow DOM の中で同じ見た目に）
-    css = css.replace(":root {", ":host {", 1)
-    assert "html, body { height: 100%; margin: 0; }\n" in css
-    css = css.replace("html, body { height: 100%; margin: 0; }\n", "")
-    css, n = re.subn(r"^body \{", ".app { height: 100%;", css, count=1, flags=re.M); assert n == 1
-    return css
-fcss = shadow_css(fcss)
 kkit = open(f"{root}/dist/client/lib/kanban-kit.js", encoding="utf-8").read()
 # カンバン（Svelte）：npm run build が作る dist/artifact/kanban.js（見た目も中に入っていて、Shadow DOM の中に自分で入れる）。HTML も CSS も渡さない
 kjs = open(f"{root}/dist/artifact/kanban.js", encoding="utf-8").read()

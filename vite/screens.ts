@@ -1,10 +1,8 @@
-// 図の画面のうち、いくつかのファイルを1枚にまとめて作るもの（前は tools/make_flow.py）
-//   /flow.html   … フローチャート・付箋ボード・画面遷移図・自由ボードの画面
-//                  元：src/screens/flow/flow.src.html（HTML と CSS）、flow.main.js・flow.part2.js・flow.part3.js（動き）
-//                  コメントとカーソル：src/screens/collab_block.js（ER図の画面と同じもの）を、図形・矢印・レーン向けの言葉に直して入れる
-//                  コメントの見た目の CSS は public/editor.html（ER図の画面）から取る
-//   動きは1つの <script> の中に入れる（設計ボードツールでは、この中身を Shadow DOM の中に入れて使うため）
-//   （カンバンは 2026-12-05 から Svelte。src/screens/kanban と、ルートの kanban.html）
+// フローチャート系の画面（自由ボード・フローチャート・付箋ボード・画面遷移図）のうち、まだ前の作りのところを組み立てる（前は tools/make_flow.py）
+//   flowLegacy … 動き：src/screens/flow/flow.main.js に flow.part2.js・flow.part3.js と、コメントとカーソルの部分（src/screens/collab_block.js。
+//                ER図の画面と同じもの）を、図形・矢印・レーン向けの言葉に直して入れたもの。vite/plugin.ts の flowModules が virtual:flow-legacy として出す
+//   flowCss    … 見た目：src/screens/flow/flow.css に、コメントの見た目を public/editor.html（ER図の画面）から取って入れたもの（virtual:flow-css）
+//   画面の枠は Svelte（src/screens/flow/FlowShell.svelte）。入口は src/screens/flow/main.ts（アプリはルートの flow.html、設計ボードツールは dist/artifact/flow.js）
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -19,13 +17,8 @@ function rep(s: string, old: string, neu: string, n = 1): string {
   return all(s, old, neu);
 }
 
-export function buildFlow(root: string): string {
-  const src = read(root, "src", "screens", "flow", "flow.src.html");
-  const main = read(root, "src", "screens", "flow", "flow.main.js");
-  const p2 = read(root, "src", "screens", "flow", "flow.part2.js");
-  const p3 = read(root, "src", "screens", "flow", "flow.part3.js");
+function collabBlock(root: string): string {
   const block = read(root, "src", "screens", "collab_block.js");
-  const editor = read(root, "public", "editor.html");
 
   // ---- コメントの部分を、フローチャートの言葉に ----
   let b = block;
@@ -44,7 +37,11 @@ export function buildFlow(root: string): string {
   const nTable = count(b, '"table"');
   if (nTable !== 4) throw new Error(`collab_block.js の "table" が ${nTable} 件（4 件のはず）`);
   b = all(b, '"table"', '"node"'); // 吹き出しを付けた先の種類（図形）
+  return b;
+}
 
+export function flowCss(root: string): string {
+  const src = read(root, "src", "screens", "flow", "flow.css"), editor = read(root, "public", "editor.html");
   // ---- コメントの見た目（ER図の画面の CSS から） ----
   const lines = editor.split("\n");
   const grab = (first: string, last: string) => {
@@ -56,7 +53,14 @@ export function buildFlow(root: string): string {
   let css = grab(".tabs {", '.tabs button[aria-selected="true"] .n') + "\n" + grab('#cm-mode[aria-pressed="true"]', ".edge.cm-drop .vis");
   css = css.split("\n").filter((l) => !/^\.(tbl|frm|edge)\.cm-drop/.test(l)).join("\n");
   css = all(css, "#stage.commenting svg { cursor: crosshair !important; }", "#stage.commenting > svg, #stage.commenting > svg * { cursor: crosshair !important; }");
-
-  const js = rep(main, "/*@@PART2@@*/", rep(p2, "/*@@PART3@@*/", rep(p3, "/*@@COLLAB@@*/", b)));
-  return rep(rep(src, "/*@@COLLAB_CSS@@*/", css), "/*@@MAIN@@*/", js);
+  return rep(src, "/*@@COLLAB_CSS@@*/", css);
 }
+
+export function flowLegacy(root: string): string {
+  const main = read(root, "src", "screens", "flow", "flow.main.js");
+  const p2 = read(root, "src", "screens", "flow", "flow.part2.js");
+  const p3 = read(root, "src", "screens", "flow", "flow.part3.js");
+  return rep(main, "/*@@PART2@@*/", rep(p2, "/*@@PART3@@*/", rep(p3, "/*@@COLLAB@@*/", collabBlock(root))));
+}
+// 元にするファイル（npm run dev の間に直したら作り直す）
+export const flowSources = (root: string) => [join(root, "src", "screens", "flow", "flow.main.js"), join(root, "src", "screens", "flow", "flow.part2.js"), join(root, "src", "screens", "flow", "flow.part3.js"), join(root, "src", "screens", "collab_block.js"), join(root, "src", "screens", "flow", "flow.css"), join(root, "public", "editor.html")];
