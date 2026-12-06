@@ -180,5 +180,12 @@ declare global {
     __iconPack?: any;
     __iconPackUrl?: string;
     __iconPackNames?: string;
+    // カンバンの画面（src/screens/kanban）。設計ボードツールでは tools/artifact_host.js の __mkHost が Shadow DOM の根・保存先・書き出しを入れる
+    __kanbanRoot?: ShadowRoot;
+    __kanbanUse?: (name: string) => Promise<any>;
+    __kanbanSave?: (filename: string, blob: Blob) => Promise<void>;
+    __kanbanApp?: { busy(): boolean; reset(): void; focus(id: string): void };
+    __viewKey?: string; // 設計ボードツールで今出ている図（今見ている人を図ごとに分ける）
+    __onFlowTitle?: (title: string) => void; // 図の題名を変えたとき（設計ボードツールのタブの名前）
   }
 }

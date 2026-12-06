@@ -1,7 +1,7 @@
 """アプリの組み立てた画面（dist/client）→ claude.ai のアーティファクト用の1枚の HTML（保存先はアーティファクトの db。共通の部品を中に入れる）
    npm run build のあとで：python3 tools/make_artifact.py <アプリのフォルダ> <出力> [--ats <ats_extra.json か、ATS の旧ページ index.html>]   … --ats は ATS 用（題名・説明・埋め込みの schema・Figma の色の注記）
    ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html（ATS の schema が入っているので、リポジトリには入れない）
-   ER図の画面（dist/client/editor.html）に、フローチャート・付箋ボード・画面遷移図（dist/client/flow.html と同じ画面）、カンバン（dist/client/kanban.html と同じ画面）も入れる。
+   ER図の画面（dist/client/editor.html）に、フローチャート・付箋ボード・画面遷移図（dist/client/flow.html と同じ画面）、カンバン（dist/artifact/kanban.js。アプリの kanban.html と同じ Svelte の画面）も入れる。
    共通の部品は dist/client/lib/*.js（元は src/kit/*.ts）、flow.html・kanban.html は vite/plugin.ts が作ったもの"""
 import sys, re, json
 root, dst = sys.argv[1], sys.argv[2]
@@ -79,11 +79,11 @@ def shadow_css(css):  # :root → :host、body → .app（Shadow DOM の中で�
     css, n = re.subn(r"^body \{", ".app { height: 100%;", css, count=1, flags=re.M); assert n == 1
     return css
 fcss = shadow_css(fcss)
-kb = open(f"{root}/dist/client/kanban.html", encoding="utf-8").read()
 kkit = open(f"{root}/dist/client/lib/kanban-kit.js", encoding="utf-8").read()
-kcss = shadow_css(re.search(r"<style>\n(.*?)</style>", kb, re.S).group(1))
-kmarkup = re.search(r"<body>\n(.*?)<script>\n", kb, re.S).group(1)
-kjs = re.search(r"<script>\n(.*?)</script>\n</body>", kb, re.S).group(1)
+# カンバン（Svelte）：npm run build が作る dist/artifact/kanban.js（見た目も中に入っていて、Shadow DOM の中に自分で入れる）。HTML も CSS も渡さない
+kjs = open(f"{root}/dist/artifact/kanban.js", encoding="utf-8").read()
+kjs = re.sub(r"</(script)", r"<\\/\1", kjs, flags=re.I)  # 文字の中の </script（ページの <script> が途中で終わらないように）
+kcss, kmarkup = "", ""
 assert "</script" not in kjs.lower() and "</script" not in kkit.lower()
 host_js = (tools / "artifact_host.js").read_text(encoding="utf-8")
 flows_js = (tools / "artifact_flows.js").read_text(encoding="utf-8")

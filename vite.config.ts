@@ -3,7 +3,8 @@
 //   npm run dev:full  … 組み立ててから wrangler dev で動かす（本番とまったく同じ通り道。公開範囲を変えたときに接続が切れるのも確かめられる）
 //   npm run build  … dist/ に組み立てる（dist/client が画面のファイル、dist/tunagu が Worker）
 //   public/ の中身は、そのまま dist/client にコピーされる。ER図の画面（editor.html）のほかは、vite/plugin.ts が書き出したもの
-//   （共通の部品 src/kit → public/lib/*.js・public/claude-shim.js、フローチャート系・カンバンの画面 src/screens → public/flow.html・public/kanban.html）
+//   （共通の部品 src/kit → public/lib/*.js・public/claude-shim.js、フローチャート系の画面 src/screens/flow → public/flow.html）
+//   カンバン（src/screens/kanban。Svelte）は kanban.html。設計ボードツール用に、1つの JavaScript にまとめたもの（dist/artifact/kanban.js）も作る
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -16,7 +17,7 @@ export default defineConfig({
     client: {
       build: {
         rollupOptions: {
-          input: { index: "index.html", admin: "admin.html" }, // Svelte で作った画面（ほかの画面は public/ のまま）
+          input: { index: "index.html", admin: "admin.html", kanban: "kanban.html" }, // Svelte で作った画面（ほかの画面は public/ のまま）
         },
       },
     },

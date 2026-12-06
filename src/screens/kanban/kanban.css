@@ -1,21 +1,4 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<script src="/claude-shim.js"></script>
-<script src="/lib/profile.js"></script>
-<script src="/lib/kanban-kit.js"></script>
-<script src="/lib/ui-kit.js"></script>
-<script src="/lib/links.js"></script>
-<script src="/lib/history.js"></script>
-<script src="/lib/help.js"></script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>カンバン</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">
-<style>
-/* このファイルは vite/screens.ts が作る（元は src/screens/kanban/kanban.src.html と kanban.js）。アーティファクトでは Shadow DOM の中に入る（tools/make_artifact.py）
+/* カンバンの画面の見た目（main.ts が読み込んで入れる。設計ボードツールでは Shadow DOM の中に入れる：:root → :host、body → .app）
    上に道具のバー、まん中に列が横に並ぶ、カードを押すと右に詳しい欄 */
 :root {
   --canvas: #f3f4f6;
@@ -217,39 +200,3 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 #msg[hidden] { display: none; }
 #msg > div { background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: 18px 22px; max-width: 440px; line-height: 1.7; pointer-events: auto; box-shadow: var(--shadow); text-align: center; }
 #msg .btn { margin-top: 10px; }
-</style>
-</head>
-<body>
-<header>
-  <a class="back" id="back" href="/" hidden>← 図の一覧</a>
-  <span class="kind"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="1" y="1.5" width="4" height="13" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="1.5" width="4" height="9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="1.5" width="4" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>カンバン</span>
-  <input class="t-in" id="title" aria-label="カンバンの題名" value="カンバン" autocomplete="off">
-  <div class="tools">
-    <div class="find" role="search">
-      <label class="fq" data-ic="search"><input type="search" id="q" placeholder="カードを探す" aria-label="カードを探す" autocomplete="off"><kbd title="/ キーでここへ">/</kbd></label>
-      <button type="button" class="fbtn" id="f-who" aria-haspopup="listbox" aria-expanded="false" title="担当でしぼる"></button>
-      <button type="button" class="fbtn" id="f-label" aria-haspopup="listbox" aria-expanded="false" title="ラベルでしぼる"></button>
-      <button type="button" class="fclear" id="f-clear" hidden title="しぼり込みをやめて、全部のカードを出す"><span class="cnt" id="f-cnt"></span><span class="x" data-ic="close"></span></button>
-    </div>
-    <div class="fpop" id="f-pop" role="listbox" hidden></div>
-    <span class="sep"></span>
-    <button class="btn icon" id="undo" type="button" title="元に戻す（⌘Z）" aria-label="元に戻す"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3 2.5 6l3 3"/><path d="M2.8 6H10a3.5 3.5 0 0 1 0 7H7"/></svg></button>
-    <button class="btn icon" id="redo" type="button" title="やり直す（⇧⌘Z）" aria-label="やり直す"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3l3 3-3 3"/><path d="M13.2 6H6a3.5 3.5 0 0 0 0 7h3"/></svg></button>
-    <button class="btn" id="export" type="button" aria-haspopup="menu" data-ic="download">出力</button>
-    <button class="btn" id="hist" type="button" title="変更の履歴（版を残す・戻す）" data-ic="history">履歴</button>
-    <span class="status" id="status" role="status">読み込み中…</span>
-    <div id="people" hidden></div>
-  </div>
-</header>
-<main>
-  <div id="board" aria-label="カンバン"></div>
-  <aside id="drawer" hidden aria-label="カードの中身"></aside>
-  <div id="msg" hidden><div></div></div>
-</main>
-<div id="ghost" hidden></div>
-<div class="pop" id="pop" hidden role="menu"></div>
-<script>
-/*@@KANBAN@@*/
-</script>
-</body>
-</html>

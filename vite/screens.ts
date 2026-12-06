@@ -1,10 +1,10 @@
-// 図の画面のうち、いくつかのファイルを1枚にまとめて作るもの（前は tools/make_flow.py・make_kanban.py）
+// 図の画面のうち、いくつかのファイルを1枚にまとめて作るもの（前は tools/make_flow.py）
 //   /flow.html   … フローチャート・付箋ボード・画面遷移図・自由ボードの画面
 //                  元：src/screens/flow/flow.src.html（HTML と CSS）、flow.main.js・flow.part2.js・flow.part3.js（動き）
 //                  コメントとカーソル：src/screens/collab_block.js（ER図の画面と同じもの）を、図形・矢印・レーン向けの言葉に直して入れる
 //                  コメントの見た目の CSS は public/editor.html（ER図の画面）から取る
-//   /kanban.html … カンバンの画面。元：src/screens/kanban/kanban.src.html（HTML と CSS）、kanban.js（動き）
-//   どちらも動きは1つの <script> の中に入れる（設計ボードツールでは、この中身を Shadow DOM の中に入れて使うため）
+//   動きは1つの <script> の中に入れる（設計ボードツールでは、この中身を Shadow DOM の中に入れて使うため）
+//   （カンバンは 2026-12-05 から Svelte。src/screens/kanban と、ルートの kanban.html）
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -59,11 +59,4 @@ export function buildFlow(root: string): string {
 
   const js = rep(main, "/*@@PART2@@*/", rep(p2, "/*@@PART3@@*/", rep(p3, "/*@@COLLAB@@*/", b)));
   return rep(rep(src, "/*@@COLLAB_CSS@@*/", css), "/*@@MAIN@@*/", js);
-}
-
-export function buildKanban(root: string): string {
-  const src = read(root, "src", "screens", "kanban", "kanban.src.html");
-  const js = read(root, "src", "screens", "kanban", "kanban.js");
-  if (count(src, "/*@@KANBAN@@*/") !== 1 || js.toLowerCase().includes("</script")) throw new Error("kanban.src.html の /*@@KANBAN@@*/ が1つではないか、kanban.js に </script がある");
-  return all(src, "/*@@KANBAN@@*/", js);
 }
