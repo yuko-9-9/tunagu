@@ -159,8 +159,8 @@ Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけ�
 | `src/screens/` | 図の画面の元：`kanban/`（カンバン。Svelte。`KanbanApp.svelte`・`Card.svelte`・`Drawer.svelte`、動きと状態は `store.svelte.ts`、見た目は `kanban.css`、入口は `main.ts`）、`flow/`（フローチャート・付箋ボード・画面遷移図・自由ボード。枠は Svelte の `FlowShell.svelte`（上の道具のバー・図の種類と「整える」のメニュー・ヒント・お知らせ）、左のパレットは `Palette.svelte`、右の欄は `Panel.svelte`（何も選んでいないときの題名・数・タブは `PanelOverview.svelte`）。動き（図を描く・選ぶ・保存・コメントなど）は TypeScript の `engine/`（`core.ts` に状態、`render.ts` が描く、`panel.ts` が右の欄に何を出すか、`collab.ts` がコメントとカーソル など。どのファイルも頭に役目を書いてある）。Svelte が描く値は `ui.svelte.ts` の `FUI`、Svelte から engine を呼ぶ入口は `FA`。見た目は `flow.css`、入口は `main.ts`。付箋の上のバー・コメント欄、右の欄の操作は、まだ engine が作る HTML・つなぐ動き） |
 | `editor.html`・`src/screens/er/` | ER図の画面（`/b/<図>` で種類が ER図のとき、サーバーが返す）。枠は Svelte の `ErShell.svelte`（前の HTML のまま）、見た目は `er.css`、動きは TypeScript の `engine/`（`core.ts` に状態、`render.ts` が描く、`panel.ts` が右の欄、`collab.ts` がコメントとカーソル など。どのファイルも頭に役目を書いてある）、入口は `main.ts` |
 | `public/lib/`・`public/claude-shim.js` | 組み立てるときに `vite/plugin.ts` が書き出すもの（`src/kit` の型を消した JavaScript）。GitHub に上げない。直すのは元のほう |
-| `vite/` | 組み立てに足した処理：`plugin.ts`（上の書き出し。`npm run dev` の間は元を直すと書き出し直す。`npm run build` のときは、設計ボードツール用にカンバンとフローチャート系をそれぞれ1つの JavaScript（`dist/artifact/kanban.js`・`flow.js`）にまとめる。`flowModules()` は、フローチャート系の見た目（`virtual:flow-css`）と前の作り（`virtual:flow-legacy`）を画面に渡す）、`kit.ts`（型を消す。行と列がもとの .ts と同じになる）、`screens.ts`（フローチャート系の前の作りの JavaScript と見た目をまとめる。前の `make_flow.py`） |
-| `tools/make_artifact.py` ほか `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）を1枚の HTML に組み立てる（`npm run build` のあとで。`dist/client`・`dist/artifact` から読む）。ER図の部分は、まだ前の作りの `tools/er_legacy.html`（組み立てを Vite に移すときに、アプリと同じ `src/screens/er` にそろえる） |
+| `vite/` | 組み立てに足した処理：`plugin.ts`（上の書き出し。`npm run dev` の間は元を直すと書き出し直す。`npm run build` のときは、設計ボードツール用に ER図・フローチャート系・カンバンをそれぞれ1つの JavaScript（`dist/artifact/er.js`・`flow.js`・`kanban.js`）にまとめ、`artifact.ts` がそれを入れたページを作る。`flowModules()` は、フローチャート系の見た目（`virtual:flow-css`）を画面に渡す）、`artifact.ts`（設計ボードツールのページを組み立てる。前の `tools/make_artifact.py`）、`kit.ts`（型を消す。行と列がもとの .ts と同じになる）、`screens.ts`（フローチャート系の見た目に、コメントの見た目を ER図から入れる） |
+| `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）のページの道具：ER図の保存先の切りかえ（`artifact_erdb.js`）、図の画面の入れ物（`artifact_host.js`）、上のタブと図の一覧（`artifact_flows.js`）、アップデート情報（`artifact_releases.js`。ATS 版だけ）。ページは `npm run build` が作る（`vite/artifact.ts`） |
 | `vite.config.ts` | 組み立ての設定（Svelte と Cloudflare の Vite プラグイン） |
 | `wrangler.jsonc` | Worker の設定（名前＝URL・Durable Object・Access の値・どの道を先にサーバーが受け取るか） |
 | `tsconfig.json`・`tsconfig.worker.json`・`tsconfig.kit.json`・`tsconfig.engine.json`・`tsconfig.node.json` | 型の決まり（Svelte の画面／サーバー／共通の部品／図の画面の動き（フローチャート系・ER図の engine）／組み立て） |
@@ -176,7 +176,7 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | `npm run dev` | 手元で動かす（http://localhost:8787）。画面を直すとすぐ反映。※ この形では、公開範囲を変えたときに見られなくなった人の接続が切れない（Cloudflare の Vite プラグインの手元のサーバーが、サーバーから閉じた WebSocket を画面に伝えないため。2026-12 に確認） |
 | `npm run dev:full` | 組み立ててから `wrangler dev` で動かす（http://localhost:8787）。本番とまったく同じ通り道。画面を直したら、止めてもう一度 |
 | `npm run check` | 型を確かめる（Svelte の画面は svelte-check、サーバー・共通の部品・図の画面の動き・組み立ては tsc） |
-| `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker、`dist/artifact` が設計ボードツール用のカンバンとフローチャート系） |
+| `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker、`dist/artifact` が設計ボードツール：`page/index.html` が汎用版、`ATS版` は下の「8.」）。`ARTIFACT_ICONPACK=<アイコン集> npm run build` で、ページの横に iconpack.json も置く |
 | `npm run deploy` | 組み立てて、Cloudflare に公開する |
 | `npm run types` | Cloudflare の型（`worker-configuration.d.ts`）を作り直す |
 
@@ -188,8 +188,8 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | 2 | 共通の部品（`src/kit`）を TypeScript に。図の画面の組み立て（前の `make_flow.py`・`make_kanban.py`）を Vite に | 済み（2026-12-05。共通の部品の型は少しゆるめ：下） |
 | 3 | カンバンの画面を Svelte に | 済み（2026-12-05。アプリと設計ボードツールの両方） |
 | 4 | フローチャート系の画面の枠（パレット・右の欄・ダイアログ）を Svelte に。描く部分は TypeScript | 済み（2026-12-07：画面の入口を Vite に。枠・上の道具のバー・パレット・図の種類と「整える」のメニュー・ヒント・お知らせ・右の欄の形を Svelte に。動き（描く部分も）を TypeScript のモジュール（`src/screens/flow/engine`）に。アプリと設計ボードツールの両方。付箋の上のバー・コメント欄の形と、右の欄などの操作は、今は TypeScript の動きが作る HTML のまま） |
-| 5 | ER図の画面の枠を Svelte に。描く部分は TypeScript | 済み（2026-12-07：画面の入口を Vite に、枠（前の HTML のまま）を Svelte に、動きを TypeScript のモジュール（`src/screens/er/engine`）に。アプリだけ。設計ボードツールは6段目で） |
-| 6 | 設計ボードツール（アーティファクト）の組み立てを Vite に（`make_artifact.py` をやめる）。上の帯（`nav.js`）を Svelte に | これから |
+| 5 | ER図の画面の枠を Svelte に。描く部分は TypeScript | 済み（2026-12-07：画面の入口を Vite に、枠（前の HTML のまま）を Svelte に、動きを TypeScript のモジュール（`src/screens/er/engine`）に。設計ボードツールも同じもの） |
+| 6 | 設計ボードツール（アーティファクト）の組み立てを Vite に（`make_artifact.py` をやめる）。上の帯（`nav.js`）を Svelte に | 済み（2026-12-07：`npm run build` がページまで作る（`vite/artifact.ts`）。ER図もアプリと同じ `src/screens/er` から。上の帯は TypeScript（`src/kit/nav.ts`）のまま） |
 
 共通の部品の型（`tsconfig.kit.json`）：まだ素の JavaScript の画面と一緒に動くので、はじめは「型を書いていない引数は any」「null かもしれないものの確かめはしない」の2つをゆるめている。各画面を置き換える段階で強める。2段目では動きは変えていない（型を消した JavaScript が前と同じ構文なのを確かめた）
 
@@ -302,8 +302,9 @@ npm run deploy
 ER図の画面と同じものは、claude.ai のアーティファクト（汎用版と ATS 版）にもある。機能を足したら、このアプリと2つのアーティファクトの3つに入れる。
 
 - フローチャート・付箋ボード・画面遷移図・カンバンは、アーティファクトでは ER図と同じページの上のタブ（「ER図」「＋ 新しい図」）から作る。いくつでも作れて、中身は `flows/<id>/…` に入る（画面は Shadow DOM の中。入れ物は `tools/artifact_host.js`、タブは `tools/artifact_flows.js`）
-- 作り方：`npm run build` → `python3 tools/make_artifact.py . 汎用版.html` と `python3 tools/make_artifact.py . ATS版.html --ats <ATS の旧ページ>`（ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html。ATS の schema が入っているので、このリポジトリには入れない）
-- コメントとカーソルの部分は、ER図の画面（`src/screens/er/engine/collab.ts`）と、フローチャート系（`src/screens/flow/engine/collab.ts`。図形・矢印・レーンの言葉に直したもの）にそれぞれある。直すときは両方（設計ボードツールの ER図は、組み立てを Vite に移すまで `tools/er_legacy.html` の中も）
+- 作り方：`npm run build` で `dist/artifact/page/index.html`（汎用版）ができる。ATS 版は `ARTIFACT_ATS=<ATS の旧ページ> npm run build` で `dist/artifact/ats/index.html` もできる（ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html。ATS の schema が入っているので、このリポジトリには入れない。dist/ も GitHub に上げない）。アイコン集は `ARTIFACT_ICONPACK=<tools/make_iconpack.py で作ったファイル>` を足すと、それぞれのページの横に iconpack.json として置く（出すときは index.html と一緒に）
+- ATS 版のページだけの値（ER図の題名・説明・比べる元・枠の色の注記）は、ページの `window.__erPage` に入れ、ER図の画面が読む。ATS 版には、このアプリのこと（名前・置き場所など）を書かない（組み立てるときに確かめて、残っていたら止まる）
+- コメントとカーソルの部分は、ER図の画面（`src/screens/er/engine/collab.ts`）と、フローチャート系（`src/screens/flow/engine/collab.ts`。図形・矢印・レーンの言葉に直したもの）にそれぞれある。直すときは両方
 
 ---
 

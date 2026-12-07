@@ -24,7 +24,7 @@ export const ST = {
   newIdx: 0,
 } as Record<string, any>;
 
-export const SCH_EMBED = null; // 図に埋め込んだ比べる元（保存先に meta/schema がないときに使う） // 保存先の meta/schema から読む（なければ比べない）
+export const SCH_EMBED = (window.__erPage && window.__erPage.sch) || null; // 図に埋め込んだ比べる元（保存先に meta/schema がないときに使う。設計ボードツールの ATS 版はページに入れる：window.__erPage） // 保存先の meta/schema から読む（なければ比べない）
 export const ROW_H = 24, HEAD_H = 38, HEAD_L = 50, PAD_B = 10, NS = "http://www.w3.org/2000/svg";
 export const headH = (t?) => (t.label ? HEAD_L : HEAD_H); // 論理名があると見出しが2行になる（上に物理名、下に小さく論理名）
 export const KIND = {
@@ -35,7 +35,7 @@ export const KIND = {
   junction: { label: "中間テーブル", base: "#808080", head: "#666666", color: "灰色" },
   view: { label: "view テーブル", base: "#1a1a1a", head: "#1a1a1a", color: "黒" },
 };
-export const FRAME_COLORS = [ // くすみカラー12色。4番目は大枠の線の色（同じ色相の濃い色）
+export const FRAME_COLORS = (window.__erPage && window.__erPage.frameColors) || [ // くすみカラー12色。4番目は大枠の線の色（同じ色相の濃い色）。5番目があれば色の注記（設計ボードツールの ATS 版：window.__erPage）
   ["white", "Snow", "#ffffff", "#8a8a8a"],
   ["ivory", "Ivory", "#f8f8f4", "#7c7c6b"],
   ["greige", "Greige", "#e5e2dc", "#81796a"],

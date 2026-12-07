@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join, sep } from "node:path";
 import { compileKit, kitFiles } from "./kit.ts";
 import { flowCss, flowSources } from "./screens.ts";
+import { buildArtifactPages } from "./artifact.ts";
 
 // 書き出すもの：public/ の中の場所 → 作り方
 export function outputs(root: string): Map<string, () => string> {
@@ -42,10 +43,11 @@ export function legacyPages(): Plugin {
       root = c.root;
       writeOutputs(root);
     },
-    // npm run build のとき：設計ボードツール用に、Svelte の図の画面を1つの JavaScript にまとめる（dist/artifact。tools/make_artifact.py が読む）
+    // npm run build のとき：設計ボードツール用に、Svelte の図の画面を1つの JavaScript にまとめる（dist/artifact/er.js・flow.js・kanban.js）。そのあと、それを入れた設計ボードツールのページを作る（vite/artifact.ts）
     async closeBundle() {
       if (this.environment.name !== "client") return;
       await buildArtifactBundles(root);
+      buildArtifactPages(root); // 設計ボードツールのページ（vite/artifact.ts）
     },
     configureServer(server) {
       const watched = [join(root, "src", "kit") + sep, join(root, "src", "screens") + sep];
@@ -68,7 +70,8 @@ export function legacyPages(): Plugin {
 export async function buildArtifactBundles(root: string) {
   const { build } = await import("vite");
   const { svelte } = await import("@sveltejs/vite-plugin-svelte");
-  for (const [name, entry] of [["kanban", "src/screens/kanban/main.ts"], ["flow", "src/screens/flow/main.ts"]]) {
+  const NAMES: Record<string, string> = { kanban: "KanbanScreen", flow: "FlowScreen", er: "ErScreen" };
+  for (const [name, entry] of [["kanban", "src/screens/kanban/main.ts"], ["flow", "src/screens/flow/main.ts"], ["er", "src/screens/er/artifact.ts"]]) {
     await build({
       configFile: false, root, logLevel: "warn", publicDir: false,
       plugins: [svelte(), flowModules()],
@@ -76,7 +79,7 @@ export async function buildArtifactBundles(root: string) {
       build: {
         outDir: join(root, "dist", "artifact"), emptyOutDir: name === "kanban", copyPublicDir: false, minify: true,
         cssMinify: false, // 見た目は元のまま入れる（main.ts が Shadow DOM 用に :root・body の行を書きかえるため）
-        lib: { entry: join(root, entry), formats: ["iife"], name: name === "kanban" ? "KanbanScreen" : "FlowScreen", fileName: () => name + ".js" },
+        lib: { entry: join(root, entry), formats: ["iife"], name: NAMES[name], fileName: () => name + ".js" },
       },
     });
   }

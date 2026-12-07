@@ -38,7 +38,7 @@ export function onData() {
 }
 export async function start() {
   toolsState(); renderPanel(true);
-  if (!window.claude || typeof window.claude.use !== "function") { showMsg("保存先につながりません。図の一覧から開き直してください。"); setStatus("err", "保存先が使えません"); return; }
+  if (!window.claude || typeof window.claude.use !== "function") { showMsg(window.__erUse ? "この表示では保存先が使えません。claude.ai で開いてください。" /* 設計ボードツール（window.__erUse がある）を claude.ai の外で開いたとき */ : "保存先につながりません。図の一覧から開き直してください。"); setStatus("err", "保存先が使えません"); return; }
   ST.db = await (window.__erUse ? window.__erUse("db") : window.claude.use("db")); // アーティファクトでは、ER図を切りかえられる入れ物（tools/artifact_erdb.js）
   if (!ST.db) { showMsg("保存先が使えません。サインインしているか確かめてください。"); setStatus("err", "保存先が使えません"); return; }
   try { const user = await window.claude.use("user"); const c = user ? await user.can("data.write") : null; ST.canWrite = c !== false; } catch (_) { ST.canWrite = true; }

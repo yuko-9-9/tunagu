@@ -200,5 +200,6 @@ declare global {
     __erDb?: { setBoard(b: string | null): void; base(): string };
     __erApp?: { focus(id: string): void; busy(): boolean; reset(): void; [k: string]: any }; // 設計ボードツールから使う入口（src/screens/er/engine/start.ts）
     __onErTitle?: (title: string) => void; // ER図の題名を変えたとき（設計ボードツールのタブの名前）
+    __erPage?: { title?: string; sub?: string; sch?: any; frameColors?: any[] }; // 設計ボードツールのページごとの ER図の題名・説明・比べる元・枠の色（vite/artifact.ts が入れる）
   }
 }

@@ -1,12 +1,14 @@
 <!-- ER図の画面の枠（前は public/editor.html の body）。中身（表・線・右の欄など）は動き（engine。TypeScript）が id で探して入れる。
-     main.ts が、この枠を出したあとに engine を読み込む（id は前と同じ） -->
+     mount.ts が出し、そのあとに engine を読み込む（id は前と同じ） -->
 <svelte:options runes />
-<script lang="ts"></script>
+<script lang="ts">
+  const PG = window.__erPage || {}; // 設計ボードツールのページごとの題名・説明（vite/artifact.ts が入れる。アプリにはない）
+</script>
 <header>
   <div>
     <a class="back" href="/" hidden>← 図の一覧</a>
-    <input id="h-title" class="t-in" aria-label="ページの題名" value="ER図" autocomplete="off">
-    <input id="h-sub" class="s-in" aria-label="題名の下の説明" value="" placeholder="説明（クリックで書けます）" autocomplete="off">
+    <input id="h-title" class="t-in" aria-label="ページの題名" value={PG.title ?? "ER図"} autocomplete="off">
+    <input id="h-sub" class="s-in" aria-label="題名の下の説明" value={PG.sub ?? ""} placeholder="説明（クリックで書けます）" autocomplete="off">
   </div>
   <div class="tools">
     <button class="btn ic icon" id="undo" type="button" title="元に戻す（⌘Z）" aria-label="元に戻す" data-ic="undo"></button>

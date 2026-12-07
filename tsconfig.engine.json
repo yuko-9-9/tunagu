@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/screens/flow/main.ts", "src/screens/flow/engine/**/*.ts", "src/screens/flow/virtual.d.ts", "src/screens/er/main.ts", "src/screens/er/engine/**/*.ts", "src/kit/types.ts", "src/kit/env.d.ts"]
+  "include": ["src/screens/flow/main.ts", "src/screens/flow/engine/**/*.ts", "src/screens/flow/virtual.d.ts", "src/screens/er/main.ts", "src/screens/er/artifact.ts", "src/screens/er/engine/**/*.ts", "src/kit/types.ts", "src/kit/env.d.ts"]
 }

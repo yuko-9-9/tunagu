@@ -1,4 +1,4 @@
-// カンバンの画面の入口。アプリ（kanban.html）と設計ボードツール（Shadow DOM の中。tools/make_artifact.py が入れる）の両方で使う
+// カンバンの画面の入口。アプリ（kanban.html）と設計ボードツール（Shadow DOM の中。vite/artifact.ts が入れる）の両方で使う
 //   見た目（kanban.css）はここで入れる（../style.ts）
 import { flushSync, mount } from "svelte";
 import css from "./kanban.css?inline";
