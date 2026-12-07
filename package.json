@@ -6,7 +6,7 @@
     "dev": "vite dev",
     "deploy": "npm run build && wrangler deploy",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.kit.json && tsc -p tsconfig.flow.json && tsc -p tsconfig.node.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.kit.json && tsc -p tsconfig.engine.json && tsc -p tsconfig.node.json",
     "types": "wrangler types --strict-vars=false",
     "dev:full": "vite build && wrangler dev"
   },

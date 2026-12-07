@@ -1,6 +1,6 @@
 /* ---------- アーティファクト：ER図の保存先を切りかえる（ER図をいくつも作れるように） ----------
    ページの ER図（最初からある1枚）はページの直下（tables・edges…）、あとから作った ER図は flows/<id>/…（自分だけなら data/users/<自分>/<id>/…）。
-   ER図の画面（public/editor.html）は window.__erUse("db") でこの入れ物を受け取り、window.__erDb.setBoard(場所) で中身が入れかわる */
+   ER図の画面（tools/er_legacy.html。アプリは src/screens/er）は window.__erUse("db") でこの入れ物を受け取り、window.__erDb.setBoard(場所) で中身が入れかわる */
 (() => {
   "use strict";
   let raw = null, base = ""; // base：""（ページの直下）か "flows/<id>/" など

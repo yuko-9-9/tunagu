@@ -48,7 +48,7 @@ export function legacyPages(): Plugin {
       await buildArtifactBundles(root);
     },
     configureServer(server) {
-      const watched = [join(root, "src", "kit") + sep, join(root, "src", "screens") + sep, join(root, "public", "editor.html")];
+      const watched = [join(root, "src", "kit") + sep, join(root, "src", "screens") + sep];
       server.watcher.add(watched);
       server.watcher.on("change", (f) => {
         if (!watched.some((w) => f.startsWith(w))) return;

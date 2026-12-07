@@ -152,6 +152,9 @@ export interface ErHistoryApi {
 export interface ClaudeApi { use(name: string): Promise<any> }
 
 declare global {
+  // ER図の画面（src/screens/er/engine）が window. を付けずに使う共通の部品（ふつうの script が window に入れるので、そのまま届く）
+  var PrismaER: PrismaERApi;
+  var ErLinks: ErLinksApi | undefined;
   // 型を書いていない値の入れ物（図の中身・設定など）。部品の中で、まだ細かく型を書いていないところに使う
   type Dict = Record<string, any>;
   interface Window {
@@ -193,5 +196,9 @@ declare global {
     __onKindChange?: (kind: string) => Promise<void> | void; // 図の種類を変えたとき（設計ボードツール：図の一覧に入れる）
     __flowSave?: (filename: string, blob: Blob) => Promise<void>; // 書き出し（設計ボードツールの downloads）
     __flowApp?: { busy(): boolean; reset(): void; refit(): void; focus(id: string): void }; // 設計ボードツールから使う入口（src/screens/flow/engine/start.ts）
+    __erUse?: (name: string) => Promise<any>; // ER図の保存先などの入り口（設計ボードツール：tools/artifact_erdb.js。ER図をいくつも持つため）
+    __erDb?: { setBoard(b: string | null): void; base(): string };
+    __erApp?: { focus(id: string): void; busy(): boolean; reset(): void; [k: string]: any }; // 設計ボードツールから使う入口（src/screens/er/engine/start.ts）
+    __onErTitle?: (title: string) => void; // ER図の題名を変えたとき（設計ボードツールのタブの名前）
   }
 }

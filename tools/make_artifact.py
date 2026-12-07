@@ -1,12 +1,12 @@
 """アプリの組み立てた画面（dist/client）→ claude.ai のアーティファクト用の1枚の HTML（保存先はアーティファクトの db。共通の部品を中に入れる）
    npm run build のあとで：python3 tools/make_artifact.py <アプリのフォルダ> <出力> [--ats <ats_extra.json か、ATS の旧ページ index.html>]   … --ats は ATS 用（題名・説明・埋め込みの schema・Figma の色の注記）
    ATS の旧ページは Obsidian の ATS/ER図エディタ/ER図エディタ 公開版 index.html（ATS の schema が入っているので、リポジトリには入れない）
-   ER図の画面（dist/client/editor.html）に、フローチャート・付箋ボード・画面遷移図（dist/artifact/flow.js。アプリの flow.html と同じ画面）、カンバン（dist/artifact/kanban.js。アプリの kanban.html と同じ Svelte の画面）も入れる。
+   ER図の画面（tools/er_legacy.html。前の作りのまま）に、フローチャート・付箋ボード・画面遷移図（dist/artifact/flow.js。アプリの flow.html と同じ画面）、カンバン（dist/artifact/kanban.js。アプリの kanban.html と同じ Svelte の画面）も入れる。
    共通の部品は dist/client/lib/*.js（元は src/kit/*.ts）。dist/artifact/*.js は vite/plugin.ts が作ったもの"""
 import sys, re, json
 root, dst = sys.argv[1], sys.argv[2]
 ats_src = sys.argv[4] if len(sys.argv) > 4 and sys.argv[3] == "--ats" else None
-s = open(f"{root}/dist/client/editor.html", encoding="utf-8").read()
+s = open(str(__import__("pathlib").Path(__file__).resolve().parent / "er_legacy.html"), encoding="utf-8").read()  # ER図の画面（前の作りのまま。アプリは src/screens/er に移した。設計ボードツールの組み立てを Vite に移すときに入れかえる）
 lib = open(f"{root}/dist/client/lib/prisma-er.js", encoding="utf-8").read()
 def rep(a, b):
     global s

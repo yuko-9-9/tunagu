@@ -1,0 +1,30 @@
+// ER図の画面の動き（前の素の JavaScript を TypeScript のモジュールに分けたもの）。各モジュールの init を、前と同じ順で動かす
+import { init as core } from "./core";
+import { init as schema } from "./schema";
+import { init as render } from "./render";
+import { init as notes } from "./notes";
+import { init as view } from "./view";
+import { init as save } from "./save";
+import { init as edit } from "./edit";
+import { init as pointer } from "./pointer";
+import { init as panel } from "./panel";
+import { init as search } from "./search";
+import { init as head } from "./head";
+import { init as newtables } from "./newtables";
+import { init as collab } from "./collab";
+import { init as start } from "./start";
+
+core();
+schema();
+render();
+notes();
+view();
+save();
+edit();
+pointer();
+panel();
+search();
+head();
+newtables();
+collab();
+start();

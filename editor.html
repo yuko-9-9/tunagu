@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- ER図の画面（/b/<図> で、種類が ER図のとき src/worker が返す）。画面は src/screens/er（枠は ErShell.svelte、動きは engine）
+     先に読み込む共通の部品（/lib/*.js。元は src/kit）。vite-ignore は「Vite でまとめない」の印（組み立てると消える） -->
+<script vite-ignore src="/claude-shim.js"></script>
+<script vite-ignore src="/lib/profile.js"></script>
+<script vite-ignore src="/lib/prisma-er.js"></script>
+<script vite-ignore src="/lib/ui-kit.js"></script>
+<script vite-ignore src="/lib/flow-kit.js"></script>
+<script vite-ignore src="/lib/kanban-kit.js"></script>
+<script vite-ignore src="/lib/samples.js"></script>
+<script vite-ignore src="/lib/links.js"></script>
+<script vite-ignore src="/lib/history.js"></script>
+<script vite-ignore src="/lib/help.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ER図</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">
+<!-- 画面。head に置く（上の帯 nav.js（src/worker が head の最後に defer で足す）より先に動いて、題名の欄を出しておくため） -->
+<script type="module" src="/src/screens/er/main.ts"></script>
+</head>
+<body>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Tunagu の裏側（Cloudflare Worker ＋ Durable Object）。道の振り分けは Hono（https://hono.dev）
 //   /                       図の一覧（index.html。Svelte の画面：src/client/list）
 //   /admin                  管理画面（admin.html。Svelte の画面：src/client/admin。管理者だけ。ほかの人には 404）
-//   /b/<id>                 図の画面（ER図は public/editor.html、カンバンは kanban.html（元は src/screens/kanban）、
+//   /b/<id>                 図の画面（ER図は editor.html（元は src/screens/er）、カンバンは kanban.html（元は src/screens/kanban）、
 //                           フローチャート・付箋ボード・画面遷移図・自由ボードは flow.html（元は src/screens/flow）。種類は window.__flowKind で渡す）
 //   /api/boards             図の一覧を返す（GET）／図を作る（POST { name, type, scope, share, emails }。type は TYPES のどれか）
 //   公開範囲（scope）：みんな（all）／選んだ人だけ（some）／自分だけ（me）。変えられるのは図を作った人だけ（管理者はどの図も）。

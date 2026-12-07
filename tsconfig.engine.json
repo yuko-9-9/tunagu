@@ -1,5 +1,5 @@
 {
-  // フローチャート系の画面の動き（src/screens/flow/engine。前の作りを TypeScript のモジュールに分けたもの）の型の決まり。npm run check で確かめる
+  // 図の画面の動き（src/screens/flow/engine・src/screens/er/engine。前の素の JavaScript を TypeScript のモジュールに分けたもの）の型の決まり。npm run check で確かめる
   //   前の作りをそのまま移したので、はじめはゆるめ（共通の部品 tsconfig.kit.json と同じく、型を書いていない引数は any、null の確かめなし）。
   //   右の欄などの操作を Svelte の部品に移しながら強める。Svelte の部品（tsconfig.json。きびしい決まり）からは、ui.svelte.ts を通してだけつながる
   "compilerOptions": {
@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/screens/flow/main.ts", "src/screens/flow/engine/**/*.ts", "src/screens/flow/virtual.d.ts", "src/kit/types.ts", "src/kit/env.d.ts"]
+  "include": ["src/screens/flow/main.ts", "src/screens/flow/engine/**/*.ts", "src/screens/flow/virtual.d.ts", "src/screens/er/main.ts", "src/screens/er/engine/**/*.ts", "src/kit/types.ts", "src/kit/env.d.ts"]
 }
