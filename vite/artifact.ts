@@ -95,6 +95,7 @@ ${ats ? 'window.__hasEmbedSchema = true; window.__wsName = "設計ボードツ�
 </script>
 ${erPage ? `<script>window.__erPage = ${JSON.stringify(erPage).replace(/<\//g, "<\\/")}; // ER図の題名・説明・比べる元・枠の色</script>\n` : ""}${S(tool("artifact_erdb.js"))}${S(lib("prisma-er"))}${S(lib("ui-kit"))}${S(lib("flow-kit"))}${S(lib("kanban-kit"))}${S(lib("samples"))}${S(lib("links"))}${S(lib("history"))}${S(lib("help"))}${ipack}${S(lib("icons"))}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+<meta name="claude:search" content="ER図・フローチャート・付箋ボード・画面遷移図・カンバンを、みんなで一緒に描いて直せる設計用のボード。表と列、矢印、付箋、枠を置いて、コメントと絵文字でやりとりする。図の中を言葉で探したり、いくつも選んでまとめて動かしたりできる。ホワイトボードやER図エディタに近い道具。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=LINE+Seed+JP:wght@400;700;800&display=swap" rel="stylesheet">

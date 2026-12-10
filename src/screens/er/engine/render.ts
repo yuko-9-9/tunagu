@@ -1,5 +1,5 @@
 // 描く：大枠・グループ・線・表・付箋と、大枠・グループで絞る（ほかを薄くする）、列の論理名
-import { $, E, F, LG_MAX, LG_MIN, LG_PX, ROW_H, S, SPREAD, ST, T, clipText, el, em, esc, frameDeep, frameFill, frameKey, gE, gF, gL, gT, headH, num, rowCenter, rowIdx, svg } from "./core";
+import { $, E, F, LG_MAX, LG_MIN, LG_PX, QHIT, ROW_H, S, SPREAD, ST, T, clipText, el, em, esc, frameDeep, frameFill, frameKey, gE, gF, gL, gT, headH, inMulti, num, rowCenter, rowIdx, svg } from "./core";
 import { schCol, schT } from "./schema";
 import { renderEdges, renderTables } from "./route";
 import { placeNoteEdit, renderNotes } from "./notes";
@@ -69,7 +69,7 @@ export function renderFrames() {
   const ids = [...S.frames.keys()].sort((a, b) => { const fa = F(a), fb = F(b); return (isGroup(fa) as any) - (isGroup(fb) as any) || fb.w * fb.h - fa.w * fa.h; });
   for (const id of ids) {
     const f = F(id), grp = isGroup(f);
-    const g = el("g", { class: "frm" + (grp ? " grp" : "") + (ST.sel?.type === "frame" && ST.sel.id === id ? " sel" : ""), "data-fid": id }, gF);
+    const g = el("g", { class: "frm" + (grp ? " grp" : "") + ((ST.sel?.type === "frame" && ST.sel.id === id) || inMulti("f:" + id) ? " sel" : "") + (QHIT.has(id) ? " qhit" : ""), "data-fid": id }, gF);
     const fill = grp ? (f.color && frameKey(f.color) !== "white" ? frameFill(f.color) : "#ffffff") : frameFill(f.color); // グループは白で塗る（Miro の決まりと同じ）
     el("rect", { class: "box", x: f.x, y: f.y, width: f.w, height: f.h, rx: grp ? 14 : 10, fill, "fill-opacity": grp ? 0.82 : 1, stroke: grp ? "#4f5966" : frameDeep(f.color), "data-fbody": id }, g);
     el("rect", { class: "grab", x: f.x, y: f.y, width: f.w, height: grp ? 46 : 64, "data-flabel": id }, g);

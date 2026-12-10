@@ -102,6 +102,7 @@ export const undoStack = [], redoStack = [];
 export let hoverNode = null;
 export const T = (id?) => { const n = S.nodes.get(id); return n ? { ...n, id } : null; };
 export const F = (id?) => { const f = S.frames.get(id); return f ? { ...f, id } : null; };
+export const QHIT = new Set<string>(); // 「図の中を探す」で当たった物の id（図形・レーン・グループ・矢印）。描くときに印を付ける（search.ts）
 export const isGroup = (f?) => !!f && f.kind === "group";
 export const nodeLabel = (id?) => { const n = S.nodes.get(id); if (!n) return "?"; const t0 = String(n.text || "").split("\n")[0].trim(), t = t0 ? (t0.length > 18 ? t0.slice(0, 18) + "…" : t0) : SHAPES[n.shape] ? SHAPES[n.shape].label : "図形"; return n.code ? n.code + " " + t : t; };
 export const themeOf = (c?) => THEMES[c] || THEMES.blue;

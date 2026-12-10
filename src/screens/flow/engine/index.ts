@@ -14,6 +14,7 @@ import { init as stk } from "./stk";
 import { init as collab } from "./collab";
 import { init as start } from "./start";
 import { init as paste } from "./paste";
+import { init as search } from "./search";
 
 core();
 select();
@@ -30,3 +31,4 @@ stk();
 collab();
 start();
 paste();
+search();

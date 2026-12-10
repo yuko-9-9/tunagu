@@ -68,6 +68,7 @@ export function snapGuides(b?, others?) {
 }
 export function renderOverlay() {
   gX.textContent = "";
+  if (ST.act?.type === "box" && ST.act.now) { const [x0, y0] = ST.act.start, [x1, y1] = ST.act.now; el("rect", { class: "selbox", x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) }, gX); } // 囲んで選ぶ
   if (ST.act?.guides) {
     const k = ST.view.k, G = ST.act.guides;
     for (const [x1, y1, x2, y2] of G.lines) el("line", { class: "guide", x1, y1, x2, y2 }, gX);

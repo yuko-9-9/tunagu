@@ -1,5 +1,5 @@
 // 付箋（ER図の上のメモ）と、付箋の上のバー
-import { $, S, ST, clone, el, em, esc, gN, panel, stage } from "./core";
+import { $, QHIT, S, ST, clone, el, em, esc, gN, inMulti, panel, stage } from "./core";
 import { requestRender } from "./render";
 import { apply } from "./save";
 import { renderPanel, select } from "./panel";
@@ -35,8 +35,8 @@ export function wrapNote(text?, maxW?, fs = 14) {
 export function renderNotes() {
   gN.textContent = "";
   for (const [id] of S.notes) {
-    const n = NT(id), clear = noteClear(n), [fill] = clear ? ["transparent"] : NOTE_C[n.color] || NOTE_C.yellow, ink = window.UIKit.inkOf(n.color, n.ink), on = ST.sel?.type === "note" && ST.sel.id === id, w = n.w, h = n.h;
-    const g = el("g", { class: "note" + (on ? " sel" : "") + (clear ? " clear" : ""), "data-nid": id, transform: `translate(${n.x},${n.y})` }, gN);
+    const n = NT(id), clear = noteClear(n), [fill] = clear ? ["transparent"] : NOTE_C[n.color] || NOTE_C.yellow, ink = window.UIKit.inkOf(n.color, n.ink), on = (ST.sel?.type === "note" && ST.sel.id === id) || inMulti("n:" + id), w = n.w, h = n.h;
+    const g = el("g", { class: "note" + (on ? " sel" : "") + (clear ? " clear" : "") + (QHIT.has(id) ? " qhit" : ""), "data-nid": id, transform: `translate(${n.x},${n.y})` }, gN);
     if (clear) el("rect", { class: "nb", x: 0, y: 0, width: w, height: h, fill: "transparent" }, g); // 背景なし（テキスト）：選べるように透明な当たりだけ
     else {
       el("path", { class: "nb", d: `M2,0H${w - 2}Q${w},0 ${w},2V${h - 18}L${w - 18},${h}H2Q0,${h} 0,${h - 2}V2Q0,0 2,0Z`, fill }, g);
@@ -58,7 +58,7 @@ export function renderNotes() {
       el("circle", { cx: 9, cy: 9, r: 10, fill: "#fff", stroke: colorOf(n.by), "stroke-width": 1.4 }, fg);
       el("image", { href: faceOf(n.by), x: 0, y: 0, width: 18, height: 18, "clip-path": "url(#face)", preserveAspectRatio: "xMidYMid slice" }, fg);
     }
-    if (on && ST.canWrite) el("rect", { class: "nrs", x: w - 5, y: h - 5, width: 10, height: 10, rx: 2, "data-nresize": id }, g);
+    if (on && ST.canWrite && ST.sel?.type === "note") el("rect", { class: "nrs", x: w - 5, y: h - 5, width: 10, height: 10, rx: 2, "data-nresize": id }, g);
   }
   renderStk();
 }

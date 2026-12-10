@@ -46,6 +46,10 @@
     <button class="btn" id="arrange" type="button" bind:this={arrBtn} onclick={toggleArr} disabled={FUI.arrangeOff} title="矢印のつながりで自動で並べる"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="1.5" width="6" height="3.5" rx="1"/><rect x="1.5" y="11" width="5" height="3.5" rx="1"/><rect x="9.5" y="11" width="5" height="3.5" rx="1"/><path d="M8 5v3M4 11V8h8v3"/></svg>整える</button>
     <button class="btn" id="cm-mode" type="button" aria-pressed={FUI.cmMode} title="コメント（C）" data-ic="chat">コメント</button>
     <button class="btn" id="hist" type="button" title="変更の履歴（版を残す・戻す）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 8a5.8 5.8 0 1 0 1.7-4.1"/><path d="M2 2.5v2.6h2.6"/><path d="M8 5v3.2l2.2 1.4"/></svg>履歴</button>
+    <div class="search">
+      <input id="q" type="search" placeholder="図の中を探す（⌘F）" autocomplete="off" aria-label="図の中を探す（図形・付箋・文字・レーン・グループ・矢印の文言）" title="図形・付箋・文字・レーン・グループ・矢印の文言から探します。Enter で次へ、⇧Enter で前へ、Esc で消す" role="combobox" aria-expanded="false" aria-controls="qlist">
+      <ul id="qlist" role="listbox" hidden></ul>
+    </div>
     <span class="status" class:err={FUI.statusErr} id="status" role="status">{FUI.status}</span>
     <div id="people" hidden={FUI.peopleHidden}>{#each FUI.people as p (p.id)}<button type="button" data-person={p.id} title={p.title} aria-label={p.label} style="border-color:{p.color}"><img alt="" src={p.src}></button>{/each}{#if FUI.peopleMore}<span class="more">+{FUI.peopleMore}</span>{/if}</div>
     <button class="btn icon pn-tog" id="pn-tog" type="button" data-ic="panel" aria-pressed="true" title="右の欄をしまう"></button>

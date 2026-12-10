@@ -18,7 +18,7 @@
     <label class="btn tog" title="表の列名の横に、日本語の論理名を出します（表の幅は論理名の分をいつも空けてあるので、切り替えても表は動きません）。この切り替えは自分の画面だけで、ほかの人の表示は変わりません"><input type="checkbox" id="tog-logical">列の論理名</label>
     <select class="btn" id="focus-sel" aria-label="大枠・グループで絞る" title="選んだ大枠（またはグループ）と、そこにつながる表だけを目立たせます"><option value="">絞り込み：なし</option></select>
     <div class="search">
-      <input id="q" type="search" placeholder="表を探す" autocomplete="off" aria-label="表を探す" role="combobox" aria-expanded="false" aria-controls="qlist">
+      <input id="q" type="search" placeholder="図の中を探す（⌘F）" autocomplete="off" aria-label="図の中を探す（表・列・付箋・大枠・線の文言）" title="表・列・付箋・大枠・線の文言から探します。Enter で次へ、⇧Enter で前へ、Esc で消す" role="combobox" aria-expanded="false" aria-controls="qlist">
       <ul id="qlist" role="listbox" hidden></ul>
     </div>
     <span class="status" id="status" role="status">読み込み中…</span>
@@ -67,7 +67,8 @@
           <li><b>名前・列を直す</b>表をクリック → 右の欄で書きかえる</li>
           <li><b>列を足す・消す</b>右の欄の <span class="ui">＋ 行を追加</span> ／ 行の <span class="ui danger">×</span></li>
           <li><b>列の並べ替え</b>右の欄の行の <span class="ui">⠿</span> をドラッグ</li>
-          <li><b>消す</b>表をクリック → <kbd>Delete</kbd>（つながっている線も消えます）</li></ol></section>
+          <li><b>消す</b>表をクリック → <kbd>Delete</kbd>（つながっている線も消えます）</li>
+          <li><b>いくつも選ぶ</b><kbd>⇧</kbd> か <kbd>⌘</kbd> を押しながらクリックで足す・外す。押しながらあいている所をドラッグで囲んで選ぶ（<kbd>⌘A</kbd> で全部）。選んだどれかをドラッグすると、まとめて動きます（付箋・枠も）。<kbd>Delete</kbd> でまとめて消す</li></ol></section>
         <section class="card"><svg viewBox="0 0 240 86" aria-hidden="true"><g><rect x="16" y="16" width="78" height="54" rx="5" fill="#fff"/><rect x="16" y="16" width="78" height="54" rx="5" fill="#12cdd4" fill-opacity=".3"/><path d="M16 21a5 5 0 0 1 5-5h68a5 5 0 0 1 5 5v7H16z" fill="#42878a"/><rect x="16" y="36" width="78" height="12" fill="#2563eb" fill-opacity=".14"/></g><g><rect x="146" y="16" width="78" height="54" rx="5" fill="#fff"/><rect x="146" y="16" width="78" height="54" rx="5" fill="#12cdd4" fill-opacity=".3"/><path d="M146 21a5 5 0 0 1 5-5h68a5 5 0 0 1 5 5v7h-78z" fill="#42878a"/></g><circle cx="94" cy="42" r="6" fill="#fff" stroke="#2563eb" stroke-width="2.4"/><path d="M100 42c20 0 26 14 46 14" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/><path d="M138 50l9 6-10 3z" fill="#2563eb"/></svg><h3>線（表どうしのつながり）</h3><ol>
           <li><b>つなぐ</b>表の行の横に出る <b style="display:inline;color:var(--focus)">○</b> を、相手の表までドラッグ</li>
           <li><b>記号・文言を変える</b>線をクリック → 右の欄</li>
@@ -85,8 +86,8 @@
           <li><b>画面を動かす</b>何もない所をドラッグ、またはスクロール</li>
           <li><b>拡大・縮小</b><kbd>⌘</kbd>＋スクロール、左下の <span class="ui">−</span> <span class="ui">＋</span></li>
           <li><b>全体を見る</b>左下の <span class="ui">全体を表示</span></li>
-          <li><b>表を探す</b>上の「表を探す」に名前を入れる</li>
-          <li><b>コメント</b>上の <span class="ui">💬 コメント</span>（<kbd>C</kbd>）→ 表・線・枠や図の上をクリック。吹き出しを押すとやりとりと絵文字。吹き出しはドラッグで動かせる。右の欄の「コメント」タブに返信も含めた一覧（検索できる）</li>
+          <li><b>図の中を探す</b>上の「図の中を探す」（<kbd>⌘F</kbd>・<kbd>/</kbd>）に言葉を入れる。表・列（物理名・論理名・型）・付箋・大枠・グループ・線の文言から探し、当たった物は図の上で黄色に。<kbd>Enter</kbd> で次へ、<kbd>⇧Enter</kbd> で前へ、<kbd>Esc</kbd> で消す。全角・半角、カタカナ・ひらがな、大文字・小文字、_ や - のちがいは気にしなくて大丈夫。空白で区切ると、全部ふくむ物だけ</li>
+          <li><b>コメント</b>上の <span class="ui">💬 コメント</span>（<kbd>C</kbd>）→ 表・線・枠や図の上をクリック。吹き出しを押すとやりとりと絵文字。やりとりの上の ● で吹き出しに色（目印）、外を押すと閉じる。吹き出しはドラッグで動かせる。右の欄の「コメント」タブに返信も含めた一覧（検索・色で絞れる）</li>
           <li><b>列の論理名</b>上の <span class="ui">列の論理名</span> で出す・出さないを切り替え（自分の画面だけ）。書きかえは表をクリック → 右の欄の各行の下</li>
           <li><b>保存</b>自動です（右上に少しの間「保存しました」）</li></ol></section>
       </div>

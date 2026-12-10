@@ -1,5 +1,5 @@
 // 図の上での操作（選ぶ・動かす・大きさ・つなぐ・線を曲げる）とキーボード
-import { $, APP_VIEW, END_SYM, END_TEXT, F, H, S, ST, T, clone, esc, num, overE, overF, overT, panel, rowName, stage, svg, tip, uid } from "./core";
+import { $, APP_VIEW, END_SYM, END_TEXT, F, H, S, ST, T, clone, esc, inMulti, num, overE, overF, overT, panel, rowName, stage, svg, tip, uid } from "./core";
 import { edgeInSchema } from "./schema";
 import { W, isGroup, manualC, normalizeL, pathToL, requestRender, sideOf } from "./render";
 import { commitNoteEdit, overN, putNote, startNoteEdit } from "./notes";
@@ -7,7 +7,7 @@ import { rectOf, snapBox, snapGuides } from "./snap";
 import { applyView, toWorld } from "./view";
 import { apply, setStatus, undo } from "./save";
 import { deleteSelection, putEdge, putFrame, putTable } from "./edit";
-import { select, tabState } from "./panel";
+import { renderPanel, select, tabState } from "./panel";
 
 // ---------- pointer interactions ----------
 export function framesMembers(f?) { return [...S.tables.keys()].map((id) => T(id)).filter((t) => { const cx = t.x + W(t) / 2, cy = t.y + H(t) / 2; return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h; }).map((t) => t.id); }
@@ -17,6 +17,29 @@ export function frameAct(fid?, pt?) {
   const subs = [...S.frames.keys()].filter((k) => k !== fid).map((k) => [k, F(k)]).filter(([, g]) => g.x >= f.x - 0.5 && g.y >= f.y - 0.5 && g.x + g.w <= f.x + f.w + 0.5 && g.y + g.h <= f.y + f.h + 0.5).map(([k, g]) => [k, g.x, g.y]);
   const notes = [...S.notes].filter(([, n]) => { const cx = n.x + n.w / 2, cy = n.y + n.h / 2; return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h; }).map(([id, n]) => [id, n.x, n.y]); // 中の付箋も一緒に動かす
   return { type: "frame", id: fid, start: pt, orig: { x: f.x, y: f.y }, members: mem.map((id) => [id, S.tables.get(id).x, S.tables.get(id).y]), inner, subs, notes, moved: false };
+}
+// いくつも選ぶ：今選んでいるもの（ひとつでも）を "t:"・"n:"・"f:" のキーで
+export function selKeys(): Set<string> {
+  if (ST.sel?.type === "multi") return new Set(ST.multi);
+  const p = { table: "t:", note: "n:", frame: "f:" }[ST.sel?.type];
+  return new Set(p ? [p + ST.sel.id] : []);
+}
+// キーの集まりを選ぶ（0個：選ばない、1個：ふつうに選ぶ、2個以上：いくつも）
+export function selectKeys(ks?: Set<string>) {
+  const arr = [...ks];
+  if (!arr.length) return select(null);
+  if (arr.length === 1) { const k = arr[0]; return select({ type: { t: "table", n: "note", f: "frame" }[k[0]], id: k.slice(2) }); }
+  ST.sel = { type: "multi" }; ST.multi = new Set(arr); ST.stkPal = false; ST.stkDel = false;
+  requestRender(); renderPanel(true);
+}
+// いくつも選んだものをまとめて動かす。枠・グループは中の表・付箋・枠も一緒、両端とも動く線の手で曲げた形もずらす
+export function multiAct(pt?, key?) {
+  const tset = new Set<string>(), nset = new Set<string>(), fset = new Set<string>();
+  for (const k of ST.multi) { const id = k.slice(2); if (k[0] === "t") tset.add(id); else if (k[0] === "n") nset.add(id); else if (k[0] === "f") fset.add(id); }
+  for (const fid of [...fset]) { if (!S.frames.has(fid)) continue; const fa = frameAct(fid, pt); for (const [id] of fa.members) tset.add(id); for (const [id] of fa.subs) fset.add(id); for (const [id] of fa.notes) nset.add(id); }
+  const pos = (m?, ids?) => [...ids].filter((id) => m.has(id)).map((id) => [id, m.get(id).x, m.get(id).y]);
+  const inner = [...S.edges].filter(([, e]) => tset.has(e.a.t) && tset.has(e.b.t) && manualC(e) && e.c.length).map(([id, e]) => [id, e.c.slice()]);
+  return { type: "multi", key, start: pt, tables: pos(S.tables, tset), notes: pos(S.notes, nset), frames: pos(S.frames, fset), inner, moved: false };
 }
 export function endAct(ev?) {
   if (!ST.act) return;
@@ -63,7 +86,18 @@ export function endAct(ev?) {
   } else if (a.type === "nresize") {
     const o = overN.get(a.id); overN.clear();
     if (o && a.moved && S.notes.has(a.id)) apply([putNote(a.id, { ...clone(S.notes.get(a.id)), ...o })]); else requestRender();
-  } else if (a.type === "edge") select({ type: "edge", id: a.id });
+  } else if (a.type === "multi") {
+    if (a.moved) {
+      const ch = [];
+      for (const [id] of a.tables) { const p = overT.get(id); if (p) ch.push(putTable(id, { ...clone(S.tables.get(id)), x: p.x, y: p.y })); }
+      for (const [id] of a.frames) { const p = overF.get(id); if (p) ch.push(putFrame(id, { ...clone(S.frames.get(id)), x: p.x, y: p.y })); }
+      for (const [id] of a.notes) { const p = overN.get(id); if (p && S.notes.has(id)) ch.push(putNote(id, { ...clone(S.notes.get(id)), x: p.x, y: p.y })); }
+      for (const [id] of a.inner) { const o = overE.get(id); if (o) ch.push(putEdge(id, { ...clone(S.edges.get(id)), c: o.c })); }
+      overT.clear(); overF.clear(); overN.clear(); overE.clear(); apply(ch);
+    } else if (a.key && !a.mod) selectKeys(new Set([a.key])); // 動かさずに押しただけ（⇧・⌘ なし）：それだけを選ぶ
+    else requestRender();
+  } else if (a.type === "box") { if (a.now) selectKeys(new Set(ST.multi)); else requestRender(); } // 動かさずに押しただけなら、選んでいるものはそのまま
+  else if (a.type === "edge") select({ type: "edge", id: a.id });
   else if (a.type === "pan" && !a.moved) select(null);
 }
 export function edgeSides(id?, pts?) {
@@ -142,6 +176,18 @@ export function init() {
     tip.style.display = "none";
     if (ST.noteEdit) commitNoteEdit();
     const nrs = q("[data-nresize]"), nte = q("[data-nid]");
+    // いくつも選ぶ：⇧・⌘ を押しながらクリックで足す・外す、あいている所をドラッグで囲む。選んでいるものをドラッグすると、まとめて動く
+    const mod = ev.shiftKey || ev.metaKey || ev.ctrlKey;
+    const hitKey = nrs || hdl || sg || fres ? null : nte ? "n:" + nte.dataset.nid : tb ? "t:" + tb.dataset.tid : flab ? "f:" + flab.dataset.flabel : fmove ? "f:" + fmove : null;
+    if (mod && hitKey) {
+      const ks = selKeys(); ks.has(hitKey) ? ks.delete(hitKey) : ks.add(hitKey);
+      selectKeys(ks);
+      ST.act = ST.sel?.type === "multi" && ST.multi.has(hitKey) ? { ...multiAct(pt, hitKey), mod: true } : null;
+      if (ST.act) svg.setPointerCapture(ev.pointerId);
+      return;
+    }
+    if (mod && !eg) { ST.act = { type: "box", start: pt, now: null, base: selKeys() }; svg.setPointerCapture(ev.pointerId); return; }
+    if (hitKey && inMulti(hitKey)) { ST.act = multiAct(pt, hitKey); svg.setPointerCapture(ev.pointerId); return; }
     if (nrs && ST.canWrite) { const n = S.notes.get(nrs.dataset.nresize); ST.act = { type: "nresize", id: nrs.dataset.nresize, start: pt, orig: { w: n.w, h: n.h }, moved: false }; }
     else if (nte) { const n = S.notes.get(nte.dataset.nid); ST.act = { type: "note", id: nte.dataset.nid, start: pt, orig: { x: n.x, y: n.y }, moved: false }; }
     else if (hdl && tb && ST.canWrite) ST.act = { type: "connect", from: { t: tb.dataset.tid, r: hdl.closest<HTMLElement>("[data-rid]").dataset.rid, side: hdl.dataset.hdl }, cur: pt };
@@ -180,6 +226,24 @@ export function init() {
         for (const [id, x, y] of ST.act.subs || []) overF.set(id, { x: x + ddx, y: y + ddy });
         for (const [id, x, y] of ST.act.notes || []) overN.set(id, { x: x + ddx, y: y + ddy });
         requestRender(); } break;
+      case "multi": if (!ST.canWrite) break; if (far) ST.act.moved = true; if (ST.act.moved) {
+        const ddx = Math.round(dx), ddy = Math.round(dy);
+        for (const [id, x, y] of ST.act.tables) overT.set(id, { x: x + ddx, y: y + ddy });
+        for (const [id, x, y] of ST.act.frames) overF.set(id, { x: x + ddx, y: y + ddy });
+        for (const [id, x, y] of ST.act.notes) overN.set(id, { x: x + ddx, y: y + ddy });
+        for (const [id, c] of ST.act.inner) overE.set(id, { c: c.map((v, i) => v + (i % 2 === 0 ? ddx : ddy)) });
+        requestRender(); } break;
+      case "box": { // 囲んで選ぶ：表・付箋はまん中が中に入ったもの、枠・グループはすっぽり入ったもの
+        if (!far && !ST.act.now) break;
+        ST.act.now = pt;
+        const [x0, y0] = ST.act.start, xa = Math.min(x0, pt[0]), xb = Math.max(x0, pt[0]), ya = Math.min(y0, pt[1]), yb = Math.max(y0, pt[1]);
+        const inC = (x?, y?, w?, h?) => x + w / 2 >= xa && x + w / 2 <= xb && y + h / 2 >= ya && y + h / 2 <= yb;
+        const ks = new Set<string>(ST.act.base);
+        for (const id of S.tables.keys()) { const t = T(id); if (inC(t.x, t.y, W(t), H(t))) ks.add("t:" + id); }
+        for (const [id, n] of S.notes) if (inC(n.x, n.y, n.w, n.h)) ks.add("n:" + id);
+        for (const id of S.frames.keys()) { const f = F(id); if (f.x >= xa && f.y >= ya && f.x + f.w <= xb && f.y + f.h <= yb) ks.add("f:" + id); }
+        ST.multi = ks; ST.sel = { type: "multi" }; requestRender(); break;
+      }
       case "note": if (!ST.canWrite) break; if (far) ST.act.moved = true; if (ST.act.moved) { overN.set(ST.act.id, { x: Math.round(ST.act.orig.x + dx), y: Math.round(ST.act.orig.y + dy) }); requestRender(); } break;
       case "nresize": { if (!ST.canWrite) break; ST.act.moved = true; overN.set(ST.act.id, { w: Math.max(120, Math.round(ST.act.orig.w + dx)), h: Math.max(80, Math.round(ST.act.orig.h + dy)) }); requestRender(); break; }
       case "fresize": {
@@ -211,7 +275,7 @@ export function init() {
     }
   });
   svg.addEventListener("pointerup", endAct);
-  svg.addEventListener("pointercancel", (ev) => { overT.clear(); overF.clear(); overE.clear(); ST.act = null; stage.classList.remove("panning"); requestRender(); });
+  svg.addEventListener("pointercancel", (ev) => { overT.clear(); overF.clear(); overE.clear(); overN.clear(); ST.act = null; stage.classList.remove("panning"); requestRender(); });
   svg.addEventListener("pointerleave", () => { if (!ST.act) tip.style.display = "none"; });
   svg.addEventListener("dblclick", (ev) => {
     const hit = document.elementFromPoint(ev.clientX, ev.clientY) || (ev.target as HTMLElement);
@@ -234,6 +298,7 @@ export function init() {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
     if (typing) return;
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); undo(); }
+    else if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "a") { ev.preventDefault(); selectKeys(new Set([...[...S.tables.keys()].map((k) => "t:" + k), ...[...S.notes.keys()].map((k) => "n:" + k), ...[...S.frames.keys()].map((k) => "f:" + k)])); } // 全部を選ぶ
     else if ((ev.key === "Delete" || ev.key === "Backspace") && ST.sel) { ev.preventDefault(); deleteSelection(); }
     else if (ev.key === "Escape") select(null);
     else if (ev.key === "Enter" && ST.sel?.type === "note") { ev.preventDefault(); startNoteEdit(ST.sel.id); } // 付箋：Enter で書く

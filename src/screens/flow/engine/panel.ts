@@ -23,6 +23,7 @@ export let panelV = 0;
 export function renderPanel(force?) {
   const ae = ROOT.activeElement;
   if (!force && ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  if (ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) (ae as HTMLElement).blur(); // 選び直しで右の欄が入れかわる前に、書きかけの欄を確定する（入れかえの途中で欄が消えて change が出ると、Svelte が止まる：state_unsafe_mutation）
   const nIds = selIds("n"), lIds = selIds("l"), fIds = selIds("f");
   const base = { ro: !ST.canWrite, board: isBoard(), screen: isScreen() };
   let p;

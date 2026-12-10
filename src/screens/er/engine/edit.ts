@@ -18,6 +18,12 @@ export function edgesOfTable(tid?) { return [...S.edges].filter(([, e]) => e.a.t
 export function edgesOfRow(tid?, rid?) { return [...S.edges].filter(([, e]) => (e.a.t === tid && e.a.r === rid) || (e.b.t === tid && e.b.r === rid)).map(([id]) => id); }
 export function deleteSelection() {
   if (!ST.sel || !ST.canWrite) return;
+  if (ST.sel.type === "multi") { // いくつも選んでいるとき：表（つながる線も）・付箋・枠をまとめて消す（元に戻すは1回で）
+    const ch = [], gone = new Set<string>();
+    for (const k of ST.multi) { const id = k.slice(2); if (k[0] === "t" && S.tables.has(id)) { ch.push(putTable(id, null)); for (const e of edgesOfTable(id)) if (!gone.has(e)) { gone.add(e); ch.push(putEdge(e, null)); } } else if (k[0] === "n" && S.notes.has(id)) ch.push(putNote(id, null)); else if (k[0] === "f" && S.frames.has(id)) ch.push(putFrame(id, null)); }
+    if (ch.length) apply(ch);
+    select(null); return;
+  }
   if (ST.sel.type === "table") apply([putTable(ST.sel.id, null), ...edgesOfTable(ST.sel.id).map((id) => putEdge(id, null))]);
   else if (ST.sel.type === "edge") apply([putEdge(ST.sel.id, null)]);
   else if (ST.sel.type === "frame") apply([putFrame(ST.sel.id, null)]);

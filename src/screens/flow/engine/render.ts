@@ -1,6 +1,6 @@
 // 描く：レーン・矢印・図形・付箋の飾り（票など）。描き直しは requestRender でまとめる
 import { FUI } from "../ui.svelte";
-import { F, FK, ICONS, LINKS, S, SEL, SIDES, ST, T, THEMES, el, gE, gF, gL, gN, gU, isBoard, isGroup, redoStack, selIds, selOne, stickyFirst, themeOf, undoStack } from "./core";
+import { F, FK, ICONS, LINKS, QHIT, S, SEL, SIDES, ST, T, THEMES, el, gE, gF, gL, gN, gU, isBoard, isGroup, redoStack, selIds, selOne, stickyFirst, themeOf, undoStack } from "./core";
 import { DIRV, STICKY_C, portOf, shapeExtras, shapePath, stickyTheme, textTheme } from "./shapes";
 import { arrowHead, computeRoutes, midOf, planLinks, roundPath, shorten } from "./route";
 import { placeEditor } from "./textedit";
@@ -23,7 +23,7 @@ export function renderFrames() {
   const list = [...S.frames.keys()].map(curFrame).sort((a, b) => (isGroup(a) ? 1 : 0) - (isGroup(b) ? 1 : 0) || a.y - b.y);
   for (const f of list) {
     const th = themeOf(f.color || "gray"), on = SEL.has("f:" + f.id);
-    const g = el("g", { class: "frm" + (on ? " sel" : ""), "data-fid": f.id, transform: `translate(${f.x},${f.y})` }, gF);
+    const g = el("g", { class: "frm" + (on ? " sel" : "") + (QHIT.has(f.id) ? " qhit" : ""), "data-fid": f.id, transform: `translate(${f.x},${f.y})` }, gF);
     if (isGroup(f)) {
       el("rect", { class: "body", width: f.w, height: f.h, rx: 16, fill: th.fill, "fill-opacity": 0.35 }, g);
       el("rect", { class: "outline", width: f.w, height: f.h, rx: 16, fill: "none", stroke: th.stroke, "stroke-opacity": 0.75, "stroke-width": 1.5, "stroke-dasharray": "7 5" }, g);
@@ -52,7 +52,7 @@ export function renderLinks() {
   for (const id of ids) {
     const pts = routes.get(id), l = S.links.get(id); if (!pts || pts.length < 2 || !l) continue;
     const on = SEL.has("l:" + id), color = l.color && THEMES[l.color] ? THEMES[l.color].stroke : "#55554f";
-    const g = el("g", { class: "link" + (on ? " sel" : ""), "data-eid": id }, gE);
+    const g = el("g", { class: "link" + (on ? " sel" : "") + (QHIT.has(id) ? " qhit" : ""), "data-eid": id }, gE);
     const head = l.arrow !== "none", tail = l.arrow === "both";
     let vp = pts; if (head) vp = shorten(vp, true, 8); if (tail) vp = shorten(vp, false, 8);
     el("path", { class: "vis", d: roundPath(vp), fill: "none", stroke: color, "stroke-width": l.bold ? 2.8 : 1.7, "stroke-dasharray": l.dash ? "6 5" : null, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
@@ -61,7 +61,7 @@ export function renderLinks() {
     el("path", { class: "hit", d: roundPath(pts) }, g);
     if (l.label && !(ST.editing && ST.editing.kind === "l" && ST.editing.id === id)) {
       const [mx, my] = midOf(pts), lines = String(l.label).split("\n"), tw = Math.max(...lines.map((s) => FK.textWidth(s, 12, 500))) + 14, th = lines.length * 17 + 6;
-      const lg = el("g", { class: "lab" + (on ? " sel" : ""), "data-eid": id, transform: `translate(${mx - tw / 2},${my - th / 2})` }, gL);
+      const lg = el("g", { class: "lab" + (on ? " sel" : "") + (QHIT.has(id) ? " qhit" : ""), "data-eid": id, transform: `translate(${mx - tw / 2},${my - th / 2})` }, gL);
       el("rect", { width: tw, height: th, rx: Math.min(10, th / 2), fill: "#fff", stroke: "#d8d8d1" }, lg); // 書き出した画像でも同じ見た目になるように、色は属性で持つ
       lines.forEach((s, i) => { const t = el("text", { x: tw / 2, y: 15.5 + i * 17, "text-anchor": "middle", "font-size": 12, fill: "#333" }, lg); t.textContent = s; });
     }
@@ -191,6 +191,7 @@ export function renderUI() {
   if (ST.drag && ST.drag.kind === "box") { const [x0, y0] = ST.drag.start, [x1, y1] = ST.drag.now; el("rect", { class: "ui-box", x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) }, gU); }
   if (ST.drag && ST.drag.kind === "link" && ST.drag.ghost) el("path", { class: "ui-ghost", d: `M${ST.drag.ghost[0][0]},${ST.drag.ghost[0][1]}L${ST.drag.ghost[1][0]},${ST.drag.ghost[1][1]}` }, gU);
   if (ST.drag && ST.drag.guides) for (const gd of ST.drag.guides) el("path", { class: "ui-guide", d: gd }, gU);
+  for (const id of QHIT) { const n = curNode(id); if (n) el("rect", { class: "ui-qhit", x: n.x - 8, y: n.y - 8, width: n.w + 16, height: n.h + 16, rx: 10 }, gU); } // 「図の中を探す」で当たった図形（見るだけの人にも出す）
   if (!ST.canWrite || ST.editing) return;
   // 選んだ図形：枠と、大きさを変える角、次の図形を足す ＋
   const nIds = selIds("n"), one = selOne();

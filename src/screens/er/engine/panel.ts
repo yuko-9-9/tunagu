@@ -13,6 +13,7 @@ import { commentListHtml, openCount, wireCommentList } from "./collab";
 export function select(s?, pan?) {
   if (!(s && ST.sel && s.type === ST.sel.type && s.id === ST.sel.id)) { ST.stkPal = false; ST.stkDel = false; }
   ST.sel = s;
+  if (!s || s.type !== "multi") ST.multi.clear(); // ひとつを選んだら、いくつも選んでいたのはやめる
   if (s && pan && s.type === "table") { const t = T(s.id); if (t) fitTo({ x: t.x - 300, y: t.y - 200, w: W(t) + 600, h: H(t) + 400 }, 30, 1); }
   requestRender(); renderPanel(true);
 }
@@ -39,7 +40,15 @@ export function renderPanel(force?) {
   else if (ST.sel?.type === "edge" && S.edges.has(ST.sel.id)) panelEdge(ST.sel.id);
   else if (ST.sel?.type === "frame" && S.frames.has(ST.sel.id)) panelFrame(ST.sel.id);
   else if (ST.sel?.type === "note" && S.notes.has(ST.sel.id)) panelNote(ST.sel.id);
+  else if (ST.sel?.type === "multi" && ST.multi.size) panelMulti();
   else { ST.sel = null; panelOverview(); }
+}
+// いくつも選んでいるとき（⇧・⌘ を押しながらクリック、または囲んで選ぶ）
+export function panelMulti() {
+  const ks = [...ST.multi], n = (p?) => ks.filter((k) => k.startsWith(p)).length;
+  const parts = [[n("t:"), "表"], [n("n:"), "付箋"], [n("f:"), "枠・グループ"]].filter(([c]) => c).map(([c, l]) => `${l} ${c}`).join("、");
+  panel.innerHTML = `<h2>${ks.length} 個を選んでいます</h2><p class="sub">${esc(parts)}</p>
+    ${howbox([["一緒に動かす", "選んだどれかをドラッグ（枠・グループは中の表も一緒）"], ["足す・外す", "<kbd>⇧</kbd> か <kbd>⌘</kbd> を押しながらクリック"], ["囲んで選ぶ", "<kbd>⇧</kbd> か <kbd>⌘</kbd> を押しながら、あいている所をドラッグ"], ["消す", "<kbd>Delete</kbd>（枠・グループは中の表を残す）"], ["やめる", "<kbd>Esc</kbd>、またはあいている所をクリック"]])}`;
 }
 export function enumHtml(c?) {
   const en = ST.SCH.enums[c.type];
@@ -241,6 +250,7 @@ export function updateHint() {
   const t = !ST.sel ? "表・線・枠をクリックすると、右の欄で直せます／あいている所のドラッグで画面を動かす／⌘＋スクロールで拡大・縮小"
     : ST.sel.type === "table" ? "ドラッグで移動（近くの表にそろう。⌥ を押すとそろえない）／行の左右の ○ から相手の表へドラッグで線／Delete で表を消す／Esc で選ぶのをやめる"
     : ST.sel.type === "edge" ? "○ をドラッグで形を変える／ダブルクリックで折れ点／Delete で線を消す／Esc で選ぶのをやめる"
+    : ST.sel.type === "multi" ? "選んだどれかをドラッグでまとめて動かす／⇧・⌘＋クリックで足す・外す／Delete でまとめて消す／Esc で選ぶのをやめる"
     : isGroup(S.frames.get(ST.sel.id)) ? "帯・点線のあたり・あいている所をドラッグで移動／□ で大きさ／Delete でグループを消す（中の表は残る）"
     : "帯・枠の線のあたり・あいている所をドラッグで移動（中の表ごと）／□ で大きさ／Delete で枠を消す（中の表は残る）";
   if (h.textContent !== t) h.textContent = t;

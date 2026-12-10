@@ -22,7 +22,9 @@ export const ST = {
   seenIds: null,
   newQueue: [],
   newIdx: 0,
+  multi: new Set<string>(), // いくつも選んでいるとき（ST.sel が { type: "multi" }）："t:表の id"・"n:付箋の id"・"f:枠の id"
 } as Record<string, any>;
+export const inMulti = (k: string) => ST.sel?.type === "multi" && ST.multi.has(k);
 
 export const SCH_EMBED = (window.__erPage && window.__erPage.sch) || null; // 図に埋め込んだ比べる元（保存先に meta/schema がないときに使う。設計ボードツールの ATS 版はページに入れる：window.__erPage） // 保存先の meta/schema から読む（なければ比べない）
 export const ROW_H = 24, HEAD_H = 38, HEAD_L = 50, PAD_B = 10, NS = "http://www.w3.org/2000/svg";
@@ -65,6 +67,7 @@ export const S = { tables: new Map(), edges: new Map(), frames: new Map(), meta:
 export const overT = new Map(), overF = new Map(), overE = new Map();
 export const loaded = { tables: false, edges: false, frames: false };
 export const undoStack = [];
+export const QHIT = new Set<string>(); // 「図の中を探す」で当たった物の id（表・列・付箋・大枠・線）。描くときに qhit の印を付ける（search.ts）
 // ---------- helpers ----------
 export const el = (tag?, attrs = {}, parent?) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
 export const esc = (s?) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

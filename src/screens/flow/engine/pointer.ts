@@ -146,8 +146,8 @@ export function init() {
       return;
     }
     if (h.t === "link") { setSel([(ev.shiftKey ? [...SEL] : []), "l:" + h.id].flat()); return; }
-    // 何もない所：⇧ を押しながらなら囲んで選ぶ、そうでなければ図を動かす
-    if (ev.shiftKey) { ST.drag = { kind: "box", start: [wx, wy], now: [wx, wy], base: new Set(SEL) }; return; }
+    // 何もない所：⇧ か ⌘ を押しながらなら囲んで選ぶ、そうでなければ図を動かす
+    if (ev.shiftKey || ev.metaKey) { ST.drag = { kind: "box", start: [wx, wy], now: [wx, wy], base: new Set(SEL) }; return; }
     startPan(ev, true);
   });
   svg.addEventListener("pointermove", (ev) => {

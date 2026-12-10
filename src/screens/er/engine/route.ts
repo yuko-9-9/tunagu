@@ -1,5 +1,5 @@
 // 自動の線：表をよけて引き、重なった線を少しずらす
-import { E, F, H, HEAD_H, KEYCOL, KIND, S, ST, T, el, gE, gL, gT, headH, overT, rowsGeo } from "./core";
+import { E, F, H, HEAD_H, KEYCOL, KIND, QHIT, S, ST, T, el, gE, gL, gT, headH, inMulti, overT, rowsGeo } from "./core";
 import { edgeInSchema, schCol, schT } from "./schema";
 import { W, computeGeo, elbow, isGroup, logicalShown, manualPts, nameColW, sideOf } from "./render";
 import { NEWT } from "./newtables";
@@ -179,7 +179,7 @@ export function renderEdges() {
   for (const id of order) {
     const pts = routes.get(id), e = E(id), A = T(e.a.t), B = T(e.b.t);
     const on = selT && (e.a.t === selT || e.b.t === selT);
-    const cls = "edge" + ((!ST.HAS_SCH || edgeInSchema(e)) ? "" : " nos") + (on ? " on" : "") + (ST.sel?.type === "edge" && ST.sel.id === id ? " sel" : "");
+    const cls = "edge" + ((!ST.HAS_SCH || edgeInSchema(e)) ? "" : " nos") + (on ? " on" : "") + (ST.sel?.type === "edge" && ST.sel.id === id ? " sel" : "") + (QHIT.has(id) ? " qhit" : "");
     const g = el("g", { class: cls, "data-eid": id }, gE);
     const d = "M" + pts.map((p) => p.map((v) => Math.round(v * 10) / 10).join(",")).join(" L");
     el("path", { class: "vis", d }, g);
@@ -188,7 +188,7 @@ export function renderEdges() {
       const n = pts.length - 1; let bi = 0, bl = -1;
       for (let j = 0; j < n; j++) { if (n >= 3 && (j === 0 || j === n - 1)) continue; const l = Math.abs(pts[j + 1][0] - pts[j][0]) + Math.abs(pts[j + 1][1] - pts[j][1]); if (l > bl) { bl = l; bi = j; } }
       const a = pts[bi], b = pts[bi + 1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, hz = Math.abs(a[1] - b[1]) < 0.5;
-      const tx = el("text", { "data-elab": id, class: "elab" + (ST.sel?.type === "edge" && ST.sel.id === id ? " sel" : ""), x: hz ? mx : mx + 8, y: hz ? my - 8 : my + 4, "text-anchor": hz ? "middle" : "start" }, gL); tx.textContent = e.label;
+      const tx = el("text", { "data-elab": id, class: "elab" + (ST.sel?.type === "edge" && ST.sel.id === id ? " sel" : "") + (QHIT.has(id) ? " qhit" : ""), x: hz ? mx : mx + 8, y: hz ? my - 8 : my + 4, "text-anchor": hz ? "middle" : "start" }, gL); tx.textContent = e.label;
     }
     const pN = pts[pts.length - 1];
     marker(g, pts[0], [sideOf(pts[0][0], A) === "R" ? 1 : -1, 0], e.ea || "none");
@@ -216,7 +216,7 @@ export function renderTables() {
   for (const id of ids) {
     const t = T(id), k = KIND[t.kind] || KIND.transaction, w = W(t), h = H(t);
     const inSch = !!schT(t.name);
-    const g = el("g", { class: "tbl" + (ST.sel?.type === "table" && ST.sel.id === id ? " sel" : "") + (ST.act?.type === "connect" && ST.act.drop === id ? " drop" : "") + (NEWT.has(id) ? " isnew" : ""), transform: `translate(${t.x},${t.y})`, "data-tid": id }, gT);
+    const g = el("g", { class: "tbl" + ((ST.sel?.type === "table" && ST.sel.id === id) || inMulti("t:" + id) ? " sel" : "") + (ST.act?.type === "connect" && ST.act.drop === id ? " drop" : "") + (NEWT.has(id) ? " isnew" : "") + (QHIT.has(id) ? " qhit" : ""), transform: `translate(${t.x},${t.y})`, "data-tid": id }, gT);
     el("rect", { class: "ring", x: -3, y: -3, width: w + 6, height: h + 6, rx: 9 }, g);
     if (NEWT.has(id)) { const nb = el("g", { class: "newbadge", transform: `translate(${w + 3},-8) scale(${Math.max(1, 1 / ST.view.k)})` }, g); el("rect", { x: -48, y: -26, width: 48, height: 22, rx: 11 }, nb); const nt = el("text", { x: -24, y: -10.5, "text-anchor": "middle" }, nb); nt.textContent = "NEW"; }
     el("rect", { width: w, height: h, rx: 6, fill: "#ffffff" }, g);
@@ -230,7 +230,7 @@ export function renderTables() {
     const rg0 = rowsGeo(t), lgX = 58 + nameColW(t) + 16;
     t.rows.forEach((r, i) => {
       const y = rg0[i].top, rh = rg0[i].h, ty0 = y + rh / 2 + 4.5;
-      const rg = el("g", { "data-rid": r.id }, g);
+      const rg = el("g", QHIT.has(r.id) ? { "data-rid": r.id, class: "qhit" } : { "data-rid": r.id }, g);
       el("rect", { x: 0, y, width: w, height: rh, fill: i % 2 ? "rgba(0,0,0,0.086)" : "transparent" }, rg);
       if (r.k) keyTspans(el("text", { class: "ky", x: 12, y: ty0 }, rg), r.k);
       const nos = inSch && !schCol(t.name, r.n);
