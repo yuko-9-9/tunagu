@@ -9,6 +9,11 @@ export const ST = {
   view: { x: 80, y: 60, k: 1 },
   sel: null,
   lastRoutes: new Map(),
+  lastSides: new Map(), // 矢印ごとの今の口の辺 { sa, sb }（route.ts の computeRoutes）
+  linkOver: null, // 線の区間をドラッグ中の形（id → l.c）
+  labOver: null, // 文言をドラッグ中の位置 { id, lt }
+  labelPos: new Map(), // 矢印の文言の今の位置（id → [x, y]。文言を直す欄を出す所）
+  labelBox: [], // 文言の四角（[x0, y0, x1, y1]）
   drag: null,
   spaceDown: false,
   editing: null,

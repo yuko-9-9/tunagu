@@ -317,9 +317,10 @@ export function wirePanel() {
   const pl = q("#p-label"); if (pl) { pl.onchange = () => editLink((l) => { if (pl.value.trim()) l.label = pl.value.trim(); else delete l.label; return l; }); pl.onkeydown = (ev?) => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); pl.blur(); } }; }
   qa("[data-line]").forEach((b) => (b.onclick = () => editLink((l) => { delete l.dash; delete l.bold; if (b.dataset.line === "dash") l.dash = true; if (b.dataset.line === "bold") l.bold = true; return l; })));
   qa("[data-arrow]").forEach((b) => (b.onclick = () => editLink((l) => ({ ...l, arrow: b.dataset.arrow }))));
-  const pfl = q("#p-flip"); if (pfl) pfl.onclick = () => editLink((l) => ({ ...l, a: l.b, b: l.a }));
+  const pfl = q("#p-flip"); if (pfl) pfl.onclick = () => editLink((l) => { const nl = { ...l, a: l.b, b: l.a }; if (Array.isArray(l.c)) nl.c = l.c.slice().reverse(); if (typeof l.lt === "number") nl.lt = Math.round((1 - l.lt) * 1000) / 1000; return nl; });
+  const pla = q("#p-lauto"); if (pla) pla.onclick = () => editLink((l) => { delete l.c; delete l.lt; return l; });
   qa("[data-lcolor]").forEach((b) => (b.onclick = () => editLink((l) => { if (b.dataset.lcolor) l.color = b.dataset.lcolor; else delete l.color; return l; })));
-  qa("[data-side]").forEach((b) => (b.onclick = () => editLink((l) => { const e = b.dataset.side; l[e] = { t: l[e].t }; if (b.dataset.v) l[e].s = b.dataset.v; return l; })));
+  qa("[data-side]").forEach((b) => (b.onclick = () => editLink((l) => { const e = b.dataset.side; l[e] = { t: l[e].t }; if (b.dataset.v) l[e].s = b.dataset.v; delete l.c; return l; }))); // 辺を変えたら、手で曲げた形はやめる
   // レーン・グループ
   const editFrame = (fn?) => { if (!ST.canWrite || !one || one[0] !== "f") return; const id = one.slice(2), f = S.frames.get(id); if (!f) return; apply([putF(id, fn({ ...f }))]); renderPanel(true); };
   const pfl2 = q("#p-flabel"); if (pfl2) { pfl2.onchange = () => editFrame((f) => ({ ...f, label: pfl2.value })); pfl2.onkeydown = (ev?) => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); pfl2.blur(); } }; }

@@ -2,7 +2,7 @@
 import { FUI } from "../ui.svelte";
 import { F, FK, ICONS, LINKS, QHIT, S, SEL, SIDES, ST, T, THEMES, el, gE, gF, gL, gN, gU, isBoard, isGroup, redoStack, selIds, selOne, stickyFirst, themeOf, undoStack } from "./core";
 import { DIRV, STICKY_C, portOf, shapeExtras, shapePath, stickyTheme, textTheme } from "./shapes";
-import { arrowHead, computeRoutes, midOf, planLinks, roundPath, shorten } from "./route";
+import { arrowHead, computeRoutes, midOf, planLinks, pointAlong, ptsToLines, roundPath, shorten } from "./route";
 import { placeEditor } from "./textedit";
 import { renderStk } from "./stk";
 import { colorOf, faceOf, me, nameOf, placeCollab } from "./collab";
@@ -49,6 +49,7 @@ export function renderLinks() {
   gE.textContent = ""; gL.textContent = "";
   const routes = computeRoutes(ST.nodesOver);
   const ids = [...routes.keys()].sort((a, b) => (SEL.has("l:" + a) ? 1 : 0) - (SEL.has("l:" + b) ? 1 : 0));
+  const labels = placeLabels(routes);
   for (const id of ids) {
     const pts = routes.get(id), l = S.links.get(id); if (!pts || pts.length < 2 || !l) continue;
     const on = SEL.has("l:" + id), color = l.color && THEMES[l.color] ? THEMES[l.color].stroke : "#55554f";
@@ -59,13 +60,44 @@ export function renderLinks() {
     if (head) arrowHead(g, pts[pts.length - 1], pts[pts.length - 2], on ? "#2563eb" : color, l.bold ? 13 : 11);
     if (tail) arrowHead(g, pts[0], pts[1], on ? "#2563eb" : color, l.bold ? 13 : 11);
     el("path", { class: "hit", d: roundPath(pts) }, g);
-    if (l.label && !(ST.editing && ST.editing.kind === "l" && ST.editing.id === id)) {
-      const [mx, my] = midOf(pts), lines = String(l.label).split("\n"), tw = Math.max(...lines.map((s) => FK.textWidth(s, 12, 500))) + 14, th = lines.length * 17 + 6;
-      const lg = el("g", { class: "lab" + (on ? " sel" : "") + (QHIT.has(id) ? " qhit" : ""), "data-eid": id, transform: `translate(${mx - tw / 2},${my - th / 2})` }, gL);
+    const lp = labels.get(id);
+    if (lp && !(ST.editing && ST.editing.kind === "l" && ST.editing.id === id)) {
+      const { x: mx, y: my, tw, th, lines } = lp;
+      const lg = el("g", { class: "lab" + (on ? " sel" : "") + (QHIT.has(id) ? " qhit" : "") + (ST.canWrite ? " can-move" : ""), "data-eid": id, "data-lab": id, transform: `translate(${mx - tw / 2},${my - th / 2})` }, gL);
       el("rect", { width: tw, height: th, rx: Math.min(10, th / 2), fill: "#fff", stroke: "#d8d8d1" }, lg); // 書き出した画像でも同じ見た目になるように、色は属性で持つ
       lines.forEach((s, i) => { const t = el("text", { x: tw / 2, y: 15.5 + i * 17, "text-anchor": "middle", "font-size": 12, fill: "#333" }, lg); t.textContent = s; });
     }
   }
+}
+// 矢印の文言の位置：ドラッグで決めた所（l.lt：線の長さの割合）があればそこ。なければ、ほかの文言・図形と重ならない所を、
+//   いちばん長い区間のまん中 → ほかの区間のまん中 → 線のあちこち、の順に探す
+export function placeLabels(routes?) {
+  const out = new Map(), boxes = [];
+  const hit = (b?) => boxes.some((o) => b.x - b.tw / 2 < o.x + o.tw / 2 + 4 && b.x + b.tw / 2 + 4 > o.x - o.tw / 2 && b.y - b.th / 2 < o.y + o.th / 2 + 3 && b.y + b.th / 2 + 3 > o.y - o.th / 2);
+  const onNode = (b?) => [...S.nodes.keys()].some((nid) => { const n = curNode(nid); return n && b.x + b.tw / 2 > n.x && b.x - b.tw / 2 < n.x + n.w && b.y + b.th / 2 > n.y && b.y - b.th / 2 < n.y + n.h; });
+  const todo = [];
+  for (const [id, l] of S.links) {
+    const pts = routes.get(id); if (!pts || pts.length < 2 || !l.label) continue;
+    const lines = String(l.label).split("\n"), tw = Math.max(...lines.map((s) => FK.textWidth(s, 12, 500))) + 14, th = lines.length * 17 + 6;
+    const lt = ST.labOver && ST.labOver.id === id ? ST.labOver.lt : l.lt;
+    const base = { tw, th, lines };
+    if (typeof lt === "number" && isFinite(lt)) { const [x, y] = pointAlong(pts, lt); const b = { ...base, x, y }; out.set(id, b); boxes.push(b); }
+    else todo.push([id, pts, base]);
+  }
+  for (const [id, pts, base] of todo) {
+    const segs = [];
+    for (let j = 0; j < pts.length - 1; j++) segs.push([Math.abs(pts[j + 1][0] - pts[j][0]) + Math.abs(pts[j + 1][1] - pts[j][1]), j]);
+    segs.sort((u, v) => v[0] - u[0]);
+    const cands = segs.filter(([len]) => len > 8).map(([, j]) => [(pts[j][0] + pts[j + 1][0]) / 2, (pts[j][1] + pts[j + 1][1]) / 2]);
+    for (const f of [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85]) cands.push(pointAlong(pts, f));
+    if (!cands.length) cands.push(midOf(pts));
+    const bs = cands.map(([x, y]) => ({ ...base, x, y }));
+    const b = bs.find((x) => !hit(x) && !onNode(x)) || bs.find((x) => !hit(x)) || bs[0];
+    out.set(id, b); boxes.push(b);
+  }
+  ST.labelPos = new Map([...out].map(([id, b]) => [id, [b.x, b.y]]));
+  ST.labelBox = [...out.values()].map((b) => [b.x - b.tw / 2, b.y - b.th / 2, b.x + b.tw / 2, b.y + b.th / 2]); // 区間の持ち手を、文言と重ならない所に置くため
+  return out;
 }
 export function renderNodes() {
   gN.textContent = "";
@@ -214,6 +246,21 @@ export function renderUI() {
   }
   if (one && one[0] === "l") {
     const pts = ST.lastRoutes.get(one.slice(2));
+    // 区間ごとの持ち手（ドラッグで線を動かす。口につながる区間を動かすと、口の近くで折れ曲がりが増える）
+    const sd = ST.lastSides.get(one.slice(2)), lines = pts && sd ? ptsToLines(pts, sd.sa) : null;
+    if (pts && lines && !(ST.drag && ST.drag.kind === "seg" && ST.drag.moved)) {
+      let j = 0;
+      for (let q = 0; q < pts.length - 1; q++) {
+        const a = pts[q], b = pts[q + 1], len = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]); if (len < 0.5) continue;
+        const H = Math.abs(a[1] - b[1]) < 0.5, k = ST.view.k;
+        // 持ち手は区間のまん中。文言と重なるなら、区間の 1/4・3/4 の所へ（文言もドラッグできるように）
+        const at = (t?) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], pad = 12 / k;
+        const free = (p?) => !(ST.labelBox || []).some((r) => p[0] > r[0] - pad && p[0] < r[2] + pad && p[1] > r[1] - pad && p[1] < r[3] + pad);
+        const hp = [0.5, 0.25, 0.75, 0.12, 0.88].map(at).find(free) || at(0.5); // どこも重なるなら（短い線）まん中に。文言は持ち手の外側をつかめば動かせる
+        if (hp && len * k >= 16) { const g = el("g", { class: "ui-seg " + (H ? "h" : "v"), "data-seg": j, "data-lid": one.slice(2), transform: `translate(${hp[0]},${hp[1]})` }, gU); el("rect", { x: (H ? -9 : -4) / k, y: (H ? -4 : -9) / k, width: (H ? 18 : 8) / k, height: (H ? 8 : 18) / k, rx: 4 / k }, g); }
+        j++;
+      }
+    }
     if (pts && pts.length > 1) for (const [p, end] of [[pts[0], "a"], [pts[pts.length - 1], "b"]]) el("circle", { class: "ui-endpt", cx: p[0], cy: p[1], r: 6, "data-endpt": end, "data-lid": one.slice(2) }, gU);
   }
 }

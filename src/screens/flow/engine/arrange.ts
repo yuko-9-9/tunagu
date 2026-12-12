@@ -81,7 +81,7 @@ export function arrangeNow(mode?) {
   const after = new Map(ch.filter((c) => c.coll === "nodes").map((c) => [c.id, c.data]));
   for (const [gid, g, mem] of groups) { const ms = mem.map((id) => after.get(id) || S.nodes.get(id)).filter(Boolean); if (!ms.length) continue; const x0 = Math.min(...ms.map((n) => n.x)) - 28, y0 = Math.min(...ms.map((n) => n.y)) - 44, x1 = Math.max(...ms.map((n) => n.x + n.w)) + 28, y1 = Math.max(...ms.map((n) => n.y + n.h)) + 28; ch.push(putF(gid, { ...g, x: x0, y: y0, w: x1 - x0, h: y1 - y0 })); }
   // 矢印のつなぐ辺は自動に戻す（並べ方が変わるので）
-  for (const [lid, l] of S.links) if (ids.includes(l.a.t) && ids.includes(l.b.t) && (l.a.s || l.b.s)) ch.push(putL(lid, { ...l, a: { t: l.a.t }, b: { t: l.b.t } }));
+  for (const [lid, l] of S.links) if (ids.includes(l.a.t) && ids.includes(l.b.t) && (l.a.s || l.b.s || l.c)) { const nl = { ...l, a: { t: l.a.t }, b: { t: l.b.t } }; delete nl.c; ch.push(putL(lid, nl)); } // 並べ直したら、つなぐ辺と手で曲げた形は自動に戻す
   apply(ch);
   setTimeout(fitAll, 30);
 }

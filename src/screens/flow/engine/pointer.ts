@@ -3,6 +3,7 @@ import { F, KINDS, LINKS, ROOT, S, SEL, SHAPES, SIDES, ST, T, isGroup, isScreen,
 import { setSel } from "./select";
 import { DIRV, OPP, portOf } from "./shapes";
 import { requestRender } from "./render";
+import { fracAt, isH, manualOK, ptsToLines } from "./route";
 import { applyView, toWorld } from "./view";
 import { apply, putF, putL, putN, strip } from "./save";
 import { addBeside, addNext, addShapeAt, devSize, makeNode, snap } from "./add";
@@ -20,10 +21,12 @@ export function hitInfo(target?) {
   const plus = q("[data-plus]"); if (plus) return { t: "plus", side: plus.dataset.plus };
   const rz = q("[data-resize]"); if (rz) return { t: "resize", id: rz.dataset.rid, corner: rz.dataset.resize };
   const frz = q("[data-fresize]"); if (frz) return { t: "fresize", id: frz.dataset.fresize };
+  const sg = q("[data-seg]"); if (sg) return { t: "seg", id: sg.dataset.lid, j: +sg.dataset.seg };
   const ep = q("[data-endpt]"); if (ep) return { t: "endpt", id: ep.dataset.lid, end: ep.dataset.endpt };
   const port = q(".port"); const node = q(".node");
   if (port && node) return { t: "port", id: node.dataset.tid, side: port.dataset.port };
   if (node) return { t: "node", id: node.dataset.tid };
+  const lb = q("[data-lab]"); if (lb) return { t: "lab", id: lb.dataset.lab };
   const lk = q("[data-eid]"); if (lk) return { t: "link", id: lk.dataset.eid };
   const fh = q(".frm .head, .frm .border"); if (fh) return { t: "frame", id: fh.closest(".frm").dataset.fid };
   return { t: "bg" };
@@ -36,6 +39,16 @@ export function nearestSide(n?, wx?, wy?) {
 }
 // 枠（レーン・グループ）の中にある図形
 export const insideFrame = (n?, f?) => { const cx = n.x + n.w / 2, cy = n.y + n.h / 2; return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h; };
+// 線の区間をつかんだとき：口につながる区間（または1本のまっすぐな線）なら、口の近くに折れ曲がりを2つ足してから動かす
+export function startSegDrag(d?) {
+  const L = d.lines, m = L ? L.length : 0; if (!m) { d.lines = null; return; }
+  const stubA = isH(d.sa) ? d.P0[0] + 36 * DIRV[d.sa][0] : d.P0[1] + 36 * DIRV[d.sa][1];
+  const stubB = isH(d.sb) ? d.P1[0] + 36 * DIRV[d.sb][0] : d.P1[1] + 36 * DIRV[d.sb][1];
+  if (m === 1) { d.lines = [L[0], stubA, L[0], stubB, L[0]]; d.k = 2; }
+  else if (d.j === 0) { d.lines = [L[0], stubA, L[0], ...L.slice(1)]; d.k = 2; }
+  else if (d.j >= m - 1) { d.lines = [...L.slice(0, -1), L[m - 1], stubB, L[m - 1]]; d.k = m - 1; }
+  else { d.lines = L.slice(); d.k = d.j; }
+}
 export function startPan(ev?, clickClears?) { ST.drag = { kind: "pan", sx: ev.clientX, sy: ev.clientY, vx: ST.view.x, vy: ST.view.y, moved: false, clickClears }; stage.classList.add("panning"); try { svg.setPointerCapture(ev.pointerId); } catch (_) {} }
 export function endDrag(ev?) {
   const d = ST.drag; ST.drag = null; stage.classList.remove("panning", "linking"); updateHint();
@@ -72,9 +85,19 @@ export function endDrag(ev?) {
     } else requestRender();
     return;
   }
+  if (d.kind === "seg") { // 線の区間を動かした：形（l.c）と、今の口の辺を残す
+    const c = ST.linkOver && ST.linkOver.get(d.id), l = S.links.get(d.id); ST.linkOver = null;
+    if (d.moved && c && l && manualOK(c, d.sa, d.sb)) apply([putL(d.id, { ...l, a: { ...l.a, s: d.sa }, b: { ...l.b, s: d.sb }, c })]); else requestRender();
+    return;
+  }
+  if (d.kind === "lab") { // 文言を線にそって動かした：位置（線の長さの割合 l.lt）を残す
+    const o = ST.labOver, l = S.links.get(d.id); ST.labOver = null;
+    if (d.moved && o && l) apply([putL(d.id, { ...l, lt: o.lt })]); else requestRender();
+    return;
+  }
   if (d.kind === "endpt") {
     const t = d.target, l = S.links.get(d.id);
-    if (t && l && d.moved) { const tn = T(t); apply([putL(d.id, { ...l, [d.end]: { t, s: nearestSide(tn, wx, wy) } })]); }
+    if (t && l && d.moved) { const tn = T(t), nl = { ...l, [d.end]: { t, s: nearestSide(tn, wx, wy) } }; delete nl.c; apply([putL(d.id, nl)]); } // つなぎ直したら、手で曲げた形はやめる
     else requestRender();
   }
 }
@@ -125,7 +148,9 @@ export function init() {
     if (h.t === "url") { openUrl(h.id); return; }
     if (h.t === "refgo") { const refs = LINKS ? LINKS.clean((S.nodes.get(h.id) || {}).refs) : []; if (refs.length === 1) LINKS.go(refs[0].b, refs[0].t); else setSel(["n:" + h.id]); return; }
     try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
-    if (!ST.canWrite && h.t !== "bg" && h.t !== "node" && h.t !== "link" && h.t !== "frame") return;
+    if (!ST.canWrite && h.t !== "bg" && h.t !== "node" && h.t !== "link" && h.t !== "lab" && h.t !== "frame") return;
+    if (h.t === "seg") { const pts = ST.lastRoutes.get(h.id), sd = ST.lastSides.get(h.id); if (pts && sd) ST.drag = { kind: "seg", id: h.id, j: h.j, sa: sd.sa, sb: sd.sb, P0: pts[0].slice(), P1: pts[pts.length - 1].slice(), lines: ptsToLines(pts, sd.sa), sx: ev.clientX, sy: ev.clientY, moved: false }; return; }
+    if (h.t === "lab") { if (!(SEL.size === 1 && SEL.has("l:" + h.id))) setSel(["l:" + h.id]); if (ST.canWrite) ST.drag = { kind: "lab", id: h.id, sx: ev.clientX, sy: ev.clientY, moved: false }; return; }
     if (h.t === "plus") { const one = selOne(); ST.drag = { kind: "plus", side: h.side, id: one && one.slice(2), sx: ev.clientX, sy: ev.clientY }; return; }
     if (h.t === "resize" && ST.canWrite) { const n = T(h.id); ST.drag = { kind: "resize", id: h.id, corner: h.corner, start: [wx, wy], orig: n }; return; }
     if (h.t === "fresize" && ST.canWrite) { const f = F(h.id); ST.drag = { kind: "fresize", id: h.id, start: [wx, wy], orig: f, framesOver: new Map() }; return; }
@@ -184,6 +209,22 @@ export function init() {
       const o = ST.drag.orig; ST.drag.framesOver = new Map([[ST.drag.id, { ...strip(o), w: Math.max(isGroup(o) ? 120 : 160, snap(wx) - o.x), h: Math.max(isGroup(o) ? 80 : 100, snap(wy) - o.y) }]]); ST.drag.moved = true;
       requestRender(); return;
     }
+    if (ST.drag.kind === "seg") {
+      const d = ST.drag;
+      if (!d.moved) { if (Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 3) return; d.moved = true; startSegDrag(d); if (!d.lines) { ST.drag = null; return; } }
+      const H = isH(d.sa) !== (d.k % 2 === 1);
+      let v = Math.round(H ? wy : wx);
+      for (const n of [d.lines[d.k - 2], d.lines[d.k + 2]]) if (typeof n === "number" && Math.abs(n - v) * ST.view.k < 8) v = n; // となりの区間とそろえる
+      d.lines[d.k] = v;
+      ST.linkOver = new Map([[d.id, d.lines.slice(1, -1)]]);
+      requestRender(); return;
+    }
+    if (ST.drag.kind === "lab") {
+      if (!ST.drag.moved) { if (Math.hypot(ev.clientX - ST.drag.sx, ev.clientY - ST.drag.sy) < 3) return; ST.drag.moved = true; }
+      const pts = ST.lastRoutes.get(ST.drag.id); if (!pts) return;
+      ST.labOver = { id: ST.drag.id, lt: Math.round(fracAt(pts, wx, wy) * 1000) / 1000 };
+      requestRender(); return;
+    }
     if (ST.drag.kind === "link" || ST.drag.kind === "endpt") {
       if (Math.hypot(ev.clientX - ST.drag.sx, ev.clientY - ST.drag.sy) > 6) ST.drag.moved = true;
       const except = ST.drag.kind === "link" ? null : null;
@@ -199,13 +240,13 @@ export function init() {
     if (ST.drag.kind === "plus") { if (Math.hypot(ev.clientX - ST.drag.sx, ev.clientY - ST.drag.sy) > 6) { const n = T(ST.drag.id); if (n) { ST.drag = { kind: "link", from: ST.drag.id, side: ST.drag.side, sx: ST.drag.sx, sy: ST.drag.sy, moved: true, ghost: [portOf(n, ST.drag.side), [wx, wy]] }; stage.classList.add("linking"); } } }
   });
   svg.addEventListener("pointerup", (ev) => endDrag(ev));
-  svg.addEventListener("pointercancel", () => { ST.drag = null; ST.nodesOver = null; stage.classList.remove("panning", "linking"); requestRender(); });
+  svg.addEventListener("pointercancel", () => { ST.drag = null; ST.nodesOver = null; ST.linkOver = null; ST.labOver = null; stage.classList.remove("panning", "linking"); requestRender(); });
   svg.addEventListener("dblclick", (ev) => {
     if (!ST.canWrite) return;
     // 1回目のクリックで選ぶと描き直すので、(ev.target as HTMLElement) は消えていることがある → 今その場所にあるもので決める
     const h = hitInfo(ROOT.elementFromPoint(ev.clientX, ev.clientY));
     if (h.t === "node") return startEdit("n", h.id);
-    if (h.t === "link") { setSel(["l:" + h.id]); return startEdit("l", h.id); }
+    if (h.t === "link" || h.t === "lab") { setSel(["l:" + h.id]); return startEdit("l", h.id); }
     if (h.t === "frame") { setSel(["f:" + h.id]); return startEdit("f", h.id); }
     if (h.t === "bg") { const [wx, wy] = toWorld(ev); addShapeAt(KINDS[kind()].dbl, wx, wy); }
   });

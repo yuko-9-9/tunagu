@@ -124,12 +124,13 @@
     <div class="pn-foot"><button class="btn small danger" type="button" id="p-del">{@html IC("trash")}消す</button></div>
   {:else if P.mode === "link"}
     {@const l = P.l}
-    <div class="pn-head"><span class="pn-kind">{@html IC("link")}矢印</span></div><h2>矢印</h2><p class="sub">{P.from} → {P.to}<br>両端の白い丸をドラッグすると、つなぎ直せます。</p>
+    <div class="pn-head"><span class="pn-kind">{@html IC("link")}矢印</span></div><h2>矢印</h2><p class="sub">{P.from} → {P.to}<br>両端の白い丸をドラッグすると、つなぎ直せます。線の上の小さな四角をドラッグすると線を動かせます。文言はドラッグすると線にそって動きます。</p>
     <div class="lbl">文言</div><input type="text" id="p-label" value={l.label || ""} placeholder="例: はい／いいえ" readonly={P.ro}>
     <div class="lbl">線</div><div class="row"><span class="seg" role="group"><button type="button" data-line="solid" aria-pressed={tf(!l.dash && !l.bold)}><svg viewBox="0 0 18 14"><path d="M1 7h16" stroke="currentColor" stroke-width="1.6"/></svg>実線</button><button type="button" data-line="dash" aria-pressed={tf(l.dash)}><svg viewBox="0 0 18 14"><path d="M1 7h16" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/></svg>点線</button><button type="button" data-line="bold" aria-pressed={tf(l.bold && !l.dash)}><svg viewBox="0 0 18 14"><path d="M1 7h16" stroke="currentColor" stroke-width="3.2"/></svg>太線</button></span></div>
     <div class="lbl">矢印</div><div class="row"><span class="seg" role="group">{#each ARROWS as [v, t]}<button type="button" data-arrow={v} aria-pressed={tf((l.arrow || "end") === v)}>{t}</button>{/each}</span><button class="btn small" type="button" id="p-flip" title="向きを逆にする">⇄ 逆向き</button></div>
     <div class="lbl">色</div><div class="swatches" id="p-lcolors"><button type="button" data-lcolor="" aria-pressed={tf(!l.color)} title="標準" aria-label="標準" style="background:#55554f"></button>{#each themes().filter(([k]) => k !== "white") as [k, t]}<button type="button" data-lcolor={k} aria-pressed={tf(l.color === k)} title={t.name} aria-label={t.name} style="background:{t.stroke}"></button>{/each}</div>
     <div class="lbl">つなぐ辺</div><div class="row" style="gap:4px 8px"><span style="font-size:12px;color:var(--muted);width:34px">始点</span>{@render sideSeg("a", l.a.s)}</div><div class="row" style="gap:4px 8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);width:34px">終点</span>{@render sideSeg("b", l.b.s)}</div>
+    {#if !P.ro && (l.c || l.lt != null)}<div class="lbl">形</div><div class="row"><button class="btn small" type="button" id="p-lauto" title="手で動かした線の形と文言の位置を、自動に戻します">{@html IC("wand")}線の形・文言の位置を自動に戻す</button></div>{/if}
     <div class="pn-foot"><button class="btn small danger" type="button" id="p-del">{@html IC("trash")}消す</button></div>
   {:else if P.mode === "frame"}
     {@const f = P.f}{@const g = f.kind === "group"}{@const fk = g ? "group" : f.dir === "v" ? "vlane" : "lane"}

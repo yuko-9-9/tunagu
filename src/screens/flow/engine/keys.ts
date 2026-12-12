@@ -39,7 +39,7 @@ export function paste() {
     if (d.code && isScreen()) { d.code = nextCode(codes); codes.push(d.code); } // 画面ID は重ならないように振り直す
     map.set(id, nid); ch.push(putN(nid, d)); keys.push("n:" + nid);
   }
-  for (const [, l] of ST.CLIP.links) ch.push(putL(uid("l"), { ...l, a: { ...l.a, t: map.get(l.a.t) }, b: { ...l.b, t: map.get(l.b.t) } }));
+  for (const [, l] of ST.CLIP.links) ch.push(putL(uid("l"), { ...l, a: { ...l.a, t: map.get(l.a.t) }, b: { ...l.b, t: map.get(l.b.t) }, ...(Array.isArray(l.c) ? { c: l.c.map((v) => v + off) } : {}) })); // 手で曲げた形も、図形と同じだけずらす
   for (const [, f] of ST.CLIP.frames) { const fid = uid("f"); ch.push(putF(fid, { ...f, x: f.x + off, y: f.y + off })); keys.push("f:" + fid); }
   apply(ch); setSel(keys);
 }

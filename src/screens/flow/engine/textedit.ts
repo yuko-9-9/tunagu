@@ -32,7 +32,7 @@ export function placeEditor() {
     x = n.x + ib.x; y = n.y + ib.y; w = ib.w; h = ib.h;
   } else if (ST.editing.kind === "l") {
     const pts = ST.lastRoutes.get(ST.editing.id); if (!pts) return cancelEdit();
-    const [mx, my] = midOf(pts); w = 150; h = 44; x = mx - w / 2; y = my - h / 2; fs = 12;
+    const [mx, my] = ST.labelPos.get(ST.editing.id) || midOf(pts); w = 150; h = 44; x = mx - w / 2; y = my - h / 2; fs = 12;
   } else {
     const f = curFrame(ST.editing.id); if (!f) return cancelEdit();
     if (isGroup(f)) { x = f.x + 14; y = f.y - 13; w = 200; h = 26; } else if (f.dir === "v") { x = f.x + 8; y = f.y + 8; w = f.w - 16; h = 28; } else { x = f.x + 4; y = f.y + 8; w = 120; h = 28; align = "left"; }

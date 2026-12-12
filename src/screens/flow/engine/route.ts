@@ -7,7 +7,9 @@ export function heapPush(hp?, f?, s?) { hp.push([f, s]); let i = hp.length - 1; 
 export function heapPop(hp?) { const top = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hp.length && hp[l][0] < hp[m][0]) m = l; if (r < hp.length && hp[r][0] < hp[m][0]) m = r; if (m === i) break; [hp[i], hp[m]] = [hp[m], hp[i]]; i = m; } } return top; }
 export const R_BEND = 70;
 // rects を M だけ広げてよけ、S0 から T0 まで（向き d0 で出て、向き dEnd で着く）、短くて曲がりの少ない道
-export function routeOne(rects?, M?, S0?, d0?, T0?, dEnd?) {
+// used：先に引いた線の区間（{ h: [[y, x1, x2]…], v: [[x, y1, y2]…] }）。同じ所を通ると長さ × R_OVER だけ遠回りに数える（線が重ならないように）
+export const R_OVER = 2.5, R_SPACE = 16;
+export function routeOne(rects?, M?, S0?, d0?, T0?, dEnd?, used?) {
   const inf = rects.map((r) => [r[0] - M, r[1] - M, r[2] + M, r[3] + M]);
   const inside = (x?, y?) => inf.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
   if (inside(S0[0], S0[1]) || inside(T0[0], T0[1])) return null;
@@ -17,9 +19,16 @@ export function routeOne(rects?, M?, S0?, d0?, T0?, dEnd?) {
   const mx = (S0[0] + T0[0]) / 2, my = (S0[1] + T0[1]) / 2;
   if (!xs.includes(mx)) { xs.push(mx); xs.sort((a, b) => a - b); }
   if (!ys.includes(my)) { ys.push(my); ys.sort((a, b) => a - b); }
+  // 先に引いた線のとなり（R_SPACE だけ離れた所）も通れるようにする
+  const uh = used ? used.h : [], uv = used ? used.v : [];
+  for (const [c] of uv) for (const v of [c - R_SPACE, c + R_SPACE]) if (!xs.includes(v)) xs.push(v);
+  for (const [c] of uh) for (const v of [c - R_SPACE, c + R_SPACE]) if (!ys.includes(v)) ys.push(v);
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
   const nx = xs.length, ny = ys.length;
   const rowB = ys.map((y) => inf.filter((r) => y > r[1] && y < r[3]));
   const colB = xs.map((x) => inf.filter((r) => x > r[0] && x < r[2]));
+  const rowU = ys.map((y) => uh.filter((u) => Math.abs(u[0] - y) < 1)), colU = xs.map((x) => uv.filter((u) => Math.abs(u[0] - x) < 1));
+  const over = (list?, a?, b?) => { let o = 0; for (const u of list) { const lo = Math.min(u[1], u[2]), hi = Math.max(u[1], u[2]); o += Math.max(0, Math.min(b, hi) - Math.max(a, lo)); } return o; };
   const freeH = (j?, a?, b?) => rowB[j].every((r) => Math.max(a, r[0]) >= Math.min(b, r[2]));
   const freeV = (i?, a?, b?) => colB[i].every((r) => Math.max(a, r[1]) >= Math.min(b, r[3]));
   const si = xs.indexOf(S0[0]), sj = ys.indexOf(S0[1]), ti = xs.indexOf(T0[0]), tj = ys.indexOf(T0[1]);
@@ -40,7 +49,8 @@ export function routeOne(rects?, M?, S0?, d0?, T0?, dEnd?) {
       const i2 = i + DI[nd], j2 = j + DJ[nd];
       if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue;
       if (nd < 2 ? !freeH(j, Math.min(xs[i], xs[i2]), Math.max(xs[i], xs[i2])) : !freeV(i, Math.min(ys[j], ys[j2]), Math.max(ys[j], ys[j2]))) continue;
-      const s2 = (j2 * nx + i2) * 4 + nd, c = gs + Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j]) + (nd === d ? 0 : R_BEND);
+      const ov = nd < 2 ? (rowU[j].length ? over(rowU[j], Math.min(xs[i], xs[i2]), Math.max(xs[i], xs[i2])) : 0) : colU[i].length ? over(colU[i], Math.min(ys[j], ys[j2]), Math.max(ys[j], ys[j2])) : 0;
+      const s2 = (j2 * nx + i2) * 4 + nd, c = gs + Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j]) + (nd === d ? 0 : R_BEND) + ov * R_OVER;
       if (c < g[s2]) { g[s2] = c; prev[s2] = s; heapPush(heap, c + hh(i2, j2), s2); }
     }
   }
@@ -74,7 +84,7 @@ export function elbow(P0?, sa?, P1?, sb?) {
 // 同じ所を通る線を少し離す
 export function spreadSegs(cl?, vert?) {
   const ax = vert ? 0 : 1;
-  const n = cl.length, gap = 10, c = cl[0].c;
+  const n = cl.length, gap = 14, c = cl[0].c;
   cl.sort((u, v) => u.lo - v.lo);
   cl.forEach((s, i) => { const v = Math.max(s.min, Math.min(s.max, c + (i - (n - 1) / 2) * gap)); s.p[s.k][ax] = v; s.p[s.k + 1][ax] = v; });
 }
@@ -154,34 +164,78 @@ export function planLinks(nodesOver?) {
   }
   return plans;
 }
+// ---------- 手で曲げた矢印（l.c）----------
+//   線を区間ごとに見て、真ん中の区間の位置（横の区間なら y、縦の区間なら x）を順に l.c に持つ。最初と最後の区間は口の位置で決まる
+//   図形を動かしても、口に近い区間がついてくるだけで、手で決めた区間はそのまま（ER図の線と同じ考え方）
+export const isH = (s?) => s === "L" || s === "R";
+export function manualOK(c?, sa?, sb?) { return Array.isArray(c) && c.length > 0 && c.every((v) => typeof v === "number" && isFinite(v)) && (c.length % 2 === 1) === (isH(sa) === isH(sb)); }
+export function linesToPts(P0?, sa?, P1?, lines?) {
+  const pts = [P0.slice()];
+  for (let j = 0; j < lines.length - 1; j++) { const H = isH(sa) !== (j % 2 === 1); pts.push(H ? [lines[j + 1], lines[j]] : [lines[j], lines[j + 1]]); }
+  pts.push(P1.slice());
+  return pts;
+}
+export const manualLines = (P0?, sa?, P1?, sb?, c?) => [isH(sa) ? P0[1] : P0[0], ...c, isH(sb) ? P1[1] : P1[0]];
+// 道（直角の点の並び）から、区間ごとの位置。最初の区間の向きが口と合わなければ null
+export function ptsToLines(pts?, sa?) {
+  const out = [];
+  for (let j = 0; j < pts.length - 1; j++) {
+    const a = pts[j], b = pts[j + 1], h = Math.abs(a[1] - b[1]) < 0.5, v = Math.abs(a[0] - b[0]) < 0.5;
+    if (h && v) continue; // 長さ 0
+    const H = h;
+    if (out.length ? out[out.length - 1][0] === H : false) { continue; } // 同じ向きが続く（ないはず）
+    out.push([H, H ? a[1] : a[0]]);
+  }
+  if (!out.length || out[0][0] !== isH(sa)) return null;
+  return out.map((x) => x[1]);
+}
 export function computeRoutes(nodesOver?) {
   const plans = planLinks(nodesOver), out = new Map();
+  ST.lastSides = new Map(plans.map((p) => [p.id, { sa: p.sa, sb: p.sb }]));
+  // 手で曲げた矢印（ドラッグ中の形は ST.linkOver）
+  const manual = new Map();
+  for (const p of plans) {
+    const c = (ST.linkOver && ST.linkOver.get(p.id)) || p.l.c;
+    if (!manualOK(c, p.sa, p.sb)) continue;
+    const P0 = portOf(p.A, p.sa, p.oa), P1 = portOf(p.B, p.sb, p.ob);
+    manual.set(p.id, linesToPts(P0, p.sa, P1, manualLines(P0, p.sa, P1, p.sb, c)));
+  }
+  if (ST.linkOver && ST.linkOver.size && ST.RC.out.size) { // 線の区間をドラッグ中：ほかの線は前のまま（毎回すべて引き直すと重いので）
+    for (const p of plans) { const m = manual.get(p.id) || ST.RC.out.get(p.id); if (m) out.set(p.id, m.map((q) => q.slice())); }
+    ST.lastRoutes = out; return out;
+  }
   const nodeAt = (id?) => (nodesOver && nodesOver.has(id) ? nodesOver.get(id) : S.nodes.get(id));
   const rects = [...S.nodes.keys()].map((id) => { const n = nodeAt(id); return [n.x, n.y, n.x + n.w, n.y + n.h, id]; });
   if (nodesOver && nodesOver.size) {
     // ドラッグ中：動いている図形につながる線だけ、簡単な道で引き直す
     for (const p of plans) {
+      if (manual.has(p.id)) { out.set(p.id, manual.get(p.id)); continue; }
       const moved = nodesOver.has(p.l.a.t) || nodesOver.has(p.l.b.t);
       if (!moved && ST.RC.out.has(p.id)) { out.set(p.id, ST.RC.out.get(p.id).map((q) => q.slice())); continue; }
       out.set(p.id, elbow(portOf(p.A, p.sa, p.oa), p.sa, portOf(p.B, p.sb, p.ob), p.sb));
     }
     ST.lastRoutes = out; return out;
   }
-  const key = rects.map((r) => r.slice(0, 4).join(",")).join(";") + "|" + plans.map((p) => p.id + p.sa + p.sb + p.oa + "," + p.ob + p.l.a.t + p.l.b.t).join(";");
+  const key = rects.map((r) => r.slice(0, 4).join(",")).join(";") + "|" + plans.map((p) => p.id + p.sa + p.sb + p.oa + "," + p.ob + p.l.a.t + p.l.b.t + (manual.has(p.id) ? JSON.stringify(p.l.c) : "")).join(";");
   if (key !== ST.RC.key) {
-    const res = new Map();
+    const res = new Map(), used = { h: [], v: [] };
+    const addUsed = (pts?) => { for (let j = 0; j < pts.length - 1; j++) { const a = pts[j], b = pts[j + 1]; if (Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[0] - b[0]) >= 0.5) used.h.push([a[1], a[0], b[0]]); else if (Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - b[1]) >= 0.5) used.v.push([a[0], a[1], b[1]]); } };
+    for (const [, m] of manual) addUsed(m);
     for (const p of plans) {
+      if (manual.has(p.id)) continue;
       const P0 = portOf(p.A, p.sa, p.oa), P1 = portOf(p.B, p.sb, p.ob);
       let r = null;
       for (const [M, st] of [[14, 22], [6, 12]]) {
         const S0 = [P0[0] + DIRV[p.sa][0] * st, P0[1] + DIRV[p.sa][1] * st], T0 = [P1[0] + DIRV[p.sb][0] * st, P1[1] + DIRV[p.sb][1] * st];
         const obs = rects.map((q) => q.slice(0, 4));
-        const path = routeOne(obs, M, S0, DIRI[p.sa], T0, DIRI[OPP[p.sb]]);
+        const path = routeOne(obs, M, S0, DIRI[p.sa], T0, DIRI[OPP[p.sb]], used);
         if (path) { r = simplify([P0, ...path, P1]); break; }
       }
-      res.set(p.id, r || elbow(P0, p.sa, P1, p.sb));
+      r = r || elbow(P0, p.sa, P1, p.sb);
+      res.set(p.id, r); addUsed(r);
     }
-    nudge(res);
+    nudge(res); // 自動の線だけ、同じ所を通るものを少し離す（手で曲げた線は動かさない）
+    for (const [id, m] of manual) res.set(id, m);
     ST.RC = { key, out: res };
   }
   for (const p of plans) out.set(p.id, ST.RC.out.get(p.id).map((q) => q.slice()));
@@ -213,5 +267,25 @@ export function arrowHead(g?, tip?, from?, color?, size = 11) {
   const dx = tip[0] - from[0], dy = tip[1] - from[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, w = size * 0.42;
   const bx = tip[0] - ux * size, by = tip[1] - uy * size;
   el("path", { class: "head", d: `M${tip[0]},${tip[1]}L${bx - uy * w},${by + ux * w}Q${tip[0] - ux * size * 0.72},${tip[1] - uy * size * 0.72} ${bx + uy * w},${by - ux * w}Z`, fill: color }, g);
+}
+// 線の長さの割合 f（0〜1）の所の点
+export function pointAlong(pts?, f?) {
+  const L = []; let tot = 0; for (let j = 0; j < pts.length - 1; j++) { const l = Math.hypot(pts[j + 1][0] - pts[j][0], pts[j + 1][1] - pts[j][1]); L.push(l); tot += l; }
+  let d = Math.max(0, Math.min(1, f)) * tot;
+  for (let j = 0; j < L.length; j++) { if (d <= L[j] || j === L.length - 1) { const t = L[j] ? Math.min(1, d / L[j]) : 0; return [pts[j][0] + (pts[j + 1][0] - pts[j][0]) * t, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * t]; } d -= L[j]; }
+  return pts[0].slice();
+}
+// 点 (x, y) にいちばん近い、線の上の所（長さの割合 0〜1）
+export function fracAt(pts?, x?, y?) {
+  let tot = 0, best = 0, bd = Infinity, acc = 0;
+  for (let j = 0; j < pts.length - 1; j++) tot += Math.hypot(pts[j + 1][0] - pts[j][0], pts[j + 1][1] - pts[j][1]);
+  for (let j = 0; j < pts.length - 1; j++) {
+    const a = pts[j], b = pts[j + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    const t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (l * l))) : 0;
+    const d = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y);
+    if (d < bd) { bd = d; best = acc + l * t; }
+    acc += l;
+  }
+  return tot ? best / tot : 0.5;
 }
 export function midOf(pts?) { let best = 0, bl = -1; for (let j = 0; j < pts.length - 1; j++) { const l = Math.abs(pts[j + 1][0] - pts[j][0]) + Math.abs(pts[j + 1][1] - pts[j][1]); if (l > bl) { bl = l; best = j; } } const a = pts[best], b = pts[best + 1]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }

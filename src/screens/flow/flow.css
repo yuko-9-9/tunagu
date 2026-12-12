@@ -115,6 +115,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .link.sel .vis { stroke: var(--sel) !important; }
 .link.sel .head { fill: var(--sel) !important; }
 .lab { cursor: pointer; }
+.lab.can-move { cursor: move; } /* 文言はドラッグで線にそって動かせる */
+.ui-seg rect { fill: #fff; stroke: var(--sel); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ui-seg.h { cursor: ns-resize; } .ui-seg.v { cursor: ew-resize; }
+.ui-seg:hover rect { fill: var(--sel); }
 .lab rect { fill: #fff; stroke: #d8d8d1; }
 .lab.qhit rect { stroke: #f5b400; stroke-width: 2.5; fill: #fff6cc; }
 .lab.sel rect { stroke: var(--sel); }
