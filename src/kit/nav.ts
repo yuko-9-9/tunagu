@@ -1,5 +1,5 @@
 /* アプリ「Tunagu」の上の帯。アーティファクト（ボードエディタ）の上のタブと同じ形にする（アプリだけ）
-   1段目：⌂ Tunagu（一覧へ）。図の画面だけ（一覧の画面は src/client/list/App.svelte の .topbar が1段目）
+   1段目：Tunagu のアイコンと名前（一覧へ。アイコンは public/favicon.svg）。図の画面だけ（一覧の画面は src/client/list/App.svelte の .topbar が1段目）
    2段目：左はしに固定の「一覧」、その右に図のタブ（先頭に固定した図（固定した順）→ほかの図（作った順））、いちばん右に「＋ 新しい図」
    いま開いている図のタブには ⋯（お気に入り・先頭に固定・名前を変える・複製する・公開範囲を変える・バックアップを保存・この図を消す。お気に入りの間は消せない）
    図の一覧は /api/boards から読む（開いたとき・画面に戻ったとき・30秒ごと。一覧の画面では src/client/list/App.svelte が読んだものを tg:boards で受け取る）
@@ -28,6 +28,7 @@
 .tg-row .vt .vt-adm { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: #1d2540; color: #fbbf24; flex: none; margin-right: -2px; }
 .tg-row .vt .vt-adm .ui-ic { width: 12px; height: 12px; }
 .tg-brand .ui-ic { width: 18px; height: 18px; color: #3b3f48; }
+.tg-brand .logo { width: 22px; height: 22px; flex: none; display: block; }
 .tg-row { display: flex; align-items: center; min-height: 46px; background: #fff; border-bottom: 1px solid #e4e6eb; }
 .tg-row .vt-pin { flex: none; display: flex; align-items: center; padding: 0 10px; height: 46px; border-right: 1px solid #e4e6eb; }
 .tg-row .vt-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 10px; overflow-x: auto; scrollbar-width: thin; height: 46px; }
@@ -117,7 +118,7 @@
     if (topbar) { topbar.appendChild(row); wrap = topbar; } // 一覧の画面：.topbar（⌂ Tunagu・自分のアイコン）の下にくっつける
     else {
       wrap = document.createElement("div"); wrap.className = "tg";
-      wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ">${IC("home")}${esc(BRAND)}</a><span style="flex:1"></span></div>`;
+      wrap.innerHTML = `<div class="tg-top"><a class="tg-brand" href="${esc(withAs("/"))}" title="図の一覧へ"><img class="logo" src="/favicon.svg" alt="" width="22" height="22">${esc(BRAND)}</a><span style="flex:1"></span></div>`;
       if (window.HelpKit) wrap.querySelector<HTMLElement>(".tg-top").appendChild(window.HelpKit.button()); // 使い方（絵つき。src/kit/help.ts）
       wrap.appendChild(row);
       document.body.prepend(wrap);

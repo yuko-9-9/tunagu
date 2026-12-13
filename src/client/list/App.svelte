@@ -107,7 +107,7 @@
 <svelte:document onkeydown={keydown} onpointerdowncapture={pointerdown} />
 
 <div class="topbar"><div class="in">
-  <a class="brand" href={withAs("/")} title="図の一覧"><Icon name="home" />Tunagu</a>
+  <a class="brand" href={withAs("/")} title="図の一覧"><img class="logo" src="/favicon.svg" alt="" width="22" height="22">Tunagu</a><!-- 左上：Tunagu のアイコン（public/favicon.svg） -->
   <span class="grow"></span>
   <button type="button" id="me" title="名前とアイコンを変える" hidden={!me} onclick={() => window.erProfile.open()}><img alt="" src={me ? me.icon || FACE0 : FACE0}><span>{me ? me.name || me.email : ""}</span></button>
   {#if me && me.login}<a class="logout" id="logout" href="/logout">ログアウト</a>{/if}<!-- お試し環境（ID とパスワードで入る）だけ -->

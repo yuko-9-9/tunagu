@@ -49,7 +49,7 @@ export const clearCookie = (url: URL): string => `${COOKIE}=; Path=/; HttpOnly; 
 // 今のリクエストの人（クッキーの印から）。ID がそのまま email の代わり（人の id もそこから作る）
 export async function whoAmIPassword(request: Request, registry: DurableObjectStub<Boards>, env: unknown): Promise<Me | null> {
   const token = cookieOf(request); if (!token) return null;
-  const s = await registry.sessionOf(await sha256(token), String((env as LoginEnv).DEMO_ADMIN_ID || "").toLowerCase());
+  const s = await registry.sessionOf(await sha256(token), String((env as LoginEnv).DEMO_ADMIN_ID || "").trim().toLowerCase()); // /login と同じ形にそろえる（前後の空白は外す）
   if (!s) return null;
   return { id: await userIdOf(s.login), email: s.login, idpName: s.name || "", admin: s.admin, login: s.login };
 }
@@ -75,7 +75,7 @@ export function loginPage(opts: { next: string; error?: string; audit: boolean; 
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f4f6;color:#15171c;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;font-size:14px;line-height:1.7;padding:20px}
 .box{width:min(400px,100%);background:#fff;border:1px solid #e4e6eb;border-radius:16px;padding:28px 26px 24px;box-shadow:0 10px 30px rgba(16,18,27,.08)}
-h1{font-size:20px;margin:0;letter-spacing:.04em}.sub{color:#5c6270;font-size:12.5px;margin:2px 0 18px}
+h1{font-size:20px;margin:0;letter-spacing:.04em;display:flex;align-items:center;gap:10px}h1 img{width:28px;height:28px;display:block}.sub{color:#5c6270;font-size:12.5px;margin:2px 0 18px}
 label{display:block;font-size:12.5px;font-weight:700;margin:12px 0 4px}
 input{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px solid #cfd3da;border-radius:10px;background:#fff}
 input:focus{outline:3px solid #3b4fd8;outline-offset:1px;border-color:#3b4fd8}
@@ -84,7 +84,7 @@ button:hover{background:#333}.err{background:#fdecea;color:#a12a1f;border-radius
 .note{color:#5c6270;font-size:12px;margin:16px 0 0;border-top:1px solid #e4e6eb;padding-top:12px}
 </style></head><body>
 <form class="box" method="post" action="/login">
-<h1>Tunagu</h1><p class="sub">お試し環境</p>
+<h1><img src="/favicon.svg" alt="">Tunagu</h1><p class="sub">お試し環境</p>
 ${opts.error ? `<p class="err" role="alert">${esc(opts.error)}</p>` : ""}
 <input type="hidden" name="next" value="${esc(opts.next)}">
 <label for="id">ID</label><input id="id" name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(opts.id || "")}"${opts.id ? "" : " autofocus"}>
