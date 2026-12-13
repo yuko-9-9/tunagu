@@ -116,6 +116,7 @@ ER図の表・フローチャート系の図形・カンバンのカードに、
 | テキスト | 背景なし（透明）か好きな色の背景、文字の色、文字の大きさ（決まった大きさか数字で 8〜120px）。幅は文字に合わせる（角で幅を変えると、その幅のまま） |
 | 重なり | 最前面・前へ・後ろへ・最背面（フロー系の図）。右の欄の「重なり」か ⌘] ⌘[ ⌥⌘] ⌥⌘[。図形の z が大きいほど前 |
 | アップデート情報 | 一覧の右上の「NEW! 日付 アップデート」から、増えた機能の一覧（`src/kit/releases.ts`。新しいものを上に足す）。まだ見ていない新しい日付があると NEW! |
+| お気に入り・先頭に固定 | 一覧のカードの右上の ☆ でお気に入り。お気に入りの図は、その人が外すまでその人には消せない（サーバーも 409 で断る。ほかの人が消すのは止めない）。一覧の「お気に入り」チップでしぼる（種類と一緒に使える）。⋯ の「一覧の先頭に固定する」で一覧（固定した順）とタブの先頭へ。どちらも人ごと（`marks` 表。`PUT /api/boards/<id>/mark`）。設計ボードツールでは `data/users/<自分>/marks` の1文書に入れる（自分しか読めない場所） |
 | 公開範囲のアイコン | 一覧のカード・上のタブ・図の画面の題名の前に、みんな（灰）・選んだ人だけ（青）・自分だけ（橙の鍵）。図の画面のアイコンを押すと公開範囲を変えられる（作った人だけ） |
 | 貼り付け | ほかのアプリでコピーした文字を図の上で ⌘V → その文字で背景なしのテキストを1つ（マウスの位置。ER図でも）。画像は ⌘V か、ファイルを図の上にドラッグ（フロー系の図だけ）。この画面でコピーした図形は、今までどおり図形として貼られる |
 | 画像 | 長い辺 2000px までに縮めて、図1枚ごとの保存先（SQLite）に入れる（1枚 5MB まで）。角のドラッグは縦横の比率を保つ（⇧ で自由に）。バックアップ・複製・画像の書き出しにも入る |
@@ -163,6 +164,7 @@ Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけ�
 | `src/kit/` | 画面で共通の部品（TypeScript）：`ui-kit.ts`（アイコン・色）、`nav.ts`（上の帯）、`share.ts`（公開範囲を選ぶ部品）、`profile.ts`（名前とアイコン）、`help.ts`（使い方）、`icons.ts`（アイコンの窓）、`history.ts`（変更の履歴）、`links.ts`（図どうしのリンク）、`flow-kit.ts`・`kanban-kit.ts`・`prisma-er.ts`・`samples.ts`・`releases.ts`、`claude-shim.ts`（図の画面と保存先・人・カーソル・履歴・画像（Cloudflare）をつなぐ）。どれも window に入れる形（ER図・フローチャート・カンバンの画面と設計ボードツールが使うため）。型は `types.ts` |
 | `src/screens/` | 図の画面の元：`kanban/`（カンバン。Svelte。`KanbanApp.svelte`・`Card.svelte`・`Drawer.svelte`、動きと状態は `store.svelte.ts`、見た目は `kanban.css`、入口は `main.ts`）、`flow/`（フローチャート・付箋ボード・画面遷移図・自由ボード。枠は Svelte の `FlowShell.svelte`（上の道具のバー・図の種類と「整える」のメニュー・ヒント・お知らせ）、左のパレットは `Palette.svelte`、右の欄は `Panel.svelte`（何も選んでいないときの題名・数・タブは `PanelOverview.svelte`）。動き（図を描く・選ぶ・保存・コメントなど）は TypeScript の `engine/`（`core.ts` に状態、`render.ts` が描く、`panel.ts` が右の欄に何を出すか、`collab.ts` がコメントとカーソル など。どのファイルも頭に役目を書いてある）。Svelte が描く値は `ui.svelte.ts` の `FUI`、Svelte から engine を呼ぶ入口は `FA`。見た目は `flow.css`、入口は `main.ts`。付箋の上のバー・コメント欄、右の欄の操作は、まだ engine が作る HTML・つなぐ動き） |
 | `editor.html`・`src/screens/er/` | ER図の画面（`/b/<図>` で種類が ER図のとき、サーバーが返す）。枠は Svelte の `ErShell.svelte`（前の HTML のまま）、見た目は `er.css`、動きは TypeScript の `engine/`（`core.ts` に状態、`render.ts` が描く、`panel.ts` が右の欄、`collab.ts` がコメントとカーソル など。どのファイルも頭に役目を書いてある）、入口は `main.ts` |
+| `public/favicon.svg`・`favicon.ico`・`apple-touch-icon.png` | アプリのアイコン（ブラウザのタブ・ブックマーク・iPhone のホーム画面）。「ワイヤー」：紫のグラデーションに、2つの点をなめらかな線でつなぐ形（2026-12-13 に5案から選んだ）。元は favicon.svg で、ico（16・32・48px）と png（180px）はそれを書き出したもの。設計ボードツールには入れない |
 | `public/lib/`・`public/claude-shim.js` | 組み立てるときに `vite/plugin.ts` が書き出すもの（`src/kit` の型を消した JavaScript）。GitHub に上げない。直すのは元のほう |
 | `vite/` | 組み立てに足した処理：`plugin.ts`（上の書き出し。`npm run dev` の間は元を直すと書き出し直す。`npm run build` のときは、設計ボードツール用に ER図・フローチャート系・カンバンをそれぞれ1つの JavaScript（`dist/artifact/er.js`・`flow.js`・`kanban.js`）にまとめ、`artifact.ts` がそれを入れたページを作る。`flowModules()` は、フローチャート系の見た目（`virtual:flow-css`）を画面に渡す）、`artifact.ts`（設計ボードツールのページを組み立てる。前の `tools/make_artifact.py`）、`kit.ts`（型を消す。行と列がもとの .ts と同じになる）、`screens.ts`（フローチャート系の見た目に、コメントの見た目を ER図から入れる） |
 | `tools/artifact_*.js` | 設計ボードツール（claude.ai のアーティファクト）のページの道具：ER図の保存先の切りかえ（`artifact_erdb.js`）、図の画面の入れ物（`artifact_host.js`）、上のタブと図の一覧（`artifact_flows.js`）、アップデート情報（`artifact_releases.js`。ATS 版だけ）。ページは `npm run build` が作る（`vite/artifact.ts`） |
@@ -183,6 +185,8 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | `npm run check` | 型を確かめる（Svelte の画面は svelte-check、サーバー・共通の部品・図の画面の動き・組み立ては tsc） |
 | `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker、`dist/artifact` が設計ボードツール：`page/index.html` が汎用版、`ATS版` は下の「8.」）。`ARTIFACT_ICONPACK=<アイコン集> npm run build` で、ページの横に iconpack.json も置く |
 | `npm run deploy` | 組み立てて、Cloudflare に公開する |
+| `npm run deploy:demo` | お試し環境（Worker「tunagu-demo」）に公開する（下の「9.」） |
+| `npm run dev:demo` | お試し環境の形で、手元で動かす（http://localhost:8787。ID とパスワードの画面が出る） |
 | `npm run types` | Cloudflare の型（`worker-configuration.d.ts`）を作り直す |
 
 ### 置き換えの進み具合（素の JavaScript → TypeScript ＋ Svelte）
@@ -311,6 +315,24 @@ ER図の画面と同じものは、claude.ai のアーティファクト（汎�
 - ATS 版のページだけの値（ER図の題名・説明・比べる元・枠の色の注記）は、ページの `window.__erPage` に入れ、ER図の画面が読む。ATS 版には、このアプリのこと（名前・置き場所など）を書かない（組み立てるときに確かめて、残っていたら止まる）
 - コメントとカーソルの部分は、ER図の画面（`src/screens/er/engine/collab.ts`）と、フローチャート系（`src/screens/flow/engine/collab.ts`。図形・矢印・レーンの言葉に直したもの）にそれぞれある。直すときは両方
 
+### 9. お試し環境（外の人に触ってもらう）
+
+本番とは別の Worker「tunagu-demo」に出す（`wrangler.jsonc` の `env.demo`）。図・人・操作の記録は本番とは別の Durable Object に入るので、本番の図や、本番でログインした人の名前・メールは見えない。
+
+- 入口は Cloudflare Access ではなく、管理画面で発行した **ID とパスワード**（`src/worker/login.ts`）。パスワードはこちらで作る16文字（1回だけ画面に出る）。同じ ID で5回まちがえると15分入れない
+- 最初の管理者だけは、シークレットの `DEMO_ADMIN_ID`・`DEMO_ADMIN_PASSWORD` で入る。管理画面（/admin）の「アカウント」で、試す人に1人1つずつ発行する（期限・止める・パスワードを作り直す・消す）
+- **操作の記録**：管理画面の「操作の記録」。ログイン（失敗も）・図を作る・開く・名前・公開範囲・消す・書き出し・入れ直し・画像・お気に入りなど。図の中の変更は、図を閉じたときに「○か所を変えた・約○分」の1行にまとめる（無料枠の書き込みを使いすぎないため）。CSV で保存できる。90日で消える。ログインの画面に「操作を記録している」ことを1行出す
+- 無料枠（1日のリクエスト数など）はアカウント全体の上限なので、本番と分け合う
+
+```
+npm run deploy:demo
+npx wrangler secret put DEMO_ADMIN_ID --name tunagu-demo
+npx wrangler secret put DEMO_ADMIN_PASSWORD --name tunagu-demo
+```
+
+- 開くのは https://tunagu-demo.<サブドメイン>.workers.dev 。この Worker には Cloudflare Access を付けない（付けると、ID とパスワードの前に Access のログインが出る）
+- 手元で試すとき：`npm run dev:demo`。管理者の ID とパスワードは `.dev.vars` に `DEMO_ADMIN_ID=`・`DEMO_ADMIN_PASSWORD=` で入れる（GitHub には上げない）
+
 ---
 
 ## 無料プランの上限（2026-11 時点の公式ページ）
@@ -355,6 +377,7 @@ ER図の画面と同じものは、claude.ai のアーティファクト（汎�
 - Cloudflare の Vite プラグイン：https://developers.cloudflare.com/workers/vite-plugin/ （静的ファイル：https://developers.cloudflare.com/workers/vite-plugin/reference/static-assets/ 、wrangler dev からの移り方：https://developers.cloudflare.com/workers/vite-plugin/reference/migrating-from-wrangler-dev/ ）
 - Hono を Durable Objects と使う：https://hono.dev/examples/cloudflare-durable-objects
 - Svelte：https://svelte.dev/docs/svelte/overview
+- Wrangler の環境（env。別の名前の Worker になる）：https://developers.cloudflare.com/workers/wrangler/environments/ 、Durable Objects と環境：https://developers.cloudflare.com/durable-objects/reference/environments/ 、Vite プラグインでの環境の選び方（CLOUDFLARE_ENV）：https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/ （2026-12-13 に確認）
 - 型を消して JavaScript にする（ts-blank-space。行・列がもとと同じ）：https://github.com/bloomberg/ts-blank-space （2026-12-05 に確認）
 - HTML の `vite-ignore`（Vite でまとめない印）：https://vite.dev/guide/features.html （2026-12-05 に確認）
 - 型の作り方（wrangler types）：https://developers.cloudflare.com/workers/languages/typescript/

@@ -1,7 +1,7 @@
 /* アプリ「Tunagu」の上の帯。アーティファクト（ボードエディタ）の上のタブと同じ形にする（アプリだけ）
    1段目：⌂ Tunagu（一覧へ）。図の画面だけ（一覧の画面は src/client/list/App.svelte の .topbar が1段目）
-   2段目：左はしに固定の「一覧」、その右に図のタブ（作った順）、いちばん右に「＋ 新しい図」
-   いま開いている図のタブには ⋯（名前を変える・複製する・公開範囲を変える・バックアップを保存・この図を消す）
+   2段目：左はしに固定の「一覧」、その右に図のタブ（先頭に固定した図（固定した順）→ほかの図（作った順））、いちばん右に「＋ 新しい図」
+   いま開いている図のタブには ⋯（お気に入り・先頭に固定・名前を変える・複製する・公開範囲を変える・バックアップを保存・この図を消す。お気に入りの間は消せない）
    図の一覧は /api/boards から読む（開いたとき・画面に戻ったとき・30秒ごと。一覧の画面では src/client/list/App.svelte が読んだものを tg:boards で受け取る）
    管理者（/api/me の admin）には、1段目の右に「管理者｜管理画面」を出す（押すと /admin）。ほかの人には何も出さない
    管理者が、ふだん見られない図を開いたときは、その図のタブも出す（/api/boards?with=<図>。タブに盾の印） */
@@ -63,6 +63,8 @@
 .tg-menu small { display: block; font-size: 11px; color: #5c6270; line-height: 1.4; }
 .tg-menu .danger, .tg-menu .danger .ui-ic { color: #c0392b; }
 .tg-menu hr { border: 0; border-top: 1px solid #e4e6eb; margin: 4px 2px; }
+.tg-menu button:disabled { opacity: .55; cursor: not-allowed; } .tg-menu button:disabled:hover { background: none; }
+.tg-row .vt-sep { flex: none; width: 1px; height: 22px; background: #d5d8de; margin: 0 4px; }
 .tg-modal { position: fixed; inset: 0; z-index: 100; background: rgba(30,32,36,.4); display: grid; place-items: center; padding: 20px; font-family: "Geist", "LINE Seed JP", "Hiragino Sans", system-ui, sans-serif; color: #15171c; line-height: 1.7; font-size: 14px; }
 .tg-modal[hidden] { display: none; }
 .tg-modal .box { background: #fff; border-radius: 16px; width: min(460px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.25); padding: 20px 22px 18px; }
@@ -148,7 +150,8 @@
         const on = b.id === here, k = K[kindOf(b.type)], name = nameOf(b);
         return `<span class="vt-grp${on ? " on" : ""}"><a class="vt" href="${esc(withAs("/b/" + b.id))}" ${on ? 'aria-current="page"' : ""} title="${esc(name)}（${k.name}）${b.adm ? "。管理者として開いています" : ""}"><span class="ic" style="--kc:${k.fg};--kb:${k.bg}">${IC(k.ic)}</span>${b.adm ? `<span class="vt-adm" role="img" aria-label="管理者として開いています">${IC("shield")}</span>` : ""}${SK.badge(b)}<span class="nm">${esc(name)}</span></a>${on ? `<button type="button" class="vt-more" aria-haspopup="menu" aria-expanded="false" aria-label="この図の操作">${IC("more")}</button>` : ""}</span>`;
       };
-      const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map(tab).join("");
+      const pinN = list ? list.filter((b) => b.pin).length : 0;
+      const tabs = list === null ? `<span class="none">読み込み中…</span>` : list.map((b, i) => tab(b) + (pinN && i === pinN - 1 && i < list.length - 1 ? `<span class="vt-sep" aria-hidden="true"></span>` : "")).join("");
       row.innerHTML = `<div class="vt-pin"><a class="vt home" href="${esc(withAs("/"))}" ${here || onAdmin ? "" : 'aria-current="page"'} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></a></div>`
         + `<div class="vt-tabs">${tabs}<a class="vt add" href="${esc(withAs("/#new"))}" data-add="1">${IC("plus")}新しい図</a></div>`;
       const strip = row.querySelector<HTMLElement>(".vt-tabs");
@@ -156,8 +159,8 @@
       else if (list !== null) { centered = true; const on = row.querySelector<HTMLElement>(".vt-grp.on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2); }
     }
     function setList(arr) {
-      const next = (arr || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
-      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.scope, b.shareN, b.mine, b.claim, b.adm, b.other]));
+      const next = (arr || []).slice().sort((a, b) => (a.pin ? 0 : 1) - (b.pin ? 0 : 1) || (a.pin && b.pin ? String(a.pin).localeCompare(String(b.pin)) : 0) || String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || (a.id < b.id ? -1 : 1));
+      const s = JSON.stringify(next.map((b) => [b.id, b.name, b.type, b.private, b.scope, b.shareN, b.mine, b.claim, b.adm, b.other, b.fav, b.pin]));
       if (s === sig && list) return; sig = s; list = next; render(); drawScope();
     }
     async function load() {
@@ -200,13 +203,17 @@
     function openMenu(btn?) {
       const b = cur(); if (!b) return;
       menuBtn = btn; btn.setAttribute("aria-expanded", "true");
-      menu.innerHTML = `<button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
+      menu.innerHTML = `<button type="button" role="menuitem" data-op="fav">${IC("star")}${b.fav ? "お気に入りから外す" : "お気に入りに入れる"}</button>
+        <button type="button" role="menuitem" data-op="pin">${IC("pin")}<span>${b.pin ? "先頭の固定を外す" : "一覧の先頭に固定する"}<small>自分の一覧とタブだけ</small></span></button>
+        <hr>
+        <button type="button" role="menuitem" data-op="rename">${IC("rename")}名前を変える</button>
         <button type="button" role="menuitem" data-op="dup">${IC("copy")}複製する</button>
         ${b.mine ? `<button type="button" role="menuitem" data-op="scope">${IC(SK.label(b).ic)}<span>公開範囲を変える<small>今：${esc(SK.label(b).text)}</small></span></button>` : ""}
         <hr>
         <a role="menuitem" href="${esc(withAs("/api/b/" + here + "/export"))}" download data-op="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></a>
         <hr>
-        <button type="button" role="menuitem" class="danger" data-op="delete">${IC("trash")}この図を消す</button>`;
+        ${b.fav ? `<button type="button" role="menuitem" class="danger" data-op="delete" disabled title="お気に入りを外すと消せます">${IC("trash")}<span>この図を消す<small>お気に入りを外すと消せます</small></span></button>`
+          : `<button type="button" role="menuitem" class="danger" data-op="delete">${IC("trash")}この図を消す</button>`}`;
       menu.hidden = false;
       const r = btn.getBoundingClientRect(), w = menu.offsetWidth;
       menu.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px"; menu.style.top = r.bottom + 6 + "px";
@@ -214,9 +221,10 @@
     }
     function closeMenu(focus?) { menu.hidden = true; if (menuBtn) { menuBtn.setAttribute("aria-expanded", "false"); if (focus) menuBtn.focus(); } menuBtn = null; }
     menu.addEventListener("click", (ev) => {
-      const it = (ev.target as Element).closest<HTMLElement>("[data-op]"); if (!it) return;
+      const it = (ev.target as Element).closest<HTMLElement>("[data-op]"); if (!it || (it as HTMLButtonElement).disabled) return;
       const op = it.dataset.op; closeMenu();
       if (op === "dl") return toast("バックアップを保存しました", "download");
+      if (op === "fav" || op === "pin") return markHere(op);
       if (op === "rename") return renameHere();
       if (op === "dup") return openDup();
       if (op === "scope") return openScope();
@@ -224,7 +232,7 @@
     });
     menu.addEventListener("keydown", (ev) => {
       ev.stopPropagation(); // 図の画面のショートカットに渡さない
-      const items = [...menu.querySelectorAll<HTMLElement>("a, button")], i = items.indexOf(document.activeElement as HTMLElement);
+      const items = [...menu.querySelectorAll<HTMLElement>("a, button:not(:disabled)")], i = items.indexOf(document.activeElement as HTMLElement);
       if (ev.key === "Escape") { ev.preventDefault(); closeMenu(true); }
       if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
       if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
@@ -306,9 +314,20 @@
       const info = await api(`/api/boards/${b.id}/share`), me = myId(), ps = [...info.people, ...(info.owner ? [info.owner] : [])].filter((p) => p.id !== me);
       return { scope: "some", share: ps.filter((p) => p.joined).map((p) => p.id), emails: ps.filter((p) => !p.joined && p.email).map((p) => p.email) };
     }
+    // お気に入り・先頭に固定（人ごと。サーバーに残す）
+    async function markHere(what) {
+      const b = cur(); if (!b) return;
+      const on = what === "fav" ? !b.fav : !b.pin;
+      try {
+        const r = await api(`/api/boards/${here}/mark`, { method: "PUT", body: JSON.stringify({ [what]: on }) });
+        setList(list.map((x) => (x.id === here ? { ...x, fav: r.fav, pin: r.pin || undefined } : x)));
+        toast(what === "fav" ? (on ? "お気に入りに入れました（お気に入りの間は消せません）" : "お気に入りから外しました") : on ? "一覧とタブの先頭に固定しました" : "先頭の固定を外しました", what === "fav" ? "star" : "pin");
+      } catch (e: any) { toast("変えられませんでした：" + (e && e.message || ""), "close"); }
+    }
     // この図を消す → 一覧へ
     function openDelete() {
       const b = cur(); if (!b) return;
+      if (b.fav) return toast("お気に入りの間は消せません。先にお気に入りを外してください", "star");
       openModal("この図を消しますか？", "trash", `<div class="note warn">${IC("trash")}<span>「${esc(nameOf(b))}」を消すと、中身・コメント・履歴も全部消えて、元に戻せません。</span></div>
         <p class="lead">念のため残すなら、先に <a href="${esc(withAs("/api/b/" + here + "/export"))}" download>バックアップを保存</a> してください。</p>${bar("trash", "消す", "danger")}`);
       $m<HTMLButtonElement>("#tg-ok").onclick = async () => {

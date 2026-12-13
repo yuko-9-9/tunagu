@@ -76,5 +76,6 @@ export interface Me {
   id: string; // u_ ＋ メールのハッシュ
   email: string;
   idpName: string; // ログイン（Access）が教えてくれた名前
-  admin: boolean; // 管理者（シークレット ADMIN_EMAILS に入っている）
+  admin: boolean; // 管理者（シークレット ADMIN_EMAILS に入っている。お試し環境では、管理者として発行したアカウントか DEMO_ADMIN_ID）
+  login?: string; // お試し環境（ID とパスワードで入る）の ID。このときは email にも ID を入れる
 }

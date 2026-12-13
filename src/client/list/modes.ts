@@ -14,4 +14,4 @@ const FAM: Record<string, "er" | "flow" | "kanban"> = { er: "er", kanban: "kanba
 export const FAM_KEY = { er: "tables", flow: "nodes", kanban: "cols" } as const; // JSON の中にあるはずのもの
 export const famOf = (t: string) => FAM[t] || "er";
 // カードの ⋯ のメニューの項目
-export type Op = "rename" | "dup" | "scope" | "dl" | "restore" | "delete";
+export type Op = "rename" | "dup" | "scope" | "dl" | "restore" | "delete" | "fav" | "pin";

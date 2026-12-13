@@ -8,7 +8,9 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.kit.json && tsc -p tsconfig.engine.json && tsc -p tsconfig.node.json",
     "types": "wrangler types --strict-vars=false",
-    "dev:full": "vite build && wrangler dev"
+    "dev:full": "vite build && wrangler dev",
+    "deploy:demo": "CLOUDFLARE_ENV=demo vite build && wrangler deploy",
+    "dev:demo": "CLOUDFLARE_ENV=demo vite build && wrangler dev"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.1",

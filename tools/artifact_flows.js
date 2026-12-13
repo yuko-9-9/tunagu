@@ -33,7 +33,12 @@
   // mainGone：最初の ER図（ページの直下）を一覧・タブに出さない（保存先の pageopts/er に { hidden: true }。中身は消さずに残す。戻すときはその文書を消す）
   let mainGone = false, loadedP = false;
   let raw = null, uid = null, shared = new Map(), mine = new Map(), loadedS = false, loadedM = false, canWrite = false, flows = new Map(), cur = null, renaming = null, popFor = null, delArm = null, loadedOnce = false;
-  let homeQ = "", homeKind = "", newKind = "free";
+  let homeQ = "", homeKind = "", homeFav = false, newKind = "free";
+  // お気に入り・先頭に固定（人ごと。data/users/<自分>/marks に { fav: { 図: 1 }, pin: { 図: 固定した時刻 } }。自分しか読めない場所）
+  let marks = { fav: {}, pin: {} }, markQ = Promise.resolve();
+  const marksOn = () => !!(raw && uid && canWrite && loadedM);
+  const isFav = (id) => marksOn() && !!marks.fav[id], pinAt = (id) => (marksOn() && marks.pin[id]) || "";
+  const pinFirst = (arr, idOf) => arr.map((x, i) => [x, i]).sort((a, b) => { const pa = pinAt(idOf(a[0])), pb = pinAt(idOf(b[0])); return (pa ? 0 : 1) - (pb ? 0 : 1) || (pa && pb ? String(pa).localeCompare(String(pb)) : 0) || a[1] - b[1]; }).map((x) => x[0]);
   const fresh = new Set(); // 作った直後で、まだ保存先から届いていない図
   // その図の中身の場所・一覧の1行の場所（非公開なら自分だけの場所）
   const privBase = (id) => `data/users/${uid}/${id}`;
@@ -102,6 +107,19 @@
 .views-pop button .ui-ic { width: 15px; height: 15px; flex: none; }
 .views-pop button small { display: block; font-size: 11px; color: var(--muted); line-height: 1.4; }
 .views-pop hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.views-pop button:disabled { opacity: .55; cursor: not-allowed; } .views-pop button:disabled:hover { background: none; }
+#views .vt-sep { flex: none; width: 1px; height: 22px; background: #d5d8de; margin: 0 4px; }
+.hm-fav { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border: 0; border-radius: 8px; background: rgba(255,255,255,.85); color: #8a8a83; cursor: pointer; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(16,18,27,.08); }
+.hm-fav .ui-ic { width: 17px; height: 17px; }
+.hm-fav:hover { color: #c98a00; background: #fff; }
+.hm-fav[aria-pressed="true"] { color: #e2a400; }
+.hm-fav[aria-pressed="true"] .ui-ic { fill: currentColor; }
+.hm-thumb { position: relative; }
+.hm-pinb { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: #3b4fd8; background: rgba(255,255,255,.9); border-radius: 8px; padding: 2px 8px 2px 5px; }
+.hm-thumb .hm-pinb .ui-ic { width: 13px; height: 13px; padding: 0; background: none; box-shadow: none; border-radius: 0; stroke-width: 2; }
+.hm-card.pinned { border-color: #c9d2f5; }
+.hm-chip.fav .ui-ic { color: #e2a400; }
+.hm-chip.fav[aria-pressed="true"] .ui-ic { color: #ffd34d; fill: currentColor; }
 #views-modal { position: fixed; inset: 0; z-index: 80; background: rgba(30,32,36,.38); display: grid; place-items: center; padding: 20px; }
 #views-modal[hidden] { display: none; }
 .vm-box { background: #fff; border-radius: 16px; width: min(640px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.25); padding: 20px 22px 18px; }
@@ -230,7 +248,11 @@
     };
     // 左はしの「一覧」はいつもここ（横にスクロールしても動かない）。図のタブとは見た目を分ける
     bar.innerHTML = `<div class="vt-pin"><button type="button" class="vt home" data-v="home" ${cur === "home" ? 'aria-current="page"' : ""} title="図の一覧（いつも左はしにあります）"><span class="ic">${IC("grid")}</span><span class="nm">一覧</span></button></div>`
-      + `<div class="vt-tabs">${(mainGone ? "" : tab("er", "ER図", "er")) + sorted().map(([id, f]) => tab(id, f.name || KINDS[kindOf(f)].name, kindOf(f))).join("")}`
+      + `<div class="vt-tabs">${(() => { // 先頭に固定した図（固定した順）→ ほかの図（作った順。ページの ER図はその先頭）
+        const all = pinFirst([...(mainGone ? [] : [["er", "ER図", "er"]]), ...sorted().map(([id, f]) => [id, f.name || KINDS[kindOf(f)].name, kindOf(f)])], (x) => x[0]);
+        const pn = all.filter((x) => pinAt(x[0])).length;
+        return all.map((x, i) => tab(x[0], x[1], x[2]) + (pn && i === pn - 1 && i < all.length - 1 ? `<span class="vt-sep" aria-hidden="true"></span>` : "")).join("");
+      })()}`
       + (canWrite ? `<button type="button" class="vt add" data-add="1" title="新しい図を作る">${IC("plus")}新しい図</button>` : "") + `</div>`;
     const rn = $("views-rn");
     if (rn) {
@@ -254,16 +276,18 @@
   function renderHome() {
     const keep = document.activeElement && document.activeElement.id === "hm-q" ? document.activeElement.selectionStart : null;
     const when = (iso) => { try { return new Date(iso).toLocaleDateString("ja-JP", { year: "numeric", month: "numeric", day: "numeric" }); } catch (_) { return ""; } };
-    const items = [...(mainGone ? [] : [{ id: "er", name: erTitle(), kind: "er", at: null }]), ...sorted().reverse().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, kind: kindOf(f), at: f.at, priv: !!f.priv }))];
-    const q = homeQ.trim().toLowerCase(), shown = items.filter((x) => (!homeKind || x.kind === homeKind) && (!q || x.name.toLowerCase().includes(q)));
+    const items = pinFirst([...(mainGone ? [] : [{ id: "er", name: erTitle(), kind: "er", at: null }]), ...sorted().reverse().map(([id, f]) => ({ id, name: f.name || KINDS[kindOf(f)].name, kind: kindOf(f), at: f.at, priv: !!f.priv }))], (x) => x.id);
+    const favN = items.filter((x) => isFav(x.id)).length; if (!marksOn()) homeFav = false;
+    const q = homeQ.trim().toLowerCase(), shown = items.filter((x) => (!homeKind || x.kind === homeKind) && (!homeFav || isFav(x.id)) && (!q || x.name.toLowerCase().includes(q)));
     const cnt = {}; for (const x of items) cnt[x.kind] = (cnt[x.kind] || 0) + 1;
     const chip = (k, label, icon) => `<button type="button" class="hm-chip" data-hk="${k}" aria-pressed="${homeKind === k}">${icon ? IC(icon) : ""}${label} <span class="n">${k ? cnt[k] : items.length}</span></button>`;
     home.innerHTML = `<div class="hm">
       <div class="hm-top"><div><h1>図の一覧</h1><p>ER図・フローチャート・付箋ボード・画面遷移図・カンバンを、ひとつの場所でまとめて扱います。開いている人どうしで同時に直せて、変更はすぐ保存されます。</p></div>${updBtn()}</div>
       <div class="hm-tools"><label class="hm-search">${IC("search")}<input id="hm-q" type="search" placeholder="図の名前で探す" value="${esc(homeQ)}" aria-label="図の名前で探す"></label>
-        <div class="hm-chips" role="group" aria-label="種類でしぼる">${chip("", "すべて")}${Object.entries(KINDS).filter(([k]) => cnt[k]).map(([k, v]) => chip(k, v.name, v.ic)).join("")}</div></div>
-      <div class="hm-grid">${canWrite ? (() => { const nk = homeKind && NEW_KINDS.includes(homeKind) ? homeKind : ""; return `<button type="button" class="hm-new" data-new="1"${nk ? ` data-nk="${nk}"` : ""}>${IC("plus")}<span>${nk ? KINDS[nk].name + "を作る" : "新しい図を作る"}<small>${nk ? KINDS[nk].sub : "迷ったら自由ボード。種類はあとで決められます"}</small></span></button>`; })() : ""}${shown.map((x) => { const K = KINDS[x.kind]; return `<article class="hm-card" data-open="${esc(x.id)}" tabindex="0" role="link" aria-label="${esc(x.name)}（${K.name}）を開く">
-          <div class="hm-thumb" style="background:${K.bg};color:${K.fg}">${IC(K.ic)}</div>
+        <div class="hm-chips" role="group" aria-label="種類でしぼる">${chip("", "すべて")}${favN || homeFav ? `<button type="button" class="hm-chip fav" data-hfav="1" aria-pressed="${homeFav}" title="お気に入りだけ（種類のしぼりと一緒に使えます）">${IC("star")}お気に入り <span class="n">${favN}</span></button>` : ""}${Object.entries(KINDS).filter(([k]) => cnt[k]).map(([k, v]) => chip(k, v.name, v.ic)).join("")}</div></div>
+      <div class="hm-grid">${canWrite ? (() => { const nk = homeKind && NEW_KINDS.includes(homeKind) ? homeKind : ""; return `<button type="button" class="hm-new" data-new="1"${nk ? ` data-nk="${nk}"` : ""}>${IC("plus")}<span>${nk ? KINDS[nk].name + "を作る" : "新しい図を作る"}<small>${nk ? KINDS[nk].sub : "迷ったら自由ボード。種類はあとで決められます"}</small></span></button>`; })() : ""}${shown.map((x) => { const K = KINDS[x.kind], fv = isFav(x.id), pn = !!pinAt(x.id); return `<article class="hm-card${pn ? " pinned" : ""}" data-open="${esc(x.id)}" tabindex="0" role="link" aria-label="${esc(x.name)}（${K.name}）を開く">
+          <div class="hm-thumb" style="background:${K.bg};color:${K.fg}">${IC(K.ic)}${pn ? `<span class="hm-pinb" title="一覧の先頭に固定しています">${IC("pin")}固定</span>` : ""}</div>
+          ${marksOn() ? `<button type="button" class="hm-fav" data-fav="${esc(x.id)}" aria-pressed="${fv}" aria-label="${fv ? "お気に入りから外す" : "お気に入りに入れる"}" title="${fv ? "お気に入りから外す" : "お気に入りに入れる（お気に入りの間は消せません）"}">${IC("star")}</button>` : ""}
           <div class="hm-body"><div class="hm-name">${badge(x.id)}${esc(x.name)}</div><div class="hm-meta"><span class="hm-kind" style="background:${K.bg};color:${K.fg}">${K.name}</span>${x.priv ? `<span class="hm-priv">${IC("lock")}自分だけ</span>` : ""}${moving.has(x.id) ? "<span>切りかえ中…</span>" : x.at ? `<span>作成 ${esc(when(x.at))}</span>` : x.id === "er" ? "<span>このページの ER図</span>" : ""}</div></div>
           <button type="button" class="hm-more" data-more="${esc(x.id)}" aria-label="${esc(x.name)} の操作" title="${x.id === "er" ? "複製・バックアップ" : "名前を変える・複製・バックアップ・消す"}">${IC("more")}</button></article>`; }).join("")}</div>
       ${shown.length ? "" : `<p class="hm-empty">当てはまる図がありません。</p>`}</div>`;
@@ -273,6 +297,8 @@
   home.addEventListener("click", (ev) => {
     const t = ev.target;
     const more = t.closest("[data-more]"); if (more) { ev.stopPropagation(); return openMenu(more.dataset.more, more); }
+    const fv = t.closest("[data-fav]"); if (fv) { ev.stopPropagation(); return setMark(fv.dataset.fav, "fav"); }
+    if (t.closest("[data-hfav]")) { homeFav = !homeFav; return renderHome(); }
     const nw = t.closest("[data-new]"); if (nw) { if (nw.dataset.nk) newKind = nw.dataset.nk; return openCreate(); }
     const hk = t.closest("[data-hk]"); if (hk) { homeKind = hk.dataset.hk; return renderHome(); }
     if (t.closest("[data-upd]")) return releasesDialog();
@@ -284,22 +310,27 @@
   function openMenu(id, btn) {
     popFor = id; delArm = null;
     const r = btn.getBoundingClientRect();
-    pop.style.left = Math.max(8, Math.min(r.right - 230, window.innerWidth - 240)) + "px"; pop.style.top = r.bottom + 4 + "px";
     drawPop(); pop.hidden = false;
+    const w = pop.offsetWidth, h = pop.offsetHeight; // 入りきらなければ左・上にずらす
+    pop.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    pop.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + "px";
   }
   function drawPop() {
     const id = popFor, isEr = id === "er";
+    const fv = isFav(id);
     pop.innerHTML = (cur !== id ? `<button type="button" data-p="open">${IC("open")}開く</button>` : "")
+      + (marksOn() ? `<button type="button" data-p="fav">${IC("star")}${fv ? "お気に入りから外す" : "お気に入りに入れる"}</button><button type="button" data-p="pin">${IC("pin")}<span>${pinAt(id) ? "先頭の固定を外す" : "一覧の先頭に固定する"}<small>自分の一覧とタブだけ</small></span></button><hr>` : "")
       + (!isEr && canWrite ? `<button type="button" data-p="rename">${IC("rename")}名前を変える</button>` : "")
       + (canWrite ? `<button type="button" data-p="dup">${IC("copy")}複製する</button>` : "") // 最初の ER図も複製できる（新しい ER図として flows/<id>/ に作る）
       + (!isEr && canWrite && isMine(flows.get(id)) ? `<button type="button" data-p="scope">${IC((flows.get(id) || {}).priv ? "lock" : "users")}<span>公開範囲を変える<small>今：${(flows.get(id) || {}).priv ? "自分だけ" : "みんな"}</small></span></button>` : "")
       + `<hr><button type="button" data-p="dl">${IC("download")}<span>バックアップを保存<small>今の中身を JSON ファイルに</small></span></button>`
-      + (!isEr && canWrite ? `<hr><button type="button" data-p="del" class="danger">${IC("trash")}この図を消す</button>` : "");
+      + (!isEr && canWrite ? (fv ? `<hr><button type="button" data-p="del" class="danger" disabled title="お気に入りを外すと消せます">${IC("trash")}<span>この図を消す<small>お気に入りを外すと消せます</small></span></button>` : `<hr><button type="button" data-p="del" class="danger">${IC("trash")}この図を消す</button>`) : "");
   }
   function closePop() { pop.hidden = true; popFor = null; delArm = null; }
   pop.addEventListener("click", async (ev) => {
-    const b = ev.target.closest("[data-p]"); if (!b || !popFor) return;
+    const b = ev.target.closest("[data-p]"); if (!b || !popFor || b.disabled) return;
     const id = popFor, p = b.dataset.p;
+    if (p === "fav" || p === "pin") { closePop(); return setMark(id, p); }
     if (p === "open") { closePop(); return show(id); }
     if (p === "rename") { closePop(); if (cur === "home") return renameDialog(id); renaming = id; render(); return; }
     if (p === "dl") { closePop(); return download(id); }
@@ -330,6 +361,7 @@
     modal.hidden = false; setTimeout(() => { const n = $("vm-name"); if (n) { n.focus(); n.select(); } }, 20);
   }
   function deleteDialog(id) {
+    if (isFav(id)) return toast("お気に入りの間は消せません。先にお気に入りを外してください", "star");
     modal.innerHTML = `<div class="vm-box" role="dialog" aria-modal="true" aria-labelledby="vm-h" style="width:min(460px,100%)">
       <div class="vm-top"><h2 id="vm-h">${IC("trash")}この図を消しますか？</h2><button type="button" class="vm-x" data-x="1" aria-label="閉じる">${IC("close")}</button></div>
       <p class="vm-q">「${esc(nameOfBoard(id))}」を消すと、中身・コメント・履歴も全部消えて、元に戻せません。</p>
@@ -497,12 +529,23 @@
     for (const c of SUBS) for (const did of await idsOf(`${base}/${c}`)) { try { await raw.doc(`${base}/${c}/${did}`).delete(); } catch (_) {} }
   }
   async function remove(id) {
-    if (!raw) return;
+    if (!raw || isFav(id)) return;
     const base = B(id);
+    if (marks.pin[id]) { const pin = { ...marks.pin }; delete pin[id]; marks = { ...marks, pin }; markQ = markQ.then(() => raw.doc(privBase("marks")).set(marks)).catch(() => {}); }
     if (cur === id) await show("home");
     fresh.delete(id); flows.delete(id); render();
     await wipe(base);
     try { await raw.doc(base).delete(); } catch (_) {}
+  }
+  // お気に入り・先頭に固定を変える（画面を先に変えて保存。保存は1つずつ順に）
+  function setMark(id, what) {
+    if (!marksOn()) return;
+    const on = what === "fav" ? !marks.fav[id] : !marks.pin[id];
+    const next = { fav: { ...marks.fav }, pin: { ...marks.pin } };
+    if (what === "fav") { if (on) next.fav[id] = 1; else delete next.fav[id]; } else if (on) next.pin[id] = new Date().toISOString(); else delete next.pin[id];
+    marks = next; render(); if (!pop.hidden) drawPop();
+    toast(what === "fav" ? (on ? "お気に入りに入れました（お気に入りの間は消せません）" : "お気に入りから外しました") : on ? "一覧とタブの先頭に固定しました" : "先頭の固定を外しました", what === "fav" ? "star" : "pin");
+    markQ = markQ.then(() => raw.doc(privBase("marks")).set(marks)).catch(() => toast("保存できませんでした。もう一度試してください", "close"));
   }
   // 自分だけに見せる（非公開）⇔ みんなに見せる：中身を全部、もう一方の場所へ写してから、もとの場所を消す。作った人だけ
   const moving = new Set();
@@ -561,6 +604,9 @@
     }, () => { loadedS = true; merge(); });
     if (uid) raw.collection("data/users/" + uid).onSnapshot((snap) => {
       const m = new Map(); for (const d of snap.docs) { const v = d.data(); if (v && typeof v === "object" && /^f/.test(d.id) && KINDS[v.kind]) m.set(d.id, rowOf(v, true)); }
+      const mk = snap.docs.find((d) => d.id === "marks"), mv = mk && mk.data(); // お気に入り・先頭に固定
+      const obj = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, v]) => /^[A-Za-z0-9_-]{1,64}$/.test(k) && ok(v)));
+      marks = { fav: obj(mv && mv.fav, (v) => v === 1 || v === true), pin: obj(mv && mv.pin, (v) => typeof v === "string" && v.length < 40) };
       mine = m; loadedM = true; merge();
     }, () => { loadedM = true; merge(); });
     else loadedM = true;

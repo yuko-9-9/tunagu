@@ -68,6 +68,20 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 70px; }
 .scope button .ui-ic { width: 18px; height: 18px; margin-top: 1px; color: #4a5060; flex: none; }
 .scope b { display: block; font-size: 13.5px; }
 .scope small { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+/* お気に入り（右上の ☆。お気に入りの間は塗る）・先頭に固定（左上の印） */
+.cd-fav { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border: 0; border-radius: 8px; background: rgba(255,255,255,.85); color: #8a8a83; cursor: pointer; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(16,18,27,.08); }
+.cd-fav .ui-ic { width: 17px; height: 17px; }
+.cd-fav:hover { color: #c98a00; background: #fff; }
+.cd-fav[aria-pressed="true"] { color: #e2a400; }
+.cd-fav[aria-pressed="true"] .ui-ic { fill: currentColor; }
+.cd .thumb .go { right: 46px; }
+.pinb { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: #3b4fd8; background: rgba(255,255,255,.9); border-radius: 8px; padding: 2px 8px 2px 5px; }
+.thumb .pinb .ui-ic { width: 13px; height: 13px; padding: 0; background: none; box-shadow: none; border-radius: 0; stroke-width: 2; }
+.cd.pinned { border-color: #c9d2f5; }
+.chip.fav .ui-ic { color: #e2a400; }
+.chip.fav[aria-pressed="true"] .ui-ic { color: #ffd34d; fill: currentColor; }
+.menu button:disabled { opacity: .55; cursor: not-allowed; }
+.menu button:disabled:hover { background: none; }
 .more { position: absolute; right: 8px; bottom: 12px; width: 32px; height: 32px; border: 0; background: none; border-radius: 8px; cursor: pointer; color: #6b6b66; display: grid; place-items: center; }
 .more:hover, .more[aria-expanded="true"] { background: #efefeb; color: var(--ink); }
 .newcd { border: 2px dashed #cfcfc9; background: none; border-radius: 14px; display: grid; place-items: center; align-content: center; gap: 6px; min-height: 160px; font: inherit; font-size: 13.5px; font-weight: 700; color: #55554f; cursor: pointer; }
@@ -161,3 +175,7 @@ details.how summary .cur { font-weight: 400; color: var(--muted); }
 #toast[hidden] { display: none; }
 #toast .ui-ic { width: 17px; height: 17px; }
 @media (max-width: 640px) { .head { flex-direction: column; align-items: stretch; } .search { min-width: 0; flex: 1; } }
+
+/* お試し環境（ID とパスワードで入る）だけ：ログアウト */
+.logout { font-size: 12.5px; color: #5c6270; text-decoration: none; border-radius: 8px; padding: 5px 8px; }
+.logout:hover { background: #f1f1ed; color: #15171c; }

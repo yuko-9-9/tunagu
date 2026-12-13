@@ -56,7 +56,10 @@
     });
   }
   // 読んだら tg:me で知らせる（src/kit/nav.ts が、管理者なら上の帯に「管理者」を出す）
-  async function load() { const r = await fetch(withAs("/api/me")); if (!r.ok) throw new Error(await r.text()); me = await r.json(); try { window.dispatchEvent(new CustomEvent("tg:me", { detail: me })); } catch (_) {} return me; }
+  async function load() {
+    const r = await fetch(withAs("/api/me"));
+    if (r.status === 401 && r.headers.get("x-tg-login")) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash); throw new Error("login"); } // お試し環境：ログインが切れた
+    if (!r.ok) throw new Error(await r.text()); me = await r.json(); try { window.dispatchEvent(new CustomEvent("tg:me", { detail: me })); } catch (_) {} return me; }
   async function open() {
     build();
     if (!me) await load();

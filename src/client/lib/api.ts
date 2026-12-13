@@ -3,7 +3,9 @@ export const withAs = (u: string): string => (window.erProfile ? window.erProfil
 
 export async function api<T = unknown>(path: string, opts: RequestInit = {}): Promise<T> {
   const res = await fetch(withAs(path), { ...opts, headers: { "content-type": "application/json", ...((opts.headers as Record<string, string>) || {}) } });
+  if (res.status === 401 && res.headers.get("x-tg-login")) toLogin(); // お試し環境：ログインが切れた → ログインの画面へ
   if (!res.ok) throw new Error((await res.text()) || String(res.status));
   return res.json() as Promise<T>;
 }
+export const toLogin = (): void => { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash); };
 export const myId = (): string | null => (window.erProfile && window.erProfile.me() ? window.erProfile.me()!.id : null);

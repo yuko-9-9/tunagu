@@ -1,5 +1,6 @@
 <!-- 管理画面（/admin。管理者だけ。src/worker が、管理者でなければ 404 を返す）
-     すべての図：作った人・作った日・最後に変えた日・公開範囲・見られる人。公開範囲・名前・複製は、ここからできる（相手には知らせない） -->
+     すべての図：作った人・作った日・最後に変えた日・公開範囲・見られる人。公開範囲・名前・複製は、ここからできる（相手には知らせない）
+     お試し環境（ID とパスワードで入る）だけ：「アカウント」（Accounts.svelte）・「操作の記録」（Audit.svelte）のタブも出す -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import Icon from "../lib/Icon.svelte";
@@ -13,6 +14,8 @@
   import AdminScopeDialog from "./dialogs/AdminScopeDialog.svelte";
   import AdminRenameDialog from "./dialogs/AdminRenameDialog.svelte";
   import AdminDupDialog from "./dialogs/AdminDupDialog.svelte";
+  import Accounts from "./Accounts.svelte";
+  import Audit from "./Audit.svelte";
   import { ago, day, nameOfP, ownerOf, personOf, scopeOf } from "./util";
 
   const K = window.UIKit.KINDS;
@@ -42,6 +45,15 @@
     return list.sort(by[sort] || by.created);
   });
   async function load() { data = await api<AdminList>("/api/admin/boards"); loaded = true; }
+  // タブ（お試し環境だけ）：すべての図／アカウント／操作の記録。URL の #accounts・#log でも開く
+  let tab = $state(location.hash === "#accounts" ? "accounts" : location.hash === "#log" ? "log" : "boards");
+  const TABS = $derived([["boards", "すべての図", "grid"], ...(data.mode && data.mode.password ? [["accounts", "アカウント", "users"]] : []), ...(data.mode && data.mode.audit ? [["log", "操作の記録", "history"]] : [])] as [string, string, string][]);
+  const HEAD: Record<string, [string, string]> = {
+    boards: ["管理画面：すべての図", "だれが・いつ作ったか、公開範囲、見られる人の一覧です。ここで公開範囲や名前を変えても、ほかの人には知らせません。"],
+    accounts: ["管理画面：アカウント", "お試し環境に入る ID とパスワードを発行します。1人に1つずつ発行すると、操作の記録でだれの操作か分かります。"],
+    log: ["管理画面：操作の記録", "だれが・いつ・どの図で・何をしたかの記録です。"],
+  };
+  function setTab(t: string) { tab = t; history.replaceState(null, "", t === "boards" ? location.pathname + location.search : "#" + (t === "accounts" ? "accounts" : "log")); }
 
   // ---- ダイアログ ----
   type Dialog = { kind: "scope"; b: AdminBoard; info: ShareInfo } | { kind: "rename" | "dup"; b: AdminBoard };
@@ -74,12 +86,21 @@
   <a class="brand" href={withAs("/")} title="図の一覧"><Icon name="home" />Tunagu</a>
   <span class="grow"></span>
   <button type="button" id="me" title="名前とアイコンを変える" hidden={!me} onclick={() => window.erProfile.open()}><img alt="" src={me ? me.icon || FACE0 : FACE0}><span>{me ? me.name || me.email : ""}</span></button>
+  {#if me && me.login}<a class="logout" id="logout" href="/logout">ログアウト</a>{/if}
 </div></div>
 <main>
   <div class="head">
     <span class="mark" aria-hidden="true"><Icon name="shield" /></span>
-    <div><h1>管理画面：すべての図</h1><p>だれが・いつ作ったか、公開範囲、見られる人の一覧です。ここで公開範囲や名前を変えても、ほかの人には知らせません。</p></div>
+    <div><h1>{HEAD[tab][0]}</h1><p>{HEAD[tab][1]}</p></div>
   </div>
+  {#if TABS.length > 1}
+    <div class="tabs" role="tablist" aria-label="管理画面の中身">
+      {#each TABS as [k, t, ic] (k)}<button type="button" role="tab" class="tab" data-tab={k} aria-selected={tab === k} onclick={() => setTab(k)}><Icon name={ic} />{t}</button>{/each}
+    </div>
+  {/if}
+  {#if tab === "accounts" && data.mode && data.mode.password}<Accounts />
+  {:else if tab === "log" && data.mode && data.mode.audit}<Audit />
+  {:else}
   <div class="stats" id="stats" role="group" aria-label="公開範囲でしぼる">
     {#each FILTERS as [k, t, ic, f] (k)}
       <button type="button" class="stat" data-f={k} aria-pressed={filt === k} onclick={() => (filt = k)}><span class="t">{#if k.startsWith("s-")}{@const L = scopeOf({ scope: k.slice(2) as AdminBoard["scope"], share: [], owner: null })}<ScopeBadge scope={L.scope} ic={L.ic} />{:else}<Icon name={ic || "grid"} />{/if}{t}</span><b>{data.boards.filter(f).length}</b></button>
@@ -133,6 +154,7 @@
     </tbody>
   </table></div>
   <p class="legend"><span class="nosee" aria-hidden="true"><Icon name="shield" /></span>ほかの人の公開範囲で、ふだんはあなたに見えない図（管理者なので見られます）</p>
+  {/if}
 </main>
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="modal" id="modal" hidden={!dialog} onclick={modalClick} onkeydown={(ev) => ev.key === "Escape" && closeDialog()}>

@@ -1,0 +1,25 @@
+// 操作の記録（お試し環境）の操作の名前。サーバーの CSV と管理画面の「操作の記録」で使う
+export const ACT_NAMES = {
+  login: "ログイン",
+  login_fail: "ログインの失敗",
+  logout: "ログアウト",
+  profile: "名前・アイコンを変えた",
+  open: "図を開いた",
+  edit: "図を直した",
+  create: "図を作った",
+  rename: "名前を変えた",
+  type: "種類を変えた",
+  scope: "公開範囲を変えた",
+  delete: "図を消した",
+  fav: "お気に入りに入れた",
+  unfav: "お気に入りから外した",
+  pin: "先頭に固定した",
+  unpin: "先頭の固定を外した",
+  export: "書き出した",
+  import: "中身を入れ直した",
+  img: "画像を貼った",
+  account_new: "アカウントを発行した",
+  account_change: "アカウントを変えた",
+  account_delete: "アカウントを消した",
+} as const;
+export type Act = keyof typeof ACT_NAMES;

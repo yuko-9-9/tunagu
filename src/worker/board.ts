@@ -8,7 +8,8 @@ type Doc = { coll: Coll; id: string; data: Json };
 // WebSocket ごとに覚えておくこと（休ませても残る）
 //   by：だれか／pres：カーソル／admin：管理者（公開範囲が変わっても切らない）
 //   quiet：管理者が、ふだん見られない図を開いている（ほかの人の「今見ている人」に出さない）
-type Att = { peer: string; by: string | null; pres: { c?: [number, number]; k?: string }; admin?: true; quiet?: true };
+//   b・t0・n・cm：操作の記録（お試し環境。AUDIT が "1"）。図の id・つないだ時刻・変えた数・そのうちコメント
+type Att = { peer: string; by: string | null; pres: { c?: [number, number]; k?: string }; admin?: true; quiet?: true; b?: string; t0?: string; n?: number; cm?: number };
 // 画面から届くもの
 type Msg = { type?: string; req?: unknown; coll?: unknown; id?: unknown; data?: unknown; presence?: { c?: unknown; k?: unknown } };
 type HistRow = { id: string; at: string; by: string; label: string; size: number; auto: boolean; h: string };
@@ -188,6 +189,7 @@ export class Board extends DurableObject<Env> {
     const att: Att = { peer: crypto.randomUUID().replace(/-/g, "").slice(0, 12), by: request.headers.get("x-er-user") || null, pres: {} };
     if (request.headers.get("x-er-admin") === "1") att.admin = true; // 管理者（公開範囲が変わっても切らない）
     if (request.headers.get("x-er-quiet") === "1") att.quiet = true; // 管理者が、ふだん見られない図を開いている：ほかの人の「今見ている人」に出さない
+    if (this.auditing() && request.headers.get("x-er-board")) { att.b = request.headers.get("x-er-board") || ""; att.t0 = new Date().toISOString(); att.n = 0; att.cm = 0; }
     server.serializeAttachment(att);
     server.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() }));
     server.send(JSON.stringify({ type: "hello", peer: att.peer, by: att.by, peers: this.peersExcept(server) }));
@@ -226,11 +228,24 @@ export class Board extends DurableObject<Env> {
       this.sql.exec("DELETE FROM docs WHERE coll = ? AND id = ?", m.coll, m.id);
       this.broadcast({ type: "change", coll: m.coll, id: m.id, data: null });
     } else return reply(false, "invalid_argument");
+    if (att.b) { att.n = (att.n || 0) + 1; if (m.coll === "comments") att.cm = (att.cm || 0) + 1; ws.serializeAttachment(att); } // 操作の記録：変えた数（閉じたときに1行にまとめて書く）
     reply(true);
+  }
+  auditing(): boolean { return String((this.env as { AUDIT?: string }).AUDIT || "") === "1"; }
+  // 操作の記録：つないでいる間に変えたことを、閉じたときに1行で残す（1つずつ書くと、無料枠の書き込みを使いすぎるため）
+  async logEdits(ws: WebSocket): Promise<void> {
+    const a = this.att(ws);
+    if (!a || !a.b || !a.n || !a.by || !this.auditing()) return;
+    try { ws.serializeAttachment({ ...a, n: 0, cm: 0 }); } catch (_) {} // 閉じるときとエラーのときの2回書かないように
+    const min = a.t0 ? Math.max(1, Math.round((Date.now() - Date.parse(a.t0)) / 60000)) : 0;
+    const detail = `${a.n}か所を変えた${a.cm ? `（コメント ${a.cm}）` : ""}${min ? `・約${min}分` : ""}`;
+    try { await this.env.BOARDS.getByName("all").audit(a.by, "edit", a.b, detail); } catch (_) {}
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
     const a = this.att(ws);
     if (a && !a.quiet) this.sendOthers(ws, { type: "left", peer: a.peer });
+    await this.logEdits(ws);
   }
+  async webSocketError(ws: WebSocket): Promise<void> { await this.logEdits(ws); }
 }

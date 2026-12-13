@@ -45,10 +45,12 @@ export function loginHelp(request: Request, env: Env): string {
 
 // 図へのリクエストを Board に渡すときのヘッダー。x-er-* は画面からは受け取らない（ここで付けたものだけ使う）
 //   x-er-user：だれか／x-er-admin：管理者／x-er-quiet：管理者が、ふだん見られない図を開いている（ほかの人に出さない）
-export function fwd(request: Request, me: Me, quiet: boolean): Request {
+//   x-er-board：図の id（操作の記録で、どの図を直したかを残すため。同時に直す接続のときだけ）
+export function fwd(request: Request, me: Me, quiet: boolean, board = ""): Request {
   const h = new Headers(request.headers);
   for (const k of [...h.keys()]) if (k.toLowerCase().startsWith("x-er-")) h.delete(k);
   h.set("x-er-user", me.id);
+  if (board) h.set("x-er-board", board);
   if (me.admin) h.set("x-er-admin", "1");
   if (quiet) h.set("x-er-quiet", "1");
   return new Request(request, { headers: h });
