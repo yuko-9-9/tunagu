@@ -1,4 +1,4 @@
-// お試し環境のログイン（wrangler.jsonc の env.demo。vars の LOGIN_MODE が "password" のときだけ使う）
+// お試し環境のログイン（wrangler.jsonc の env.demo。vars の LOGIN_MODE が "password" か "open" のときだけ使う）
 //   本番は入口の Cloudflare Access で入るが、お試し環境は Access を使わず、管理画面で発行した ID とパスワードで入る
 //   - アカウント・ログイン中の印（セッション）・失敗の回数は Boards（Durable Object）に持つ（boards.ts）
 //   - パスワードは、発行するときにこちらで作る（ランダムの16文字）。人が決めた短いパスワードは使わないので、保存は SHA-256（塩つき）で足りる
@@ -9,7 +9,8 @@ import type { Boards } from "./boards"; // 型だけ（boards.ts もこのファ
 import { userIdOf, type Me } from "./shared";
 
 type LoginEnv = { LOGIN_MODE?: string; AUDIT?: string; DEMO_ADMIN_ID?: string; DEMO_ADMIN_PASSWORD?: string };
-export const isPasswordMode = (env: unknown): boolean => String((env as LoginEnv).LOGIN_MODE || "") === "password";
+//   "open"（デモ版。demo.ts）でも、管理者などは /login から同じように入れる（入らなければ、来た人ごとの箱）
+export const isPasswordMode = (env: unknown): boolean => ["password", "open"].includes(String((env as LoginEnv).LOGIN_MODE || ""));
 export const auditOn = (env: unknown): boolean => String((env as LoginEnv).AUDIT || "") === "1";
 export const COOKIE = "tg_s";
 export const SESSION_DAYS = 7;

@@ -16,6 +16,7 @@
   import AdminDupDialog from "./dialogs/AdminDupDialog.svelte";
   import Accounts from "./Accounts.svelte";
   import Audit from "./Audit.svelte";
+  import Demo from "./Demo.svelte";
   import { ago, day, nameOfP, ownerOf, personOf, scopeOf } from "./util";
 
   const K = window.UIKit.KINDS;
@@ -46,14 +47,15 @@
   });
   async function load() { data = await api<AdminList>("/api/admin/boards"); loaded = true; }
   // タブ（お試し環境だけ）：すべての図／アカウント／操作の記録。URL の #accounts・#log でも開く
-  let tab = $state(location.hash === "#accounts" ? "accounts" : location.hash === "#log" ? "log" : "boards");
-  const TABS = $derived([["boards", "すべての図", "grid"], ...(data.mode && data.mode.password ? [["accounts", "アカウント", "users"]] : []), ...(data.mode && data.mode.audit ? [["log", "操作の記録", "history"]] : [])] as [string, string, string][]);
+  let tab = $state(location.hash === "#accounts" ? "accounts" : location.hash === "#log" ? "log" : location.hash === "#demo" ? "demo" : "boards");
+  const TABS = $derived([["boards", "すべての図", "grid"], ...(data.mode && data.mode.password ? [["accounts", "アカウント", "users"]] : []), ...(data.mode && data.mode.audit ? [["log", "操作の記録", "history"]] : []), ...(data.mode && data.mode.open ? [["demo", "デモの利用状況", "shield"]] : [])] as [string, string, string][]);
   const HEAD: Record<string, [string, string]> = {
     boards: ["管理画面：すべての図", "だれが・いつ作ったか、公開範囲、見られる人の一覧です。ここで公開範囲や名前を変えても、ほかの人には知らせません。"],
     accounts: ["管理画面：アカウント", "お試し環境に入る ID とパスワードを発行します。1人に1つずつ発行すると、操作の記録でだれの操作か分かります。"],
     log: ["管理画面：操作の記録", "だれが・いつ・どの図で・何をしたかの記録です。"],
+    demo: ["管理画面：デモの利用状況", "ログインなしのデモが使われた量と、使いすぎで止めている IP です。デモの図の中身は、ここからは見られません。"],
   };
-  function setTab(t: string) { tab = t; history.replaceState(null, "", t === "boards" ? location.pathname + location.search : "#" + (t === "accounts" ? "accounts" : "log")); }
+  function setTab(t: string) { tab = t; history.replaceState(null, "", t === "boards" ? location.pathname + location.search : "#" + t); }
 
   // ---- ダイアログ ----
   type Dialog = { kind: "scope"; b: AdminBoard; info: ShareInfo } | { kind: "rename" | "dup"; b: AdminBoard };
@@ -100,6 +102,7 @@
   {/if}
   {#if tab === "accounts" && data.mode && data.mode.password}<Accounts />
   {:else if tab === "log" && data.mode && data.mode.audit}<Audit />
+  {:else if tab === "demo" && data.mode && data.mode.open}<Demo />
   {:else}
   <div class="stats" id="stats" role="group" aria-label="公開範囲でしぼる">
     {#each FILTERS as [k, t, ic, f] (k)}

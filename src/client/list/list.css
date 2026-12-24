@@ -175,6 +175,8 @@ details.how summary .cur { font-weight: 400; color: var(--muted); }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1a1a1a; color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 80; display: flex; align-items: center; gap: 8px; }
 #toast[hidden] { display: none; }
 #toast .ui-ic { width: 17px; height: 17px; }
+#me span { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { #me { padding: 3px; flex: none; } #me span { display: none; } }
 @media (max-width: 640px) { .head { flex-direction: column; align-items: stretch; } .search { min-width: 0; flex: 1; } }
 
 /* お試し環境（ID とパスワードで入る）だけ：ログアウト */

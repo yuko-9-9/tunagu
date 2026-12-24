@@ -35,25 +35,31 @@
 
   "exports": {
     "Boards": { "type": "durable-object", "storage": "sqlite" },
-    "Board": { "type": "durable-object", "storage": "sqlite" }
+    "Board": { "type": "durable-object", "storage": "sqlite" },
+    "Guard": { "type": "durable-object", "storage": "sqlite" } // デモ版だけで使う（本番では作られるだけで空）
   },
 
-  // お試し環境（外の人に触ってもらう）。npm run deploy:demo で、本番とは別の Worker「tunagu-demo」に出す（https://tunagu-demo.<サブドメイン>.workers.dev）
-  //   図・人・操作の記録は、本番とは別の Durable Object に入る（本番の図や、本番でログインした人の名前・メールは見えない）
-  //   入口は Cloudflare Access ではなく、管理画面で発行した ID とパスワード（LOGIN_MODE。src/worker/login.ts）。最初の管理者はシークレットで決める：
+  // デモ版（ログインなしで、だれでも触れる）。npm run deploy:demo で、本番とは別の Worker「tunagu-demo」に出す（https://tunagu-demo.<サブドメイン>.workers.dev）
+  //   LOGIN_MODE "open"：来た人ごとの箱に、見本の図で入る。3日で消える（src/worker/demo.ts）。使いすぎた IP は止める（src/worker/guard.ts）。README の手順9
+  //   図・人は、本番とは別の Durable Object に入る（本番の図や、本番でログインした人の名前・メールは見えない）
+  //   管理者だけは /login から、シークレットの ID とパスワードで入る（src/worker/login.ts）：
   //     npx wrangler secret put DEMO_ADMIN_ID --name tunagu-demo　／　npx wrangler secret put DEMO_ADMIN_PASSWORD --name tunagu-demo
-  //   AUDIT：操作を記録する（管理画面の「操作の記録」。90日で消す）
-  //   vars・durable_objects は本番から引き継がれないので、ここにも書く。どの道も先に Worker を通す（ログインを確かめるため）
+  //   AUDIT：ログインした人の操作を記録する（管理画面の「操作の記録」。90日で消す。来た人の箱は記録しない）
+  //   vars・durable_objects は本番から引き継がれないので、ここにも書く
   "env": {
     "demo": {
-      "vars": { "LOGIN_MODE": "password", "AUDIT": "1" },
+      "vars": { "LOGIN_MODE": "open", "AUDIT": "1" },
       "durable_objects": {
         "bindings": [
           { "name": "BOARDS", "class_name": "Boards" },
-          { "name": "BOARD", "class_name": "Board" }
+          { "name": "BOARD", "class_name": "Board" },
+          { "name": "GUARD", "class_name": "Guard" }
         ]
       },
-      "assets": { "binding": "ASSETS", "run_worker_first": true },
+      // 1つの IP から1分に受け付ける数（超えると「多すぎます」。1時間に3回超えると24時間止める）。namespace_id はアカウントの中で重ならない番号
+      "ratelimits": [{ "name": "DEMO_RATE", "namespace_id": "20261224", "simple": { "limit": 240, "period": 60 } }],
+      // 画面の部品（JS・CSS・アイコン）は Worker を通さない（通すと1日10万リクエストの無料枠を使うため）。一覧の画面は、箱を作るので通す
+      "assets": { "binding": "ASSETS", "run_worker_first": ["/", "/index.html", "/api/*", "/b/*", "/admin", "/admin/", "/admin.html", "/login", "/logout", "/stop", "/demo/*"] },
       "workers_dev": true,
       "preview_urls": false
     }

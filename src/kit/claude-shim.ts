@@ -78,10 +78,11 @@
       // 返事を待っていた保存は「一時的に保存できない」として返す（画面側がやり直す）
       for (const [, p] of pending) p.reject({ code: "unavailable" });
       pending.clear(); others.clear(); rebuildPeers();
+      if (ev && ev.code === 4008) return location.replace("/stop?why=" + encodeURIComponent(ev.reason || "box")); // デモ版：使える量を超えた
       if (ev && ev.code === 4003) return gone(); // 公開範囲が変わって、この図を見られなくなった
       // つなぎ直す前に、まだこの図を見られるか確かめる（見られなければ一覧へ。通信が切れているだけなら、間をあけてつなぎ直す）
       const wait = retryMs; retryMs = Math.min(retryMs * 2, 10000);
-      setTimeout(() => fetch(withAs("/api/boards/" + BOARD + "/share")).then((r) => (r.status === 404 ? gone() : connect())).catch(() => connect()), wait);
+      setTimeout(() => fetch(withAs("/api/boards/" + BOARD + "/share")).then((r) => { const stop = r.headers.get("x-tg-stop"); if (stop) location.replace(stop); else if (r.status === 404) gone(); else connect(); }).catch(() => connect()), wait);
     };
   }
 

@@ -217,5 +217,5 @@
     return { tables, edges, frames: {} };
   }
 
-  window.PrismaER = { parse, buildBoard, tableData };
+  (typeof window !== "undefined" ? window : globalThis as any).PrismaER = { parse, buildBoard, tableData };
 })();
