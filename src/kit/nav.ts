@@ -151,7 +151,7 @@
       btn.innerHTML = `デモ版${D.as ? `：${esc(now.name)}` : ""}${IC("chevron")}`;
       const pop = document.createElement("div"); pop.className = "tg-menu tg-demo-m"; pop.hidden = true;
       const url = (key) => { const u = new URL(location.href); if (key) u.searchParams.set("as", key); else u.searchParams.delete("as"); return u.pathname + u.search; };
-      pop.innerHTML = `<p>ログインなしで自由に触れます。図はこのブラウザだけのもので、ほかの人には見えません。始めてから${D.days}日で消えます。</p><hr>
+      pop.innerHTML = `<p>自由に触って大丈夫です。図はこのブラウザだけのもので、ほかの人には見えません。始めてから${D.days}日で消えます。</p><hr>
         ${D.people.filter((p) => p.key !== D.as).map((p) => `<a href="${esc(url(p.key))}" target="_blank" rel="noopener">${IC("users")}<span>「${esc(p.name)}」として開く<small>新しいタブで。並べると、2人で同時に直す様子を試せます</small></span></a>`).join("")}
         <hr><button type="button" class="danger" data-restart="1">${IC("history")}<span>最初からやり直す<small>今の図をすべて消して、見本の図に戻します</small></span></button>`;
       document.body.appendChild(pop);

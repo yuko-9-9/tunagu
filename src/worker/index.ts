@@ -25,7 +25,7 @@
 //   /api/admin/accounts     アカウントの一覧（GET）／発行（POST { login, name, admin, expires }）→ パスワードを1回だけ返す
 //   /api/admin/accounts/<ID> 止める・戻す・期限・パスワードを作り直す（PATCH）／消す（DELETE）
 //   /api/admin/audit        操作の記録（GET ?from&to&person&board&act。&format=csv で CSV）。AUDIT が "1" のときだけ記録する
-//   デモ版（LOGIN_MODE が "open"。demo.ts・guard.ts）だけ：ログインしていない人は、来た人ごとの箱（見本の図。3日で消える）に入る
+//   デモ版（LOGIN_MODE が "box" か "open"。demo.ts・guard.ts）だけ：管理者でない人は、来た人ごとの箱（見本の図。3日で消える）に入る
 //   /stop?why=…             使いすぎて止めたとき・箱がなくなったときの画面
 //   /demo/restart           最初からやり直す（POST。今の箱を消す）
 //   /api/admin/demo         デモ版の利用状況・止めている IP（GET）／止めるのをやめる（DELETE ?k=）
@@ -35,7 +35,7 @@
 import { Hono, type Context } from "hono";
 import { fwd, loginHelp, whoAmI } from "./auth";
 import { LOGIN_RE, PUBLIC_FILES, auditOn, clearCookie, cookieOf, crossSite, isPasswordMode, loginPage, randomToken, safeNext, setCookie, sha256, whoAmIPassword } from "./login";
-import { LIMITS, PERSONAS, DEMO_DAYS, boxCookie, boxName, boxOf, burnBox, gate, guardOf, ipKey, isBot, isOpen, knownBox, personaOf, sampleOf, stopPage, stopStatus, stopUrl, type Why } from "./demo";
+import { LIMITS, PERSONAS, DEMO_DAYS, boxCookie, boxName, boxOf, burnBox, gate, guardOf, ipKey, isBot, isDemo, isOpen, knownBox, personaOf, sampleOf, stopPage, stopStatus, stopUrl, type Why } from "./demo";
 import { Guard } from "./guard";
 import { Boards } from "./boards";
 import { Board } from "./board";
@@ -98,7 +98,7 @@ const stopped = (c: C, why: Why) => {
 };
 app.use("*", async (c, next) => {
   c.set("demo", null);
-  if (!isOpen(c.env)) return next();
+  if (!isDemo(c.env)) return next();
   const path = new URL(c.req.url).pathname;
   if (PUBLIC_FILES.includes(path)) return next();
   let why: Why;
@@ -107,17 +107,17 @@ app.use("*", async (c, next) => {
   await next();
   if (c.res.status !== 101) c.header("x-robots-tag", "noindex"); // 検索には出さない
 });
-app.get("/stop", (c) => (isOpen(c.env) ? stopPage(new URL(c.req.url).searchParams.get("why")) : text("見つかりません", 404)));
+app.get("/stop", (c) => (isDemo(c.env) ? stopPage(new URL(c.req.url).searchParams.get("why")) : text("見つかりません", 404)));
 // 最初からやり直す：今の箱を消して、一覧へ（新しい箱は一覧を開いたときに作る）
 app.post("/demo/restart", async (c) => {
-  if (!isOpen(c.env)) return text("見つかりません", 404);
+  if (!isDemo(c.env)) return text("見つかりません", 404);
   const url = new URL(c.req.url), box = boxOf(c.req.raw);
   if (crossSite(c.req.raw, url)) return text("このページからは送れません", 403);
   if (await knownBox(c.env, box)) await burnBox(c.env, box);
   return new Response(null, { status: 303, headers: { location: "/", "set-cookie": boxCookie("", url), "cache-control": "no-store" } });
 });
-// ログインしていない人：来た人ごとの箱に入る。だめなら、返す答え
-async function enterBox(c: C, url: URL): Promise<Response | null> {
+// 来た人ごとの箱に入る。だめなら、返す答え。login：渡した ID で入った人の ID
+async function enterBox(c: C, url: URL, login?: string): Promise<Response | null> {
   const path = url.pathname, req = c.req.raw, ip = ipKey(req);
   let box = boxOf(req);
   if (!(await knownBox(c.env, box))) {
@@ -138,7 +138,7 @@ async function enterBox(c: C, url: URL): Promise<Response | null> {
     if (why) return stopped(c, why);
     if (path === "/api/boards" && (await registry.count()) >= LIMITS.boards) return text(`デモ版で作れる図は ${LIMITS.boards} 個までです。使わない図を消してから作ってください`, 400);
   }
-  c.set("registry", registry); c.set("demo", { box, ip }); c.set("me", await personaOf(url));
+  c.set("registry", registry); c.set("demo", { box, ip }); c.set("me", { ...(await personaOf(url)), ...(login ? { login } : {}) });
   return null;
 }
 
@@ -147,20 +147,21 @@ app.on(["GET", "POST"], "/login", async (c) => {
   if (!isPasswordMode(c.env)) return text("見つかりません", 404);
   const url = new URL(c.req.url), registry = c.env.BOARDS.getByName("all"), audit = auditOn(c.env);
   c.set("registry", registry);
-  if (c.req.method === "GET") return loginPage({ next: safeNext(url.searchParams.get("next")), audit });
+  if (c.req.method === "GET") return loginPage({ next: safeNext(url.searchParams.get("next")), audit, demo: isDemo(c.env) });
   if (crossSite(c.req.raw, url)) return text("このページからは送れません", 403);
   const f = await c.req.formData().catch(() => null);
   const login = String((f && f.get("id")) || "").trim().toLowerCase(), password = String((f && f.get("password")) || ""), next = safeNext(String((f && f.get("next")) || ""));
   const ev = c.env as unknown as { DEMO_ADMIN_ID?: string; DEMO_ADMIN_PASSWORD?: string };
   const boot = { id: String(ev.DEMO_ADMIN_ID || "").trim().toLowerCase(), password: String(ev.DEMO_ADMIN_PASSWORD || "") };
-  if (!LOGIN_RE.test(login) || !password || password.length > 200) return loginPage({ next, audit, id: login.slice(0, 32), error: "ID かパスワードが違います" });
+  if (!LOGIN_RE.test(login) || !password || password.length > 200) return loginPage({ next, audit, demo: isDemo(c.env), id: login.slice(0, 32), error: "ID かパスワードが違います" });
   const token = randomToken(), r = await registry.login(login, password, await sha256(token), ipOf(c), boot);
   const me = { id: await userIdOf(login), email: login, idpName: "", admin: false, login };
   c.set("me", me);
   if (!r.ok) {
     logA(c, "login_fail", "", `ID：${login}${r.locked ? `（止めている間。あと${r.locked}分）` : ""}`, ipOf(c));
-    return loginPage({ next, audit, id: login, error: r.locked ? `何度もまちがえたので、しばらく入れません（あと${r.locked}分）` : "ID かパスワードが違います" });
+    return loginPage({ next, audit, demo: isDemo(c.env), id: login, error: r.locked ? `何度もまちがえたので、しばらく入れません（あと${r.locked}分）` : "ID かパスワードが違います" });
   }
+  if (isDemo(c.env)) await registry.touchPerson({ ...me, idpName: r.name }); // 操作の記録に、どの ID かを出すため（箱に入る人は、ここの人の一覧に入らないので）
   logA(c, "login", "", "", ipOf(c));
   return new Response(null, { status: 303, headers: { location: next, "set-cookie": setCookie(token, url), "cache-control": "no-store" } });
 });
@@ -182,8 +183,8 @@ app.use("*", async (c, next) => {
     if (PUBLIC_FILES.includes(url.pathname) && c.req.method === "GET") return c.env.ASSETS.fetch(c.req.raw); // アイコンは、ログインしていなくても返す
     if (crossSite(c.req.raw, url)) return text("このページからは送れません", 403);
     const me = await whoAmIPassword(c.req.raw, registry, c.env);
-    if (!me && isOpen(c.env)) { // デモ版：ログインしていなければ、来た人ごとの箱
-      const res = await enterBox(c, url);
+    if (isDemo(c.env) && (me ? !me.admin : isOpen(c.env))) { // デモ版：管理者でなければ、来た人ごとの箱（同じ ID を何人かに渡しても、箱はブラウザごとに別）
+      const res = await enterBox(c, url, me?.login);
       return res ?? next();
     }
     if (!me) {
@@ -205,11 +206,11 @@ for (const p of ["/admin.html", "/admin/"]) app.all(p, (c) => (c.get("me").admin
 app.all("/api/admin/boards", async (c) => {
   if (!c.get("me").admin) return text("見つかりません", 404);
   if (c.req.method !== "GET") return notAllowed();
-  return Response.json({ ...(await c.get("registry").adminList(c.get("me").id)), mode: { password: isPasswordMode(c.env), audit: auditOn(c.env), open: isOpen(c.env) } });
+  return Response.json({ ...(await c.get("registry").adminList(c.get("me").id)), mode: { password: isPasswordMode(c.env), audit: auditOn(c.env), open: isDemo(c.env) } });
 });
 // ---- デモ版の利用状況と、止めている IP（管理者だけ）。DELETE で止めるのをやめる（効くまで最長5分） ----
 app.all("/api/admin/demo", async (c) => {
-  if (!c.get("me").admin || !isOpen(c.env)) return text("見つかりません", 404);
+  if (!c.get("me").admin || !isDemo(c.env)) return text("見つかりません", 404);
   if (c.req.method === "GET") return Response.json(await guardOf(c.env).status());
   if (c.req.method !== "DELETE") return notAllowed();
   await guardOf(c.env).unblock(c.req.query("k") || "");
@@ -281,7 +282,7 @@ app.all("/api/admin/audit", async (c) => {
 app.all("/api/me", async (c) => {
   const me = c.get("me"), registry = c.get("registry");
   const withAdmin = <T extends object>(r: T | null) => (me.admin && r ? { ...r, admin: true } : r); // 管理者には admin: true（上の帯に「管理者」と出す）
-  if (c.req.method === "GET") { const p = withAdmin(await registry.touchPerson(me)); return Response.json(p && c.get("demo") ? { ...p, demo: { days: DEMO_DAYS, as: PERSONAS.find((x) => x.email === me.email)?.key || "", people: PERSONAS.map(({ key, name }) => ({ key, name })) } } : p && me.login ? { ...p, login: me.login } : p); } // お試し環境：ID も返す（ログアウトを出す）
+  if (c.req.method === "GET") { const p = withAdmin(await registry.touchPerson(me)); return Response.json(p && c.get("demo") ? { ...p, demo: { days: DEMO_DAYS, as: PERSONAS.find((x) => x.email === me.email)?.key || "", people: PERSONAS.map(({ key, name }) => ({ key, name })) }, ...(me.login ? { login: me.login } : {}) } : p && me.login ? { ...p, login: me.login } : p); } // お試し環境：ID も返す（ログアウトを出す）
   if (c.req.method === "PUT") {
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; icon?: unknown };
     const name = String(body.name || "").trim().slice(0, 40);

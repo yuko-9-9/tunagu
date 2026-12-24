@@ -39,16 +39,16 @@
     "Guard": { "type": "durable-object", "storage": "sqlite" } // デモ版だけで使う（本番では作られるだけで空）
   },
 
-  // デモ版（ログインなしで、だれでも触れる）。npm run deploy:demo で、本番とは別の Worker「tunagu-demo」に出す（https://tunagu-demo.<サブドメイン>.workers.dev）
-  //   LOGIN_MODE "open"：来た人ごとの箱に、見本の図で入る。3日で消える（src/worker/demo.ts）。使いすぎた IP は止める（src/worker/guard.ts）。README の手順9
+  // デモ版（渡した ID とパスワードで触ってもらう）。npm run deploy:demo で、本番とは別の Worker「tunagu-demo」に出す（https://tunagu-demo.<サブドメイン>.workers.dev）
+  //   LOGIN_MODE "box"：管理画面で発行した ID とパスワードで入る（"open" にすると、ログインなしでだれでも）。入ると、来た人ごとの箱に、見本の図で入る。3日で消える（src/worker/demo.ts）。使いすぎた IP は止める（src/worker/guard.ts）。README の手順9
   //   図・人は、本番とは別の Durable Object に入る（本番の図や、本番でログインした人の名前・メールは見えない）
-  //   管理者だけは /login から、シークレットの ID とパスワードで入る（src/worker/login.ts）：
+  //   最初の管理者は、シークレットの ID とパスワードで入る（src/worker/login.ts）：
   //     npx wrangler secret put DEMO_ADMIN_ID --name tunagu-demo　／　npx wrangler secret put DEMO_ADMIN_PASSWORD --name tunagu-demo
-  //   AUDIT：ログインした人の操作を記録する（管理画面の「操作の記録」。90日で消す。来た人の箱は記録しない）
+  //   AUDIT：ログインした人の操作を記録する（管理画面の「操作の記録」。90日で消す。来た人の箱は、ログインだけ記録する）
   //   vars・durable_objects は本番から引き継がれないので、ここにも書く
   "env": {
     "demo": {
-      "vars": { "LOGIN_MODE": "open", "AUDIT": "1" },
+      "vars": { "LOGIN_MODE": "box", "AUDIT": "1" },
       "durable_objects": {
         "bindings": [
           { "name": "BOARDS", "class_name": "Boards" },

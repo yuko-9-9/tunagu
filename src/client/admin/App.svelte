@@ -51,9 +51,9 @@
   const TABS = $derived([["boards", "すべての図", "grid"], ...(data.mode && data.mode.password ? [["accounts", "アカウント", "users"]] : []), ...(data.mode && data.mode.audit ? [["log", "操作の記録", "history"]] : []), ...(data.mode && data.mode.open ? [["demo", "デモの利用状況", "shield"]] : [])] as [string, string, string][]);
   const HEAD: Record<string, [string, string]> = {
     boards: ["管理画面：すべての図", "だれが・いつ作ったか、公開範囲、見られる人の一覧です。ここで公開範囲や名前を変えても、ほかの人には知らせません。"],
-    accounts: ["管理画面：アカウント", "お試し環境に入る ID とパスワードを発行します。1人に1つずつ発行すると、操作の記録でだれの操作か分かります。"],
+    accounts: ["管理画面：アカウント", "デモに入る ID とパスワードを発行します。渡す相手ごとに分けておくと、いつ入ったかが分かり、もれたときもその ID だけ止められます。同じ ID で何人入っても、図は別々です。"],
     log: ["管理画面：操作の記録", "だれが・いつ・どの図で・何をしたかの記録です。"],
-    demo: ["管理画面：デモの利用状況", "ログインなしのデモが使われた量と、使いすぎで止めている IP です。デモの図の中身は、ここからは見られません。"],
+    demo: ["管理画面：デモの利用状況", "デモが使われた量と、使いすぎで止めている IP です。デモの図の中身は、ここからは見られません。"],
   };
   function setTab(t: string) { tab = t; history.replaceState(null, "", t === "boards" ? location.pathname + location.search : "#" + t); }
 

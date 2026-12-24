@@ -1,4 +1,5 @@
-// デモ版（Worker「tunagu-demo」。wrangler.jsonc の env.demo）：ログインなしで、だれでも触れる形。
+// デモ版（Worker「tunagu-demo」。wrangler.jsonc の env.demo）：外の人に触ってもらう形。
+//   LOGIN_MODE が "box"：管理画面で発行した ID とパスワードを渡した人だけが入れる（login.ts）。"open" にすると、ログインなしでだれでも入れる
 //   来た人ごとに専用の箱（Boards を1つ。名前 "box:<番号>"）を作り、見本の図を入れる。DEMO_DAYS 日たつと、図ごと消える（Boards の alarm）
 //   箱の番号は門番（guard.ts）が発行して、クッキー tg_box に入れる。番号を知らない人は、ほかの人の箱を開けない
 //   入る人は見本の3人。ふつうは「あなた」。?as=hanako・?as=ichiro を付けたタブは、その人になる（1人で同時に直すのを試せる）
@@ -39,7 +40,9 @@ export type Spend = { w?: number; m?: number; b?: number };
 export type Why = "" | "blocked" | "fast" | "day" | "box" | "boxes" | "gone";
 
 type DemoEnv = { LOGIN_MODE?: string; GUARD: DurableObjectNamespace<Guard>; DEMO_RATE?: { limit(o: { key: string }): Promise<{ success: boolean }> } };
-export const isOpen = (env: unknown): boolean => String((env as DemoEnv).LOGIN_MODE || "") === "open";
+const modeOf = (env: unknown) => String((env as DemoEnv).LOGIN_MODE || "");
+export const isDemo = (env: unknown): boolean => ["box", "open"].includes(modeOf(env)); // デモ版か
+export const isOpen = (env: unknown): boolean => modeOf(env) === "open"; // ログインなしで入れるか
 const guardOf = (env: unknown) => (env as DemoEnv).GUARD.getByName("guard");
 export { guardOf };
 export const boxName = (box: string) => "box:" + box;
