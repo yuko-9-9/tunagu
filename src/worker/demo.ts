@@ -79,7 +79,7 @@ export const boxCookie = (box: string, url: URL): string => `${BOX_COOKIE}=${box
 // ---- 門番に聞く（どのリクエストも、まずここを通る） ----
 //   1分の上限は Cloudflare の Rate Limiting（DEMO_RATE。数えるのに Durable Object を使わない）。
 //   止めている IP か・1日の合計は門番（Durable Object）に聞く。毎回は聞かず、この Worker の中で数えておいて、50回ごとか1分ごとにまとめて伝える
-type Seen = { at: number; n: number; until: number; why: Why };
+type Seen = { at: number; hit: number; n: number; until: number; why: Why };
 const seen = new Map<string, Seen>();
 const boxes = new Map<string, number>(); // 確かめた箱の番号 → 消える時刻
 const trim = (m: Map<string, unknown>) => { if (m.size > 2000) for (const k of [...m.keys()].slice(0, 1000)) m.delete(k); };
@@ -98,12 +98,12 @@ export async function gate(env: unknown, ip: string): Promise<Why> {
   if (s && s.until > now) return s.why;
   const over = e.DEMO_RATE ? !(await e.DEMO_RATE.limit({ key: ip })).success : false;
   s = seen.get(ip);
-  if (!s) { trim(seen); s = { at: 0, n: 0, until: 0, why: "" }; seen.set(ip, s); }
+  if (!s) { trim(seen); s = { at: 0, hit: 0, n: 0, until: 0, why: "" }; seen.set(ip, s); }
   s.n++;
-  if (over || now - s.at > 60000 || s.n >= 50) {
-    if (over && now - s.at < 10000 && s.at) return "fast"; // 超えている間は、門番に伝えるのは10秒に1回まで
-    const n = s.n; s.n = 0; s.at = now;
-    const r = await guardOf(env).visit(ip, n, over);
+  const tell = over && now - s.hit > 10000; // 超えたことを門番に伝えるのは、10秒に1回まで
+  if (tell || now - s.at > 60000 || s.n >= 50) {
+    const n = s.n; s.n = 0; s.at = now; if (tell) s.hit = now;
+    const r = await guardOf(env).visit(ip, n, tell);
     s.until = Math.min(r.until, now + 5 * 60000); s.why = r.why; // 5分ごとに聞き直す（管理画面で止めるのをやめたとき、すぐ戻るように）
     if (r.why) return r.why;
   }
