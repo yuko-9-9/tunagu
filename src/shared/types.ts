@@ -5,7 +5,9 @@ export type BoardType = "er" | "flow" | "board" | "screen" | "kanban" | "free"; 
 // 人（名前・アイコンはこのアプリで登録。メールはログインのもの）
 export interface Person { id: string; email: string; name: string; icon: string; needsSetup?: boolean }
 // /api/me（管理者には admin: true。お試し環境（ID とパスワードで入る）では login に ID が入る）
-export interface MeInfo extends Person { admin?: true; login?: string }
+export interface MeInfo extends Person { admin?: true; login?: string; demo?: DemoInfo }
+// デモ版（ログインなし）だけ：図が消えるまでの日数・今の人（people の key）・切りかえられる見本の人
+export interface DemoInfo { days: number; as: string; people: { key: string; name: string }[] }
 
 // /api/boards の1行
 export interface BoardRow {
@@ -31,7 +33,13 @@ export interface ShareInfo { scope: Scope; owner: SharePerson | null; people: Sh
 export interface AdminBoard { id: string; name: string; type: string; createdAt: string; updatedAt: string; scope: Scope; owner: string | null; share: { id: string; email: string }[]; see: boolean }
 export interface AdminList { me: string; boards: AdminBoard[]; people: Record<string, { name: string; email: string; icon: string }>; mode?: AdminMode }
 // この環境の入り方：password＝お試し環境（管理画面で発行した ID とパスワード）、audit＝操作を記録している
-export interface AdminMode { password: boolean; audit: boolean }
+export interface AdminMode { password: boolean; audit: boolean; open?: boolean }
+// /api/admin/demo（デモ版の利用状況。open のときだけ）：日ごとの量（n：リクエスト、boxes：始めた人、w：書きかえ、blocks：止めた数）と、止めている IP
+export interface DemoStatus {
+  days: { day: string; n: number; boxes: number; w: number; m: number; b: number; blocks: number }[];
+  blocked: { k: string; label: string; until: number }[];
+  limits: { n: number; boxes: number; w: number };
+}
 
 // /api/admin/accounts（お試し環境のアカウント。パスワードは発行したときに1回だけ返す）
 export interface Account { login: string; name: string; admin: boolean; createdAt: string; expires: string; disabled: boolean; lastLogin: string; person: string }

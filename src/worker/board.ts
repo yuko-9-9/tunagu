@@ -1,6 +1,7 @@
 // 1つの図の中身（1件 = 1行。coll は入れ物の種類、id は表や線の id、data は中身の JSON）。図1枚ごとに1つ
 //   画面とは WebSocket でつなぎっぱなしにして、変更をつないでいる全員に配る（つなぎは休ませられる形：acceptWebSocket）
 import { DurableObject } from "cloudflare:workers";
+import { LIMITS, boxName, guardOf, type Spend, type Why } from "./demo";
 import { COLLS, CONTENT, HIST_KEEP, ID_RE, IMG_ID_RE, IMG_MAX, IMG_TYPES, PRES_CAP, b64, hashOf, isColl, text, unb64, type Coll } from "./shared";
 
 type Json = Record<string, unknown>;
@@ -8,8 +9,9 @@ type Doc = { coll: Coll; id: string; data: Json };
 // WebSocket ごとに覚えておくこと（休ませても残る）
 //   by：だれか／pres：カーソル／admin：管理者（公開範囲が変わっても切らない）
 //   quiet：管理者が、ふだん見られない図を開いている（ほかの人の「今見ている人」に出さない）
+//   box・ip・use：デモ版。箱の番号・IP・まだ伝えていない使った量（demo.ts）
 //   b・t0・n・cm：操作の記録（お試し環境。AUDIT が "1"）。図の id・つないだ時刻・変えた数・そのうちコメント
-type Att = { peer: string; by: string | null; pres: { c?: [number, number]; k?: string }; admin?: true; quiet?: true; b?: string; t0?: string; n?: number; cm?: number };
+type Att = { peer: string; by: string | null; pres: { c?: [number, number]; k?: string }; admin?: true; quiet?: true; b?: string; t0?: string; n?: number; cm?: number; box?: string; ip?: string; use?: Required<Spend> };
 // 画面から届くもの
 type Msg = { type?: string; req?: unknown; coll?: unknown; id?: unknown; data?: unknown; presence?: { c?: unknown; k?: unknown } };
 type HistRow = { id: string; at: string; by: string; label: string; size: number; auto: boolean; h: string };
@@ -47,6 +49,7 @@ export class Board extends DurableObject<Env> {
     const buf = await request.arrayBuffer();
     if (!buf.byteLength) return text("画像が空です", 400);
     if (buf.byteLength > IMG_MAX) return text("画像が大きすぎます（5MB まで）", 413);
+    const no = await this.pay(request, { w: 1, b: buf.byteLength }); if (no) return no;
     const id = "i" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
     this.sql.exec("INSERT INTO imgs (id, mime, data, size, by, at) VALUES (?, ?, ?, ?, ?, ?)", id, mime, buf, buf.byteLength, request.headers.get("x-er-user") || "", new Date().toISOString());
     return Response.json({ id, size: buf.byteLength });
@@ -121,12 +124,14 @@ export class Board extends DurableObject<Env> {
     const hid = (url.pathname.match(/\/history\/([A-Za-z0-9_-]+)$/) || [])[1], by = request.headers.get("x-er-user") || "";
     if (!hid && request.method === "GET") return Response.json(this.histList());
     if (!hid && request.method === "POST") {
+      if (this.tooBig(request)) return text("中身が大きすぎて残せません", 413);
       let body: { label?: unknown; auto?: unknown; h?: unknown; data?: unknown };
       try { body = await request.json(); } catch (_) { return text("JSON として読めません", 400); }
       if (!body || !body.data || typeof body.data !== "object") return text("中身がありません", 400);
       if (body.auto && request.headers.get("x-er-quiet") === "1") return Response.json({ skipped: true }); // 管理者がふだん見られない図を開いたとき：開いたときの自動の版は残さない
       const data = Object.fromEntries(Object.entries(body.data).filter(([c, v]) => (CONTENT as readonly string[]).includes(c) && v && typeof v === "object"));
       if (JSON.stringify(data).length > 8000000) return text("中身が大きすぎて残せません", 413);
+      const no = await this.pay(request, { w: 1, b: JSON.stringify(data).length }); if (no) return no;
       return Response.json(this.histAdd({ label: body.label, auto: !!body.auto, h: body.h, data }, by));
     }
     const r = hid && this.sql.exec<{ data: string }>("SELECT data FROM hist WHERE id = ?", hid).toArray()[0];
@@ -142,6 +147,46 @@ export class Board extends DurableObject<Env> {
   broadcast(msg: unknown): void {
     const t = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) { try { ws.send(t); } catch (_) {} }
+  }
+
+  // ---- デモ版だけ：使った量を箱に伝える（x-er-box が付いているときだけ数える。demo.ts の LIMITS） ----
+  // 先に伝える（取り込み・画像・履歴）。上限を超えていれば、保存しないで断る
+  async pay(request: Request, s: Spend): Promise<Response | null> {
+    const box = request.headers.get("x-er-box"); if (!box) return null;
+    const why = await this.env.BOARDS.getByName(boxName(box)).spend(s);
+    return why ? new Response(why === "day" ? "今日のデモの受け付けは終わりました。日本時間の朝9時すぎに、また使えます" : "このデモで使える量を超えました。上の「デモ版」の「最初からやり直す」で、新しく始められます", { status: 429, headers: { "content-type": "text/plain; charset=utf-8" } }) : null;
+  }
+  // 大きすぎる JSON は読まない
+  tooBig(request: Request): boolean { return request.headers.has("x-er-box") && !(Number(request.headers.get("content-length") || NaN) <= LIMITS.importBytes); }
+  // 見本の中身を入れる（はじめて開くとき。もう何かあれば何もしない）
+  fill(content: Record<string, unknown>): void {
+    if (this.sql.exec("SELECT 1 FROM docs LIMIT 1").toArray().length) return;
+    this.ctx.storage.transactionSync(() => {
+      for (const c of COLLS) for (const [id, data] of Object.entries((content[c] as Record<string, unknown>) || {})) this.sql.exec("INSERT INTO docs (coll, id, data) VALUES (?, ?, ?)", c, id, JSON.stringify(data));
+    });
+  }
+  // 同時に直す接続：まとめて伝える（1通ずつ伝えると、伝えるだけで無料枠を使うため）。超えていたら切る（4008。画面は /stop へ）
+  bursts = new WeakMap<WebSocket, { t: number; n: number }>();
+  stop(ws: WebSocket, why: Why): void { try { ws.close(4008, why); } catch (_) {} }
+  async meter(ws: WebSocket, add: Spend, last = false): Promise<void> {
+    const a = this.att(ws); if (!a || !a.box) return;
+    const u = { w: (a.use?.w || 0) + (add.w || 0), m: (a.use?.m || 0) + (add.m || 0), b: (a.use?.b || 0) + (add.b || 0) };
+    const send = last ? u.w + u.m > 0 : u.w >= 25 || u.m >= 500 || u.b >= 200000;
+    try { ws.serializeAttachment({ ...a, use: send ? { w: 0, m: 0, b: 0 } : u }); } catch (_) {}
+    if (!send) return;
+    const why = await this.env.BOARDS.getByName(boxName(a.box)).spend(u);
+    if (why && !last) this.stop(ws, why);
+  }
+  // 画面ではありえない速さで届いたら切って、門番に知らせる。true なら、この1通は捨てる
+  async flooded(ws: WebSocket): Promise<boolean> {
+    const a = this.att(ws); if (!a || !a.box) return false;
+    if (ws.readyState !== WebSocket.OPEN) return true;
+    const now = Date.now(); let r = this.bursts.get(ws);
+    if (!r || now - r.t > 10000) this.bursts.set(ws, (r = { t: now, n: 0 }));
+    if (++r.n < LIMITS.burst) return false;
+    this.stop(ws, "fast");
+    if (r.n === LIMITS.burst) await guardOf(this.env).flood(a.ip || "");
+    return true;
   }
 
   // 図を消すとき：つないでいる人を切って、中身を全部消す
@@ -162,9 +207,14 @@ export class Board extends DurableObject<Env> {
     }
     if (url.pathname.endsWith("/import")) {
       if (request.method !== "POST") return text("POST で送ってください", 405);
+      if (this.tooBig(request)) return text("中身が大きすぎます", 413);
       let body: Record<string, unknown>;
       try { body = await request.json(); } catch (_) { return text("JSON として読めません", 400); }
       if (!body || typeof body !== "object") return text("中身がありません", 400);
+      if (request.headers.has("x-er-box")) {
+        const n = COLLS.reduce((s, c) => s + Object.keys((body[c] as object) || {}).length, 0);
+        const no = n > LIMITS.boxWrites / 2 ? text("デモ版で一度に入れられる数を超えています", 413) : await this.pay(request, { w: n, b: Number(request.headers.get("content-length")) }); if (no) return no;
+      }
       // 入れ替える前の中身を、履歴に自動で残す（空でなければ）
       const before = this.contentNow();
       if (Object.entries(before).some(([c, m]) => c !== "meta" && Object.keys(m || {}).length)) this.histAdd({ label: "入れ替え前（自動）", auto: true, h: await hashOf(before), data: before }, request.headers.get("x-er-user") || "");
@@ -183,13 +233,15 @@ export class Board extends DurableObject<Env> {
       this.broadcast({ type: "snapshot", docs: this.allDocs() });
       return Response.json({ ok: true, count: n });
     }
+    if (request.headers.has("x-er-box") && this.ctx.getWebSockets().length >= LIMITS.sockets) return text("デモ版で同時に開ける数を超えました。ほかのタブを閉じてください", 429);
     // ここまで来たら WebSocket。つないだ人に今の中身と、今見ている人を送る
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     const att: Att = { peer: crypto.randomUUID().replace(/-/g, "").slice(0, 12), by: request.headers.get("x-er-user") || null, pres: {} };
     if (request.headers.get("x-er-admin") === "1") att.admin = true; // 管理者（公開範囲が変わっても切らない）
     if (request.headers.get("x-er-quiet") === "1") att.quiet = true; // 管理者が、ふだん見られない図を開いている：ほかの人の「今見ている人」に出さない
-    if (this.auditing() && request.headers.get("x-er-board")) { att.b = request.headers.get("x-er-board") || ""; att.t0 = new Date().toISOString(); att.n = 0; att.cm = 0; }
+    if (this.auditing() && request.headers.get("x-er-board") && !request.headers.has("x-er-box")) { att.b = request.headers.get("x-er-board") || ""; att.t0 = new Date().toISOString(); att.n = 0; att.cm = 0; }
+    if (request.headers.has("x-er-box")) { att.box = request.headers.get("x-er-box") || ""; att.ip = request.headers.get("x-er-ip") || ""; }
     server.serializeAttachment(att);
     server.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() }));
     server.send(JSON.stringify({ type: "hello", peer: att.peer, by: att.by, peers: this.peersExcept(server) }));
@@ -199,24 +251,32 @@ export class Board extends DurableObject<Env> {
 
   // 画面から届いた変更を保存して、つないでいる全員に配る
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (await this.flooded(ws)) return;
+    const size = typeof message === "string" ? message.length : message.byteLength;
+    await this.meter(ws, this.handle(ws, message, size)); // 数えるのは保存したあと（待っている間に次の1通が先に進んで、順番が入れかわらないように）
+  }
+  // 戻り値：使った量（デモ版で数える）
+  handle(ws: WebSocket, message: string | ArrayBuffer, size: number): Spend {
+    const one: Spend = { m: 1 };
     let m: Msg;
-    try { m = JSON.parse(typeof message === "string" ? message : new TextDecoder().decode(message)); } catch (_) { return; }
+    try { m = JSON.parse(typeof message === "string" ? message : new TextDecoder().decode(message)); } catch (_) { return one; }
     const att: Att = this.att(ws) || { peer: "", by: null, pres: {} };
-    if (m && m.type === "resync") { ws.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() })); return; }
+    if (m && m.type === "resync") { ws.send(JSON.stringify({ type: "snapshot", docs: this.allDocs() })); return { m: 50 }; } // 図ぜんぶを読むので、多めに数える
     if (m && m.type === "pres") {
       // カーソル：形を確かめて、ほかの人に配るだけ（保存しない）。quiet の人のカーソルは配らない
-      if (att.quiet) return;
-      if (!this.countPres()) { ws.send(JSON.stringify({ type: "pres-off" })); return; }
+      if (att.quiet) return one;
+      if (!this.countPres()) { ws.send(JSON.stringify({ type: "pres-off" })); return one; }
       const pc = m.presence && m.presence.c, pk = m.presence && m.presence.k;
       const c = Array.isArray(pc) && pc.length === 2 && pc.every((v) => typeof v === "number" && isFinite(v)) ? ([Math.round(pc[0]), Math.round(pc[1])] as [number, number]) : null;
       const k = typeof pk === "string" && ID_RE.test(pk) ? pk : null; // カンバン：開いているカード
       att.pres = { ...(c ? { c } : {}), ...(k ? { k } : {}) };
       ws.serializeAttachment(att);
       this.sendOthers(ws, { type: "pres", peer: att.peer, by: att.by, presence: att.pres });
-      return;
+      return one;
     }
-    const reply = (ok: boolean, code?: string) => ws.send(JSON.stringify({ type: "ack", req: m.req, ok, code }));
+    const reply = (ok: boolean, code?: string): Spend => { ws.send(JSON.stringify({ type: "ack", req: m.req, ok, code })); return one; };
     if (!m || !isColl(m.coll) || typeof m.id !== "string" || !m.id || m.id.length > 200) return reply(false, "invalid_argument");
+    if (att.box && size > LIMITS.docBytes) return reply(false, "invalid_argument");
     const data = m.data && typeof m.data === "object" ? (m.data as Json) : null;
     const op = { type: m.type, coll: m.coll, id: m.id, ...(data ? { data } : {}) };
     if ((m.type === "set" && !data) || ((m.type === "set" || m.type === "delete") && !this.mayWrite(op, att.by))) return reply(false, "invalid_argument");
@@ -230,6 +290,7 @@ export class Board extends DurableObject<Env> {
     } else return reply(false, "invalid_argument");
     if (att.b) { att.n = (att.n || 0) + 1; if (m.coll === "comments") att.cm = (att.cm || 0) + 1; ws.serializeAttachment(att); } // 操作の記録：変えた数（閉じたときに1行にまとめて書く）
     reply(true);
+    return { w: 1, m: 1, b: size };
   }
   auditing(): boolean { return String((this.env as { AUDIT?: string }).AUDIT || "") === "1"; }
   // 操作の記録：つないでいる間に変えたことを、閉じたときに1行で残す（1つずつ書くと、無料枠の書き込みを使いすぎるため）
@@ -245,6 +306,7 @@ export class Board extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const a = this.att(ws);
     if (a && !a.quiet) this.sendOthers(ws, { type: "left", peer: a.peer });
+    await this.meter(ws, {}, true);
     await this.logEdits(ws);
   }
   async webSocketError(ws: WebSocket): Promise<void> { await this.logEdits(ws); }

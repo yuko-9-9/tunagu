@@ -25,21 +25,27 @@
 //   /api/admin/accounts     アカウントの一覧（GET）／発行（POST { login, name, admin, expires }）→ パスワードを1回だけ返す
 //   /api/admin/accounts/<ID> 止める・戻す・期限・パスワードを作り直す（PATCH）／消す（DELETE）
 //   /api/admin/audit        操作の記録（GET ?from&to&person&board&act。&format=csv で CSV）。AUDIT が "1" のときだけ記録する
+//   デモ版（LOGIN_MODE が "box" か "open"。demo.ts・guard.ts）だけ：管理者でない人は、来た人ごとの箱（見本の図。3日で消える）に入る
+//   /stop?why=…             使いすぎて止めたとき・箱がなくなったときの画面
+//   /demo/restart           最初からやり直す（POST。今の箱を消す）
+//   /api/admin/demo         デモ版の利用状況・止めている IP（GET）／止めるのをやめる（DELETE ?k=）
 //   管理者：シークレット ADMIN_EMAILS（メールをカンマ区切り）に入っている人。どの図も見られて、公開範囲・名前を変えられる。
 //     ふだん見られない図を開いたときは、ほかの人の「今見ている人」に出さず、カンバンの担当の候補（members）や開いたときの自動の履歴にも残さない
 // ログインは入口の Cloudflare Access。メールアドレスで本人を確かめ、名前とアイコンはこのアプリで登録する
 import { Hono, type Context } from "hono";
 import { fwd, loginHelp, whoAmI } from "./auth";
 import { LOGIN_RE, PUBLIC_FILES, auditOn, clearCookie, cookieOf, crossSite, isPasswordMode, loginPage, randomToken, safeNext, setCookie, sha256, whoAmIPassword } from "./login";
+import { LIMITS, PERSONAS, DEMO_DAYS, boxCookie, boxName, boxOf, burnBox, gate, guardOf, ipKey, isBot, isDemo, isOpen, knownBox, personaOf, sampleOf, stopPage, stopStatus, stopUrl, type Why } from "./demo";
+import { Guard } from "./guard";
 import { Boards } from "./boards";
 import { Board } from "./board";
 import { EMAIL_RE, FLOW_FAMILY, ID_RE, IMG_ID_RE, IMG_MAX, IMG_TYPES, PAGE_OF, PERSON_RE, SHARE_MAX, isScope, isType, text, userIdOf, type Me, type Scope, type ShareEntry } from "./shared";
 import type { AuditRow, MarkIn } from "../shared/types";
 import { ACT_NAMES } from "../shared/acts";
 
-export { Boards, Board }; // Durable Object（wrangler.jsonc の durable_objects）
+export { Boards, Board, Guard }; // Durable Object（wrangler.jsonc の durable_objects）
 
-type App = { Bindings: Env; Variables: { me: Me; registry: DurableObjectStub<Boards> } };
+type App = { Bindings: Env; Variables: { me: Me; demo: { box: string; ip: string } | null; registry: DurableObjectStub<Boards> } };
 type C = Context<App>;
 const app = new Hono<App>();
 
@@ -77,31 +83,85 @@ async function page(c: C, path: string): Promise<Response> {
 
 // 操作の記録（お試し環境。AUDIT が "1" のときだけ。返事を待たせないよう、裏で書く）
 const logA = (c: C, act: string, board = "", detail = "", ip = "") => {
-  if (!auditOn(c.env)) return;
+  if (!auditOn(c.env) || c.get("demo")) return; // デモ版の来た人の箱は記録しない（3日で消えるため）
   const p = c.get("registry").audit(c.get("me") ? c.get("me").id : "", act, board, detail, ip);
   try { c.executionCtx.waitUntil(p); } catch (_) { /* 手元のテストなど */ }
 };
 const ipOf = (c: C) => c.req.header("cf-connecting-ip") || "";
+
+// ---- デモ版（demo.ts）：どの道より先に、使いすぎていないかを確かめる ----
+//   止めるときは、画面なら /stop へ、API なら x-tg-stop に /stop の道を入れて返す（画面が移る）
+const stopped = (c: C, why: Why) => {
+  const p = new URL(c.req.url).pathname;
+  if (!p.startsWith("/api/")) return why === "gone" && c.req.method === "GET" ? new Response(null, { status: 302, headers: { location: "/", "cache-control": "no-store" } }) : stopPage(why);
+  return new Response("デモを続けられません（" + stopUrl(why) + "）", { status: stopStatus(why), headers: { "content-type": "text/plain; charset=utf-8", "x-tg-stop": stopUrl(why), "cache-control": "no-store" } });
+};
+app.use("*", async (c, next) => {
+  c.set("demo", null);
+  if (!isDemo(c.env)) return next();
+  const path = new URL(c.req.url).pathname;
+  if (PUBLIC_FILES.includes(path)) return next();
+  let why: Why;
+  try { why = await gate(c.env, ipKey(c.req.raw)); } catch (e) { console.error(e); why = "day"; } // 門番に聞けない＝無料枠を使い切ったとき。通さない
+  if (why) return stopped(c, why);
+  await next();
+  if (c.res.status !== 101) c.header("x-robots-tag", "noindex"); // 検索には出さない
+});
+app.get("/stop", (c) => (isDemo(c.env) ? stopPage(new URL(c.req.url).searchParams.get("why")) : text("見つかりません", 404)));
+// 最初からやり直す：今の箱を消して、一覧へ（新しい箱は一覧を開いたときに作る）
+app.post("/demo/restart", async (c) => {
+  if (!isDemo(c.env)) return text("見つかりません", 404);
+  const url = new URL(c.req.url), box = boxOf(c.req.raw);
+  if (crossSite(c.req.raw, url)) return text("このページからは送れません", 403);
+  if (await knownBox(c.env, box)) await burnBox(c.env, box);
+  return new Response(null, { status: 303, headers: { location: "/", "set-cookie": boxCookie("", url), "cache-control": "no-store" } });
+});
+// 来た人ごとの箱に入る。だめなら、返す答え。login：渡した ID で入った人の ID
+async function enterBox(c: C, url: URL, login?: string): Promise<Response | null> {
+  const path = url.pathname, req = c.req.raw, ip = ipKey(req);
+  let box = boxOf(req);
+  if (!(await knownBox(c.env, box))) {
+    if ((path !== "/" && path !== "/index.html") || req.method !== "GET") return stopped(c, "gone"); // 新しい箱を作るのは、一覧の画面を開いたときだけ
+    const res = await page(c, "/");
+    if (isBot(req)) return res;
+    const r = await guardOf(c.env).mint(ip);
+    if (!r.box) return stopped(c, r.why);
+    box = r.box; res.headers.append("set-cookie", boxCookie(box, url));
+    return res;
+  }
+  if (path === "/" || path === "/index.html") return page(c, "/");
+  const registry = c.env.BOARDS.getByName(boxName(box)), board = (path.match(/^\/(?:b|api\/b|api\/boards)\/([A-Za-z0-9_-]{1,64})(?:\/|$)/) || [])[1] || "";
+  const seed = await registry.enter(board);
+  if (seed) await c.env.BOARD.getByName(board).fill(await sampleOf(seed.type, seed.name));
+  if (path.startsWith("/api/") && !["GET", "HEAD"].includes(req.method) && !path.startsWith("/api/b/")) { // 図の中身（/api/b/）は Board が数える
+    const why = await registry.spend({ w: 1, b: Number(req.headers.get("content-length") || 0) });
+    if (why) return stopped(c, why);
+    if (path === "/api/boards" && (await registry.count()) >= LIMITS.boards) return text(`デモ版で作れる図は ${LIMITS.boards} 個までです。使わない図を消してから作ってください`, 400);
+  }
+  c.set("registry", registry); c.set("demo", { box, ip }); c.set("me", { ...(await personaOf(url)), ...(login ? { login } : {}) });
+  return null;
+}
 
 // ---- お試し環境のログイン（/login・/logout。ログインの確かめより先に受ける） ----
 app.on(["GET", "POST"], "/login", async (c) => {
   if (!isPasswordMode(c.env)) return text("見つかりません", 404);
   const url = new URL(c.req.url), registry = c.env.BOARDS.getByName("all"), audit = auditOn(c.env);
   c.set("registry", registry);
-  if (c.req.method === "GET") return loginPage({ next: safeNext(url.searchParams.get("next")), audit });
+  if (c.req.method === "GET") return loginPage({ next: safeNext(url.searchParams.get("next")), audit, demo: isDemo(c.env) });
   if (crossSite(c.req.raw, url)) return text("このページからは送れません", 403);
   const f = await c.req.formData().catch(() => null);
   const login = String((f && f.get("id")) || "").trim().toLowerCase(), password = String((f && f.get("password")) || ""), next = safeNext(String((f && f.get("next")) || ""));
   const ev = c.env as unknown as { DEMO_ADMIN_ID?: string; DEMO_ADMIN_PASSWORD?: string };
   const boot = { id: String(ev.DEMO_ADMIN_ID || "").trim().toLowerCase(), password: String(ev.DEMO_ADMIN_PASSWORD || "") };
-  if (!LOGIN_RE.test(login) || !password || password.length > 200) return loginPage({ next, audit, id: login.slice(0, 32), error: "ID かパスワードが違います" });
+  if (!LOGIN_RE.test(login) || !password || password.length > 200) return loginPage({ next, audit, demo: isDemo(c.env), id: login.slice(0, 32), error: "ID かパスワードが違います" });
   const token = randomToken(), r = await registry.login(login, password, await sha256(token), ipOf(c), boot);
   const me = { id: await userIdOf(login), email: login, idpName: "", admin: false, login };
   c.set("me", me);
   if (!r.ok) {
     logA(c, "login_fail", "", `ID：${login}${r.locked ? `（止めている間。あと${r.locked}分）` : ""}`, ipOf(c));
-    return loginPage({ next, audit, id: login, error: r.locked ? `何度もまちがえたので、しばらく入れません（あと${r.locked}分）` : "ID かパスワードが違います" });
+    return loginPage({ next, audit, demo: isDemo(c.env), id: login, error: r.locked ? `何度もまちがえたので、しばらく入れません（あと${r.locked}分）` : "ID かパスワードが違います" });
   }
+  if (isDemo(c.env)) await registry.touchPerson({ ...me, idpName: r.name }); // 操作の記録に、どの ID かを出すため（箱に入る人は、ここの人の一覧に入らないので）
   logA(c, "login", "", "", ipOf(c));
   return new Response(null, { status: 303, headers: { location: next, "set-cookie": setCookie(token, url), "cache-control": "no-store" } });
 });
@@ -110,7 +170,7 @@ app.on(["GET", "POST"], "/logout", async (c) => {
   const url = new URL(c.req.url), registry = c.env.BOARDS.getByName("all"), token = cookieOf(c.req.raw);
   c.set("registry", registry);
   if (token) { const login = await registry.logout(await sha256(token)); if (login) { c.set("me", { id: await userIdOf(login), email: login, idpName: "", admin: false, login }); logA(c, "logout"); } }
-  return new Response(null, { status: 303, headers: { location: "/login", "set-cookie": clearCookie(url), "cache-control": "no-store" } });
+  return new Response(null, { status: 303, headers: { location: isOpen(c.env) ? "/" : "/login", "set-cookie": clearCookie(url), "cache-control": "no-store" } });
 });
 
 // ---- まず、だれか（ログイン）を確かめる。確かめられなければ、どの道も 401 ----
@@ -123,6 +183,10 @@ app.use("*", async (c, next) => {
     if (PUBLIC_FILES.includes(url.pathname) && c.req.method === "GET") return c.env.ASSETS.fetch(c.req.raw); // アイコンは、ログインしていなくても返す
     if (crossSite(c.req.raw, url)) return text("このページからは送れません", 403);
     const me = await whoAmIPassword(c.req.raw, registry, c.env);
+    if (isDemo(c.env) && (me ? !me.admin : isOpen(c.env))) { // デモ版：管理者でなければ、来た人ごとの箱（同じ ID を何人かに渡しても、箱はブラウザごとに別）
+      const res = await enterBox(c, url, me?.login);
+      return res ?? next();
+    }
     if (!me) {
       if (url.pathname.startsWith("/api/")) return new Response("ログインしていません。入り直してください", { status: 401, headers: { "content-type": "text/plain; charset=utf-8", "x-tg-login": "1", "set-cookie": clearCookie(url) } });
       return new Response(null, { status: 302, headers: { location: "/login?next=" + encodeURIComponent(url.pathname + url.search), "cache-control": "no-store" } });
@@ -142,7 +206,15 @@ for (const p of ["/admin.html", "/admin/"]) app.all(p, (c) => (c.get("me").admin
 app.all("/api/admin/boards", async (c) => {
   if (!c.get("me").admin) return text("見つかりません", 404);
   if (c.req.method !== "GET") return notAllowed();
-  return Response.json({ ...(await c.get("registry").adminList(c.get("me").id)), mode: { password: isPasswordMode(c.env), audit: auditOn(c.env) } });
+  return Response.json({ ...(await c.get("registry").adminList(c.get("me").id)), mode: { password: isPasswordMode(c.env), audit: auditOn(c.env), open: isDemo(c.env) } });
+});
+// ---- デモ版の利用状況と、止めている IP（管理者だけ）。DELETE で止めるのをやめる（効くまで最長5分） ----
+app.all("/api/admin/demo", async (c) => {
+  if (!c.get("me").admin || !isDemo(c.env)) return text("見つかりません", 404);
+  if (c.req.method === "GET") return Response.json(await guardOf(c.env).status());
+  if (c.req.method !== "DELETE") return notAllowed();
+  await guardOf(c.env).unblock(c.req.query("k") || "");
+  return Response.json(await guardOf(c.env).status());
 });
 // ---- お試し環境：アカウント（管理者だけ） ----
 const expiresOf = (v: unknown): string | null => { if (v === "" || v === null) return ""; const t = typeof v === "string" ? Date.parse(v) : NaN; return isNaN(t) ? null : new Date(t).toISOString(); };
@@ -210,7 +282,7 @@ app.all("/api/admin/audit", async (c) => {
 app.all("/api/me", async (c) => {
   const me = c.get("me"), registry = c.get("registry");
   const withAdmin = <T extends object>(r: T | null) => (me.admin && r ? { ...r, admin: true } : r); // 管理者には admin: true（上の帯に「管理者」と出す）
-  if (c.req.method === "GET") { const p = withAdmin(await registry.touchPerson(me)); return Response.json(p && me.login ? { ...p, login: me.login } : p); } // お試し環境：ID も返す（ログアウトを出す）
+  if (c.req.method === "GET") { const p = withAdmin(await registry.touchPerson(me)); return Response.json(p && c.get("demo") ? { ...p, demo: { days: DEMO_DAYS, as: PERSONAS.find((x) => x.email === me.email)?.key || "", people: PERSONAS.map(({ key, name }) => ({ key, name })) }, ...(me.login ? { login: me.login } : {}) } : p && me.login ? { ...p, login: me.login } : p); } // お試し環境：ID も返す（ログアウトを出す）
   if (c.req.method === "PUT") {
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; icon?: unknown };
     const name = String(body.name || "").trim().slice(0, 40);
@@ -314,7 +386,7 @@ app.all("/api/b/:id/:what{ws|export|import}", async (c) => {
   if (!(await see(c, id))) return text("図が見つかりません", 404);
   if (what === "ws" && c.req.header("Upgrade") !== "websocket") return text("WebSocket でつないでください", 426);
   if (what === "import") await c.get("registry").touch(id);
-  const res = await c.env.BOARD.getByName(id).fetch(fwd(c.req.raw, c.get("me"), await quietOf(c, id), id)); // 図の中で、だれの書き込み・カーソルかを分かるようにする
+  const res = await c.env.BOARD.getByName(id).fetch(fwd(c.req.raw, c.get("me"), await quietOf(c, id), id, c.get("demo"))); // 図の中で、だれの書き込み・カーソルかを分かるようにする
   if (what === "import" && res.ok) logA(c, "import", id);
   if (what !== "export" || !res.ok) return res;
   logA(c, "export", id);
@@ -327,7 +399,7 @@ app.all("/api/b/:id/:what{ws|export|import}", async (c) => {
 const history = async (c: C) => {
   const id = c.req.param("id") || "";
   if (!(await see(c, id))) return text("図が見つかりません", 404);
-  return c.env.BOARD.getByName(id).fetch(fwd(c.req.raw, c.get("me"), await quietOf(c, id)));
+  return c.env.BOARD.getByName(id).fetch(fwd(c.req.raw, c.get("me"), await quietOf(c, id), "", c.get("demo")));
 };
 app.all("/api/b/:id/history", history);
 app.all("/api/b/:id/history/:hid{[A-Za-z0-9_-]{1,40}}", history);
@@ -342,7 +414,7 @@ const image = async (c: C) => {
     if (!IMG_TYPES.includes(type)) return text("PNG・JPEG・WebP・GIF の画像を送ってください", 415);
     if (Number(c.req.header("content-length") || 0) > IMG_MAX) return text("画像が大きすぎます（5MB まで）", 413);
   }
-  const res = await c.env.BOARD.getByName(id).fetch(fwd(c.req.raw, c.get("me"), false));
+  const res = await c.env.BOARD.getByName(id).fetch(fwd(c.req.raw, c.get("me"), false, "", c.get("demo")));
   if (!iid && res.ok) logA(c, "img", id);
   return res;
 };

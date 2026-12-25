@@ -1,7 +1,8 @@
-// 図の一覧（どんな図があるか）と、人（名前・アイコン）。全体で1つだけ（名前 "all"）
+// 図の一覧（どんな図があるか）と、人（名前・アイコン）。全体で1つだけ（名前 "all"）。デモ版だけ、来た人ごとに1つ（名前 "box:<番号>"。demo.ts）
 import { DurableObject } from "cloudflare:workers";
 import { SCOPES, SCOPE_OF, userIdOf, type BoardType, type Me, type Scope, type ShareEntry } from "./shared";
 import type { Account, AdminList, AuditRow, BoardRow, Person, ShareInfo, SharePerson } from "../shared/types"; // 画面に返す形（画面と共通）
+import { DEMO_TTL, LIMITS, PERSONAS, SAMPLES, guardOf, type Spend, type Why } from "./demo";
 import { SESSION_DAYS, newPassword, newSalt, pwHash, same } from "./login";
 
 // 保存している形（SQLite の行）
@@ -36,6 +37,52 @@ export class Boards extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, person TEXT NOT NULL DEFAULT '', act TEXT NOT NULL, board TEXT NOT NULL DEFAULT '', bname TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '')");
     this.sql.exec("CREATE INDEX IF NOT EXISTS audit_at ON audit (at)");
   }
+
+  // ---- デモ版だけ：来た人ごとの箱 ----
+  isBox(): boolean { return this.sql.exec("SELECT name FROM sqlite_master WHERE name = 'demo'").toArray().length > 0; }
+  // 箱に入る。はじめてなら、見本の人と図の一覧を入れて、消す時刻を決める。
+  //   図の中身は、その図をはじめて開くとき（board）に入れる（開かない図の分は書き込まない）。入れるものがあれば返す
+  async enter(board: string): Promise<{ type: string; name: string } | null> {
+    if (!this.isBox()) {
+      const ids = await Promise.all(PERSONAS.map((p) => userIdOf(p.email))), t = Date.now(); // ここから下は、間に別のリクエストが入らない
+      if (!this.isBox()) {
+        this.ctx.storage.transactionSync(() => {
+          this.sql.exec("CREATE TABLE demo (k INTEGER PRIMARY KEY, w INTEGER NOT NULL, m INTEGER NOT NULL, b INTEGER NOT NULL)");
+          this.sql.exec("INSERT INTO demo (k, w, m, b) VALUES (1, 0, 0, 0)");
+          this.sql.exec("CREATE TABLE seeds (board TEXT PRIMARY KEY)");
+          PERSONAS.forEach((p, i) => this.sql.exec("INSERT INTO people (id, email, name, updated_at) VALUES (?, ?, ?, ?)", ids[i], p.email, p.name, new Date(t).toISOString()));
+          SAMPLES.forEach((s, i) => {
+            const id = this.create(s.name, s.type, ids[0]).id, at = new Date(t - i * 60000).toISOString(); // 一覧は新しい順なので、1分ずつ古くする
+            this.sql.exec("UPDATE boards SET created_at = ?, updated_at = ? WHERE id = ?", at, at, id);
+            this.sql.exec("INSERT INTO seeds (board) VALUES (?)", id);
+          });
+        });
+        await this.ctx.storage.setAlarm(t + DEMO_TTL);
+      }
+    }
+    if (!board) return null;
+    const s = this.sql.exec<{ type: string; name: string }>("SELECT b.type, b.name FROM seeds s JOIN boards b ON b.id = s.board WHERE s.board = ?", board).toArray()[0];
+    if (!s) return null;
+    this.sql.exec("DELETE FROM seeds WHERE board = ?", board);
+    return { type: s.type, name: s.name };
+  }
+  count(): number { return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM boards").toArray()[0].n; }
+  // 使った量を足す。箱の上限か、デモ版ぜんぶの1日の上限を超えていたら、わけを返す
+  async spend(s: Spend): Promise<Why> {
+    if (!this.isBox()) return "gone"; // 箱を消したあとに、開いていた図のつなぎが閉じたとき
+    const d = this.sql.exec<{ w: number; m: number; b: number }>("SELECT w, m, b FROM demo WHERE k = 1").toArray()[0];
+    if (d.w >= LIMITS.boxWrites || d.m >= LIMITS.boxMessages || d.b + (s.b || 0) > LIMITS.boxBytes) return "box";
+    this.sql.exec("UPDATE demo SET w = w + ?, m = m + ?, b = b + ? WHERE k = 1", s.w || 0, s.m || 0, s.b || 0);
+    return guardOf(this.env).spend(s);
+  }
+  // 箱ごと消す（図の中身も）。3日たったとき（alarm）と、「最初からやり直す」
+  async burn(): Promise<void> {
+    if (!this.isBox()) return; // 箱でないものは消さない
+    for (const b of this.sql.exec<{ id: string }>("SELECT id FROM boards").toArray()) await this.env.BOARD.getByName(b.id).wipe();
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+  async alarm(): Promise<void> { await this.burn(); }
 
   // ---- 人 ----
   personRow(id: string): Person | null {

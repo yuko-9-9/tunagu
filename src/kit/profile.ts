@@ -59,12 +59,14 @@
   async function load() {
     const r = await fetch(withAs("/api/me"));
     if (r.status === 401 && r.headers.get("x-tg-login")) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash); throw new Error("login"); } // お試し環境：ログインが切れた
+    if (r.headers.get("x-tg-stop")) location.replace(r.headers.get("x-tg-stop")); // デモ版：使いすぎ・箱がなくなった
     if (!r.ok) throw new Error(await r.text()); me = await r.json(); try { window.dispatchEvent(new CustomEvent("tg:me", { detail: me })); } catch (_) {} return me; }
   async function open() {
     build();
     if (!me) await load();
     icon = me.icon || "";
-    root.querySelector<HTMLElement>("#erp-mail").textContent = me.email || "";
+    root.querySelector<HTMLElement>("#erp-mail").textContent = me.demo ? "" : me.email || "";
+    if (me.demo) root.querySelector<HTMLElement>("p").textContent = `コメントやカーソルに出る名前とアイコンです。デモ版なので、${me.demo.days}日で消えます。本名は入れなくて大丈夫です。`;
     root.querySelector<HTMLInputElement>("#erp-name").value = me.name || "";
     root.querySelector<HTMLImageElement>("#erp-face").src = icon || "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#c9c9c4"/></svg>');
     root.querySelector<HTMLElement>("#erp-err").textContent = "";

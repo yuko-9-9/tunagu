@@ -155,6 +155,7 @@ Cloudflare の無料プラン（Workers・Durable Objects・Zero Trust）だけ�
 | `src/worker/boards.ts` | Durable Object「Boards」：図の一覧・人（名前とアイコン）・「選んだ人だけ」の人 |
 | `src/worker/board.ts` | Durable Object「Board」：図1枚の中身・同時に直す接続（WebSocket）・変更の履歴・画像 |
 | `src/worker/auth.ts`・`access.ts` | だれのリクエストか（Cloudflare Access のログイン証明を確かめる）・管理者か |
+| `src/worker/demo.ts`・`guard.ts` | デモ版：来た人ごとの箱・見本の図・上限（`demo.ts`）と、使いすぎた IP を止めて1日の量を数える Durable Object「Guard」（`guard.ts`） |
 | `src/worker/shared.ts` | サーバーで使う決まり（図の種類・公開範囲・画像の上限など） |
 | `src/shared/types.ts` | サーバーと画面で共通の型 |
 | `kanban.html`・`flow.html` | 図の画面の入口（`/b/<図>` で、種類がカンバンなら kanban.html、フローチャート・付箋ボード・画面遷移図・自由ボードなら flow.html をサーバーが返す）。中身は `src/screens/kanban`・`src/screens/flow` |
@@ -185,8 +186,8 @@ URL：一覧は `/`、図は `/b/<図のid>`（どの種類も同じ形）、管
 | `npm run check` | 型を確かめる（Svelte の画面は svelte-check、サーバー・共通の部品・図の画面の動き・組み立ては tsc） |
 | `npm run build` | `dist/` に組み立てる（`dist/client` が画面のファイル、`dist/tunagu` が Worker、`dist/artifact` が設計ボードツール：`page/index.html` が汎用版、`ATS版` は下の「8.」）。`ARTIFACT_ICONPACK=<アイコン集> npm run build` で、ページの横に iconpack.json も置く |
 | `npm run deploy` | 組み立てて、Cloudflare に公開する |
-| `npm run deploy:demo` | お試し環境（Worker「tunagu-demo」）に公開する（下の「9.」） |
-| `npm run dev:demo` | お試し環境の形で、手元で動かす（http://localhost:8787。ID とパスワードの画面が出る） |
+| `npm run deploy:demo` | デモ版（Worker「tunagu-demo」）に公開する（下の「9.」） |
+| `npm run dev:demo` | デモ版の形で、手元で動かす（http://localhost:8787） |
 | `npm run types` | Cloudflare の型（`worker-configuration.d.ts`）を作り直す |
 
 ### 置き換えの進み具合（素の JavaScript → TypeScript ＋ Svelte）
@@ -315,14 +316,34 @@ ER図の画面と同じものは、claude.ai のアーティファクト（汎�
 - ATS 版のページだけの値（ER図の題名・説明・比べる元・枠の色の注記）は、ページの `window.__erPage` に入れ、ER図の画面が読む。ATS 版には、このアプリのこと（名前・置き場所など）を書かない（組み立てるときに確かめて、残っていたら止まる）
 - コメントとカーソルの部分は、ER図の画面（`src/screens/er/engine/collab.ts`）と、フローチャート系（`src/screens/flow/engine/collab.ts`。図形・矢印・レーンの言葉に直したもの）にそれぞれある。直すときは両方
 
-### 9. お試し環境（外の人に触ってもらう）
+### 9. デモ版（渡した ID とパスワードで触ってもらう）
 
-本番とは別の Worker「tunagu-demo」に出す（`wrangler.jsonc` の `env.demo`）。図・人・操作の記録は本番とは別の Durable Object に入るので、本番の図や、本番でログインした人の名前・メールは見えない。
+本番とは別の Worker「tunagu-demo」（https://tunagu-demo.<サブドメイン>.workers.dev 。`wrangler.jsonc` の `env.demo`）。中身は同じ Tunagu で、データは本番とは別の Durable Object に入る。本番の図や、本番でログインした人の名前・メールは見えない。
 
-- 入口は Cloudflare Access ではなく、管理画面で発行した **ID とパスワード**（`src/worker/login.ts`）。パスワードはこちらで作る16文字（1回だけ画面に出る）。同じ ID で5回まちがえると15分入れない
-- 最初の管理者だけは、シークレットの `DEMO_ADMIN_ID`・`DEMO_ADMIN_PASSWORD` で入る。管理画面（/admin）の「アカウント」で、試す人に1人1つずつ発行する（期限・止める・パスワードを作り直す・消す）
-- **操作の記録**：管理画面の「操作の記録」。ログイン（失敗も）・図を作る・開く・名前・公開範囲・消す・書き出し・入れ直し・画像・お気に入りなど。図の中の変更は、図を閉じたときに「○か所を変えた・約○分」の1行にまとめる（無料枠の書き込みを使いすぎないため）。CSV で保存できる。90日で消える。ログインの画面に「操作を記録している」ことを1行出す
-- 無料枠（1日のリクエスト数など）はアカウント全体の上限なので、本番と分け合う
+- **渡した人だけが入れる**：管理画面の「アカウント」で ID とパスワードを発行して渡す（期限・止める・作り直すもできる）。同じ ID を何人かに渡してもよい
+- **来た人ごとの箱**：入ると、ブラウザごとに別の箱（見本の図6つ）に「あなた」として入る。箱の番号はサーバーが作ってクッキーに入れるので、ほかの人の箱は開けない
+- **ひとりで同時編集を試せる**：上の「デモ版 ▾」から、山田 花子・佐藤 一郎として別のタブで開ける（`?as=hanako`・`?as=ichiro`）
+- **3日で消える**：箱を作ってから3日で、図・画像・履歴ごと消える（Durable Object の alarm）。「デモ版 ▾ → 最初からやり直す」なら、すぐ消して見本に戻る
+
+**使いすぎ・攻撃への備え**（数は `src/worker/demo.ts` の `LIMITS` と、`wrangler.jsonc` の `ratelimits`）
+
+| 何を | 上限 | 超えたとき |
+|---|---|---|
+| 1つの IP の1分のアクセス | 240 回（Cloudflare の場所ごとの、おおよその数） | その間は断る。1時間に3回超えたら、その IP を24時間止める |
+| 1つの IP の1日のアクセス | 4,000 回 | 24時間止める |
+| 同時に直す接続に届く数 | 10秒に 400 通 | 接続を切る。1時間に3回で、24時間止める（止まるまで最長1分） |
+| 1つの IP が1日に始められるデモ | 20 個 | 次の朝9時まで、新しく始められない |
+| 1つの箱 | 図 15 個・書きかえ 2,000 回・保存 20MB | 「最初からやり直す」の案内を出す |
+| デモ版ぜんぶの1日 | アクセス 3万・始めたデモ 200・書きかえ 1.5万・保存 400MB | 次の朝9時まで、デモ版を閉じる |
+
+- IP は、ハッシュと、うしろを隠した形だけを残す。IPv6 は前半（/64）で数える。会社などの同じ IP の人は、合わせて数える
+- 無料枠（1日10万リクエストなど）はアカウント全体のもので、本番や、ほかのアプリと分け合う。デモ版ぜんぶの上限は、使い切らないように決めたもの。ただし、止めた相手への「断る返事」も Workers の1リクエストに数えられるので、たくさんの IP からの大きな攻撃までは防げない。そのときは Workers & Pages → `tunagu-demo` → Settings → Domains & Routes で workers.dev を切る
+- 図の画面の部品（JS・CSS・アイコン）は Worker を通さないので、リクエストには数えられない
+
+- 同じ ID で5回まちがえると、その ID は15分入れない。同じ IP から20回でも15分入れない
+- ログインなしでだれでも触れる形にするときは、`wrangler.jsonc` の `LOGIN_MODE` を `open` にして出し直す
+
+**管理者**：同じログインの画面から、シークレットの `DEMO_ADMIN_ID`・`DEMO_ADMIN_PASSWORD` で入る。管理画面（/admin）の「デモの利用状況」で、日ごとの量と止めている IP を見て、止めるのをやめられる（効くまで最長5分）。2026-12-23 までのお試し環境の図・操作の記録は管理者だけが見られる。そのころ発行したアカウントも使えるが、管理者でなければ、入るのは新しい箱。箱の中の操作は記録せず、ログインだけ残す。
 
 ```
 npm run deploy:demo
@@ -330,7 +351,7 @@ npx wrangler secret put DEMO_ADMIN_ID --name tunagu-demo
 npx wrangler secret put DEMO_ADMIN_PASSWORD --name tunagu-demo
 ```
 
-- 開くのは https://tunagu-demo.<サブドメイン>.workers.dev 。この Worker には Cloudflare Access を付けない（付けると、ID とパスワードの前に Access のログインが出る）
+- この Worker には Cloudflare Access を付けない（付けると、デモの前に Access のログインが出る）
 - 手元で試すとき：`npm run dev:demo`。管理者の ID とパスワードは `.dev.vars` に `DEMO_ADMIN_ID=`・`DEMO_ADMIN_PASSWORD=` で入れる（GitHub には上げない）
 
 ---
@@ -377,6 +398,7 @@ npx wrangler secret put DEMO_ADMIN_PASSWORD --name tunagu-demo
 - Cloudflare の Vite プラグイン：https://developers.cloudflare.com/workers/vite-plugin/ （静的ファイル：https://developers.cloudflare.com/workers/vite-plugin/reference/static-assets/ 、wrangler dev からの移り方：https://developers.cloudflare.com/workers/vite-plugin/reference/migrating-from-wrangler-dev/ ）
 - Hono を Durable Objects と使う：https://hono.dev/examples/cloudflare-durable-objects
 - Svelte：https://svelte.dev/docs/svelte/overview
+- Rate Limiting（`ratelimits`。場所ごとのおおよその数）：https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ （2026-12-24 に確認）
 - Wrangler の環境（env。別の名前の Worker になる）：https://developers.cloudflare.com/workers/wrangler/environments/ 、Durable Objects と環境：https://developers.cloudflare.com/durable-objects/reference/environments/ 、Vite プラグインでの環境の選び方（CLOUDFLARE_ENV）：https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/ （2026-12-13 に確認）
 - 型を消して JavaScript にする（ts-blank-space。行・列がもとと同じ）：https://github.com/bloomberg/ts-blank-space （2026-12-05 に確認）
 - HTML の `vite-ignore`（Vite でまとめない印）：https://vite.dev/guide/features.html （2026-12-05 に確認）

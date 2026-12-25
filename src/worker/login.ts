@@ -1,4 +1,4 @@
-// お試し環境のログイン（wrangler.jsonc の env.demo。vars の LOGIN_MODE が "password" のときだけ使う）
+// お試し環境のログイン（wrangler.jsonc の env.demo。vars の LOGIN_MODE が "password"・"box"・"open" のときだけ使う）
 //   本番は入口の Cloudflare Access で入るが、お試し環境は Access を使わず、管理画面で発行した ID とパスワードで入る
 //   - アカウント・ログイン中の印（セッション）・失敗の回数は Boards（Durable Object）に持つ（boards.ts）
 //   - パスワードは、発行するときにこちらで作る（ランダムの16文字）。人が決めた短いパスワードは使わないので、保存は SHA-256（塩つき）で足りる
@@ -9,7 +9,8 @@ import type { Boards } from "./boards"; // 型だけ（boards.ts もこのファ
 import { userIdOf, type Me } from "./shared";
 
 type LoginEnv = { LOGIN_MODE?: string; AUDIT?: string; DEMO_ADMIN_ID?: string; DEMO_ADMIN_PASSWORD?: string };
-export const isPasswordMode = (env: unknown): boolean => String((env as LoginEnv).LOGIN_MODE || "") === "password";
+//   "box"（デモ版。demo.ts）は、入ったあと来た人ごとの箱になる。"open" は、管理者だけが /login から入る
+export const isPasswordMode = (env: unknown): boolean => ["password", "box", "open"].includes(String((env as LoginEnv).LOGIN_MODE || ""));
 export const auditOn = (env: unknown): boolean => String((env as LoginEnv).AUDIT || "") === "1";
 export const COOKIE = "tg_s";
 export const SESSION_DAYS = 7;
@@ -67,7 +68,7 @@ export const safeNext = (s: string | null | undefined): string => (s && /^\/(?!\
 
 // ログインの画面（外のファイルを読まない、これだけで完結する HTML）
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-export function loginPage(opts: { next: string; error?: string; audit: boolean; id?: string }): Response {
+export function loginPage(opts: { next: string; error?: string; audit: boolean; demo?: boolean; id?: string }): Response {
   const html = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>ログイン - Tunagu お試し環境</title>
@@ -84,13 +85,13 @@ button:hover{background:#333}.err{background:#fdecea;color:#a12a1f;border-radius
 .note{color:#5c6270;font-size:12px;margin:16px 0 0;border-top:1px solid #e4e6eb;padding-top:12px}
 </style></head><body>
 <form class="box" method="post" action="/login">
-<h1><img src="/favicon.svg" alt="">Tunagu</h1><p class="sub">お試し環境</p>
+<h1><img src="/favicon.svg" alt="">Tunagu</h1><p class="sub">${opts.demo ? "デモ版。お渡しした ID とパスワードで入れます" : "お試し環境"}</p>
 ${opts.error ? `<p class="err" role="alert">${esc(opts.error)}</p>` : ""}
 <input type="hidden" name="next" value="${esc(opts.next)}">
 <label for="id">ID</label><input id="id" name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(opts.id || "")}"${opts.id ? "" : " autofocus"}>
 <label for="pw">パスワード</label><input id="pw" name="password" type="password" autocomplete="current-password" required${opts.id ? " autofocus" : ""}>
 <button type="submit">ログイン</button>
-${opts.audit ? `<p class="note">このお試し環境では、改善のため、いつ・どの図で・何をしたかを記録しています。</p>` : ""}
+${opts.demo ? `<p class="note">だれがいつログインしたかを記録しています。図は、始めてから3日で自動で消えます。</p>` : opts.audit ? `<p class="note">このお試し環境では、改善のため、いつ・どの図で・何をしたかを記録しています。</p>` : ""}
 </form></body></html>`;
   return new Response(html, { status: opts.error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY" } });
 }

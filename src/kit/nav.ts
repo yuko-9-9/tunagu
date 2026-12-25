@@ -25,6 +25,10 @@
 .tg-admin span { padding: 0 12px 0 10px; border-left: 1px solid rgba(255,255,255,.28); color: #dfe4f3; font-weight: 500; }
 .tg-admin:hover { background: #2b3660; }
 .tg-admin[aria-current="page"] span { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.tg-demo { display: inline-flex; align-items: center; gap: 5px; height: 30px; border: 1px solid #f0c36a; border-radius: 999px; background: #fff6df; color: #7a4d00; font: 700 12.5px "Geist", "LINE Seed JP", "Hiragino Sans", system-ui, sans-serif; padding: 0 11px; cursor: pointer; white-space: nowrap; flex: none; }
+.tg-demo:hover, .tg-demo[aria-expanded="true"] { background: #ffecc0; }
+.tg-demo .ui-ic { width: 14px; height: 14px; }
+.tg-demo-m { max-width: min(320px, calc(100vw - 16px)); } .tg-demo-m p { margin: 4px 10px 6px; font-size: 12px; color: #4a5060; line-height: 1.7; }
 .tg-row .vt .vt-adm { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: #1d2540; color: #fbbf24; flex: none; margin-right: -2px; }
 .tg-row .vt .vt-adm .ui-ic { width: 12px; height: 12px; }
 .tg-brand .ui-ic { width: 18px; height: 18px; color: #3b3f48; }
@@ -138,8 +142,38 @@
       const before = host.querySelector<HTMLElement>(".hk-btn, #me"); // 「使い方」とアカウントの左
       if (before) host.insertBefore(a, before); else host.appendChild(a);
     }
-    window.addEventListener("tg:me", (ev) => drawAdmin((ev as CustomEvent).detail));
-    if (window.erProfile && window.erProfile.me()) drawAdmin(window.erProfile.me());
+    // ---- デモ版（ログインなし。/api/me の demo）：1段目の右に「デモ版 ▾」。ほかの人として開く・最初からやり直す ----
+    function drawDemo(me) {
+      if (!me || !me.demo || document.querySelector<HTMLElement>(".tg-demo")) return;
+      const D = me.demo, now = D.people.find((p) => p.key === D.as) || D.people[0];
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "tg-demo";
+      btn.setAttribute("aria-haspopup", "true"); btn.setAttribute("aria-expanded", "false");
+      btn.innerHTML = `デモ版${D.as ? `：${esc(now.name)}` : ""}${IC("chevron")}`;
+      const pop = document.createElement("div"); pop.className = "tg-menu tg-demo-m"; pop.hidden = true;
+      const url = (key) => { const u = new URL(location.href); if (key) u.searchParams.set("as", key); else u.searchParams.delete("as"); return u.pathname + u.search; };
+      pop.innerHTML = `<p>自由に触って大丈夫です。図はこのブラウザだけのもので、ほかの人には見えません。始めてから${D.days}日で消えます。</p><hr>
+        ${D.people.filter((p) => p.key !== D.as).map((p) => `<a href="${esc(url(p.key))}" target="_blank" rel="noopener">${IC("users")}<span>「${esc(p.name)}」として開く<small>新しいタブで。並べると、2人で同時に直す様子を試せます</small></span></a>`).join("")}
+        <hr><button type="button" class="danger" data-restart="1">${IC("history")}<span>最初からやり直す<small>今の図をすべて消して、見本の図に戻します</small></span></button>`;
+      document.body.appendChild(pop);
+      const close = (focus?) => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); if (focus) btn.focus(); };
+      btn.addEventListener("click", () => {
+        if (!pop.hidden) return close();
+        pop.hidden = false; btn.setAttribute("aria-expanded", "true");
+        const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px"; pop.style.top = r.bottom + 6 + "px";
+      });
+      pop.addEventListener("click", (ev) => {
+        if ((ev.target as Element).closest<HTMLElement>("a")) return close();
+        const b = (ev.target as Element).closest<HTMLElement>("[data-restart]"); if (!b) return;
+        if (!b.dataset.sure) { b.dataset.sure = "1"; b.querySelector<HTMLElement>("span").innerHTML = "もう一度押すと、すべて消えます<small>元に戻せません</small>"; return; }
+        const f = document.createElement("form"); f.method = "post"; f.action = "/demo/restart"; document.body.appendChild(f); f.submit();
+      });
+      for (const el of [btn, pop] as HTMLElement[]) el.addEventListener("keydown", (ev) => { if (pop.hidden) return; ev.stopPropagation(); if (ev.key === "Escape") { ev.preventDefault(); close(true); } });
+      document.addEventListener("pointerdown", (ev) => { if (!pop.hidden && !pop.contains(ev.target as Node) && !btn.contains(ev.target as Node)) close(); }, true);
+      const host = topbar ? topbar.querySelector<HTMLElement>(".in") : wrap.querySelector<HTMLElement>(".tg-top"), before = host.querySelector<HTMLElement>(".hk-btn, #me");
+      if (before) host.insertBefore(btn, before); else host.appendChild(btn);
+    }
+    window.addEventListener("tg:me", (ev) => { drawAdmin((ev as CustomEvent).detail); drawDemo((ev as CustomEvent).detail); });
+    if (window.erProfile && window.erProfile.me()) { drawAdmin(window.erProfile.me()); drawDemo(window.erProfile.me()); }
 
     // ---- タブ ----
     let list = null, sig = "", centered = false;
@@ -165,7 +199,7 @@
       if (s === sig && list) return; sig = s; list = next; render(); drawScope();
     }
     async function load() {
-      try { const res = await fetch(withAs("/api/boards" + (here ? "?with=" + encodeURIComponent(here) : ""))); if (res.ok) setList(await res.json()); else if (list === null) setList([]); }
+      try { const res = await fetch(withAs("/api/boards" + (here ? "?with=" + encodeURIComponent(here) : ""))); const stop = res.headers.get("x-tg-stop"); if (stop) return location.replace(stop); if (res.ok) setList(await res.json()); else if (list === null) setList([]); }
       catch (_) { if (list === null) setList([]); }
     }
     render(); load();
